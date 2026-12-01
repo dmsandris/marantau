@@ -6,8 +6,8 @@
 --     prasyarat quest 'mahkota2' tamat, tidak ada side quest lain yang berjalan, dan Saga 5 TIDAK aktif
 --     (baris 's5' ada dan belum tamat = progres sv beku, tombol disembunyikan, api_sv menolak).
 --   Klien menerima key 'sv' di getGameState HANYA bila pemain berhak.
---   Mini game dinilai klien ('ok') seperti mini game lama S5; jenis baru dikerjakan di PR lanjutan,
---     gerbang tetap '0' sampai semuanya selesai.
+--   Mini game lama (Mata Syahbandar, Tari Genderang) dinilai klien ('ok'); jenis baru dinilai server lewat
+--     mg_session (0119): langkah baru maju bila data 'mg<n>' terisi.
 --   Hadiah bahan: sv_grant menegakkan batas simpan WarlordDropMax (12); kelebihan dititipkan Syahbandar
 --     (game.sv_titip) dan diserahkan otomatis saat stok di bawah batas (sv_titip_cairkan).
 -- Aman diulang.
@@ -127,6 +127,13 @@ language sql immutable as $$
 $$;
 create or replace function game.sv_ada(p_q int) returns int language sql immutable as $$ select jsonb_array_length(game.sv_steps(p_q)) $$;
 
+-- Jenis mini game yang dinilai server (mg_session, migrasi 0119); selain itu dinilai klien ('ok')
+create or replace function game.sv_mgkind(p_g text) returns text
+language sql immutable as $$
+  select case p_g when 'uji_sabun' then 'sabun' when 'tunjuk_kontradiksi' then 'kontra' when 'wawancara' then 'wawancara'
+                  when 'papan_bukti' then 'bukti' when 'selinap_lorong' then 'lorong' end
+$$;
+
 -- ---------------------------------------------------------------------
 -- Status quest
 -- ---------------------------------------------------------------------
@@ -232,6 +239,8 @@ begin
     v_data := v_data || jsonb_build_object(case q when 1 then 'pemilik' else 'jaring' end, v_res);
   elsif v_act = 'pilih' then
     raise exception 'Tidak ada yang harus dipilih di sini, Kapten.';
+  elsif game.sv_mgkind(d ->> 'g') is not null then
+    if not (v_data ? ('mg' || (d ->> 'n'))) then raise exception 'Belum berhasil, Kapten. Coba lagi.'; end if;
   elsif d ? 'g' and v_res <> 'ok' then
     raise exception 'Belum berhasil, Kapten. Coba lagi.';
   end if;

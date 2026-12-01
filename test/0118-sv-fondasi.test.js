@@ -16,6 +16,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const ke = (u, c) => H.sql(`update game.player_location set city_id = $2, destination_city_id = null, depart_at = null, arrive_at = null, pending_encounter = null where player_id = $1`, [u.id, c]);
   const stok = async (u, it) => Number((await one(`select coalesce((select qty from game.inventory where player_id = $1 and item_id = $2), 0) q`, [u.id, it])).q);
   const set = (u, it, q) => H.sql(`insert into game.inventory(player_id, item_id, qty) values ($1, $2, $3) on conflict (player_id, item_id) do update set qty = $3`, [u.id, it, q]);
+  const M = async n => { await H.sql(`update game.player_quests set data = data || jsonb_build_object('mg' || $2::text, 'tes') where player_id = $1 and quest_id like 'sv%' and done_at is null`, [G.id, n]); return G.call('api_sv', ['maju', n, 'ok']); };   // sesi mini game server diuji di 0121
   const titip = async (u, it) => Number((await one(`select coalesce((select jumlah from game.sv_titip where player_id = $1 and item = $2), 0) q`, [u.id, it])).q);
 
   // pemain biasa: tidak ada key, aksi ditolak
@@ -65,13 +66,13 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await nightFix('true'); await ke(G, 'skitraw');
   await err(() => G.call('api_sv', ['maju', 2, 'ok']), /bergeser/, 'langkah salah ditolak');
   await err(() => G.call('api_sv', ['pilih', 1, 'x']), /Tidak ada yang harus dipilih/, 'pilih di langkah biasa ditolak');
-  await G.call('api_sv', ['maju', 1, 'ok']);
+  await M(1);
   await err(() => G.call('api_sv', ['maju', 2, 'x']), /Belum berhasil/, 'mini game tanpa ok ditolak');
-  await G.call('api_sv', ['maju', 2, 'ok']);
+  await M(2);
   await err(() => G.call('api_sv', ['maju', 3, 'ok']), /perlu dibicarakan/, 'kota salah ditolak');
   await ke(G, 'joungjava');
-  for (const k of [3, 4, 5]) await G.call('api_sv', ['maju', k, 'ok']);
-  await ke(G, 'skitraw'); await G.call('api_sv', ['maju', 6, 'ok']); await G.call('api_sv', ['maju', 7, 'ok']);
+  for (const k of [3, 4, 5]) await M(k);
+  await ke(G, 'skitraw'); await M(6); await M(7);
   // beku selama S5 aktif
   await H.sql(`insert into game.player_quests(player_id, quest_id, step) values ($1, 's5', 0)`, [G.id]);
   await err(() => G.call('api_sv', ['pilih', 8, 'cerita']), /Belum ada yang menunggu/, 'beku saat S5 aktif');
@@ -98,9 +99,9 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await G.call('api_sv', ['gm_langkah', '2', '3']);
   await ke(G, 'toogood'); await nightFix('true');
   await err(() => G.call('api_sv', ['maju', 3, 'ok']), /matahari tinggi/, 'langkah siang ditolak malam hari');
-  await nightFix('false'); await G.call('api_sv', ['maju', 3, 'ok']);
+  await nightFix('false'); await M(3);
   await nightFix('true'); await set(G, 'qi_mk_gigi', 11);
-  await G.call('api_sv', ['maju', 4, 'ok']); await G.call('api_sv', ['pilih', 5, 'lebur']);
+  await M(4); await G.call('api_sv', ['pilih', 5, 'lebur']);
   ok((await stok(G, 'qi_mk_gigi')) === 12 && (await titip(G, 'qi_mk_gigi')) === 3, 'gigi 11 + 4 -> 12, titip 3 (terpisah dari rantai)');
   ok((await titip(G, 'qi_mk_rantai')) === 2, 'titipan dua bahan terpisah');
   // sv3 lengkap lewat gm_langkah
@@ -108,7 +109,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await H.sql(`update game.player_quests set done_at = now() where player_id = $1 and quest_id = 'sv2'`, [G.id]);
   await ke(G, 'paradiso');
   ok((await G.call('api_sv', ['status'])).sv.q === 3, 'sv3 aktif');
-  const e3 = await G.call('api_sv', ['maju', 11, 'ok']);
+  const e3 = await M(11);
   ok(e3.tamat && e3.gelar === 'Penari Kedelapan', 'sv3 tamat');
   ok((await G.call('api_sv', ['status'])).sv === null, 'semua tamat: tidak ada yang menunggu');
   // pemain biasa tetap tak terpengaruh
