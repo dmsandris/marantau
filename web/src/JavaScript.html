@@ -2729,6 +2729,7 @@
   var cvClouds = [], cvGlitter = [], cvStars = [];
   var cvPal = null, cvPalAt = 0;
   var cvLightningTimer = 4, cvLightningFlash = 0, cvBolt = null;
+  var cvMonV = null;   // S5: monster pertempuran ini (dikunci selama layar tempur terbuka)
   var cvOutcome = null; // { kind: 'won'|'sunk'|'fled'|'bribed'|'negotiated', t }
   var cvResizeBound_ = false;
 
@@ -2869,7 +2870,7 @@
     var roll = Math.sin(t * (isEnemy ? 0.9 : 1.1) + (isEnemy ? 1 : 0)) * 0.04 + (hp < 25 ? dir * 0.05 : 0);
     var sink = 0;
     if (sinkT) { sink = Math.min(1, sinkT / 2.4); roll += dir * sink * 0.35; y += sink * sink * 170 * sh.s; }
-    var monV = isEnemy && state && state.voyage && state.voyage.encounter && state.voyage.encounter.monsterVisual;
+    var monV = isEnemy && (cvMonV || (state && state.voyage && state.voyage.encounter && state.voyage.encounter.monsterVisual));   // dikunci saat pertempuran dibuka: setelah menang server menghapus encounter, monster tetap digambar tenggelam
     if (monV && window.S5Monster && window.S5Monster.ada(monV)) {   // S5: monster laut menggantikan kapal musuh
       var mk = window.S5Monster.k(monV);
       sh.monster = monV; sh.opts = null; sh.px = x; sh.py = y;
@@ -2930,9 +2931,11 @@
     cvTime += sec;
     var t = cvTime, ctx = cvCtx, W = cvW, H = cvH, hy = cvHorizonY;
     if (!cvPal || ts - cvPalAt > 1500) {
-      cvPal = MTSky.palette(dayFrac_(), 'encounter'); cvPalAt = ts;
+      cvPal = MTSky.palette(dayFrac_(), 'encounter', window.MT_SEA_MOOD || undefined); cvPalAt = ts;
       // Cahaya bulan: pertempuran malam tetap terbaca (kapal tidak tenggelam dalam gelap).
-      if (cvPal.night > 0.3) { var mf = Math.min(1, cvPal.night) * 0.45; cvPal.tint = MTUtil.mix(cvPal.tint, [196, 204, 228], mf); cvPal.seaH = MTUtil.mix(cvPal.seaH, [70, 86, 120], mf * 0.6); }
+      // Dunia seberang tetap gelap seperti adegan lautnya; hanya sedikit terangkat agar siluet monster terbaca.
+      if (window.MT_SEA_MOOD === 'seberang') { cvPal.night = Math.max(cvPal.night, 0.8); cvPal.tint = MTUtil.mix(cvPal.tint, [150, 170, 210], 0.1); }
+      else if (cvPal.night > 0.3) { var mf = Math.min(1, cvPal.night) * 0.45; cvPal.tint = MTUtil.mix(cvPal.tint, [196, 204, 228], mf); cvPal.seaH = MTUtil.mix(cvPal.seaH, [70, 86, 120], mf * 0.6); }
     }
     var pal = cvPal;
     if (cvOutcome) cvOutcome.t += sec;
@@ -3052,7 +3055,7 @@
     }
     if (currentPanel) closeModal();
     combatSceneOpen = true;
-    cvOutcome = null;
+    cvOutcome = null; cvMonV = enemy.monsterVisual || null;
     cvPlayerShip.dx = 0; cvEnemyShip.dx = 0;
     if (scene) scene.stop();
     var cov = document.getElementById('combatOverlay');
@@ -3082,7 +3085,7 @@
     document.getElementById('combatOverlay').classList.remove('open', 'intro', 'shake-screen');
     if (cvRafId) { cancelAnimationFrame(cvRafId); cvRafId = null; }
     cvParticles = []; cvProjectiles = []; cvFloatingTexts = []; cvFlashes = [];
-    cvOutcome = null;
+    cvOutcome = null; cvMonV = null;
     if (scene && !document.getElementById('scenePhoto').classList.contains('active')) scene.start();
   }
 

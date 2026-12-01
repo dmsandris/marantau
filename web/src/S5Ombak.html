@@ -16,7 +16,7 @@
     padding: 10px 12px 11px; border-radius: 14px; background: rgba(6,6,16,.78); border: 1px solid rgba(214,176,92,.32); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 18px rgba(0,0,0,.45); }
   .s5o-row { display: flex; align-items: center; gap: 8px; }
   .s5o-ico { width: 18px; text-align: center; font-size: 14px; filter: drop-shadow(0 0 4px rgba(255,200,100,.5)); }
-  .s5o-lbl { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: rgba(239,226,191,.8); width: 112px; flex: none; white-space: nowrap; }
+  .s5o-lbl { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: rgba(239,226,191,.88); width: 132px; font-size: 10px; flex: none; white-space: nowrap; }
   .s5o-bar { position: relative; flex: 1; height: 12px; border-radius: 99px; background: rgba(255,255,255,.07); border: 1px solid rgba(214,176,92,.35); overflow: hidden; }
   .s5o-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #6fd39a, #d9f6b8); transition: width .12s linear; box-shadow: 0 0 10px rgba(140,230,170,.45); }
   .s5o-bar.rendah i { background: linear-gradient(90deg, #d8402f, #f4a05a); box-shadow: 0 0 12px rgba(240,90,60,.7); animation: s5oDenyut .5s ease-in-out infinite alternate; }
@@ -180,6 +180,7 @@ var MTGames10 = (function () {
   function proj(G, z) { var q = 1 / (1 + KPROJ * Math.max(-0.8 / KPROJ, z)), p = Math.max(0.01, (q - Q1) / (1 - Q1)); return { y: G.hy + (G.sy - G.hy) * p, s: p }; }
   function ws(s) { return 0.2 + 0.8 * s; }
   function lajurX(G, lane, s) { return G.cx + (lane - 1) * G.lw * ws(s); }
+  function U(a, b, k) { return a + (b - a) * k; }
   function jepit(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   var TIRAI = null;
@@ -232,6 +233,31 @@ var MTGames10 = (function () {
     ctx.lineTo(G.cx + (lane - 1) * G.lw * b.s + w * b.s, b.y); ctx.lineTo(G.cx + (lane - 1) * G.lw * b.s - w * b.s, b.y); ctx.closePath(); ctx.fill();
   }
   var sim0 = null;
+  // tiga jalur arus laut yang tegas: pita air bercahaya bulan, tepi terang, mengerucut ke satu titik hilang
+  function jalurLaut(ctx, G, now) {
+    var f = proj(G, 1), b = proj(G, -0.2), lane = sim0 ? sim0.lane : 1, fl = G.flow || 0, k, j;
+    var warna = ['70,200,190', '90,170,230', '70,200,190'];
+    ctx.save();
+    for (k = 0; k < 3; k++) {
+      var xf0 = G.cx + (k - 1.5) * G.lw * ws(f.s), xf1 = G.cx + (k - 0.5) * G.lw * ws(f.s), xb0 = G.cx + (k - 1.5) * G.lw * ws(b.s), xb1 = G.cx + (k - 0.5) * G.lw * ws(b.s);
+      var g = ctx.createLinearGradient(0, f.y, 0, b.y), sel = k === lane ? 1 : 0, c = warna[k];
+      g.addColorStop(0, 'rgba(' + c + ',0)'); g.addColorStop(0.35, 'rgba(' + c + ',' + (0.1 + sel * 0.06) + ')'); g.addColorStop(1, 'rgba(' + c + ',' + (0.3 + sel * 0.12) + ')');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(xf0, f.y); ctx.lineTo(xf1, f.y); ctx.lineTo(xb1, b.y); ctx.lineTo(xb0, b.y); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (k = 0; k < 4; k++) {   // tepi jalur: cahaya bulan
+      var o = k - 1.5, e0 = G.cx + o * G.lw * ws(f.s), e1 = G.cx + o * G.lw * ws(b.s), gl = ctx.createLinearGradient(0, f.y, 0, b.y), tepi = (k === 0 || k === 3);
+      gl.addColorStop(0, 'rgba(255,240,200,0)'); gl.addColorStop(0.3, 'rgba(255,240,200,' + (tepi ? 0.28 : 0.2) + ')'); gl.addColorStop(1, 'rgba(255,246,222,' + (tepi ? 0.75 : 0.55) + ')');
+      ctx.strokeStyle = gl; ctx.lineWidth = tepi ? 3 : 2; ctx.beginPath(); ctx.moveTo(e0, f.y); ctx.lineTo(e1, b.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(160,220,255,.1)'; ctx.lineWidth = tepi ? 9 : 6; ctx.beginPath(); ctx.moveTo(e0, f.y); ctx.lineTo(e1, b.y); ctx.stroke();
+    }
+    for (k = 0; k < 3; k++) for (j = 0; j < 10; j++) {   // riak kilau yang mengalir di tiap jalur
+      var z = 1 - ((j / 10 + fl * 1.2 + k * 0.31) % 1), pr = proj(G, z), cxk = lajurX(G, k, pr.s), hw = G.lw * ws(pr.s) * 0.36, y = pr.y + Math.sin(now / 420 + j * 2 + k) * 1.5 * pr.s;
+      ctx.strokeStyle = 'rgba(210,240,255,' + (0.1 + 0.42 * pr.s).toFixed(3) + ')'; ctx.lineWidth = 1 + 2.4 * pr.s;
+      ctx.beginPath(); ctx.moveTo(cxk - hw, y); ctx.quadraticCurveTo(cxk, y - 3 * pr.s, cxk + hw, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
   function latar(ctx, G, P, now) {
     var W = G.W, H = G.H, laut = P.kulit !== 'pelangi';
     ctx.drawImage(langit(G, laut), 0, 0, W, G.hy + 1);
@@ -266,7 +292,7 @@ var MTGames10 = (function () {
         var half = W * (0.15 + pr.s * 0.9);
         ctx.beginPath(); for (var q = -1; q <= 1.001; q += 0.1) { var xx = G.cx + q * half, yy2 = pr.y + Math.sin(q * 9 + j + now / 500) * 3 * pr.s; if (q === -1) ctx.moveTo(xx, yy2); else ctx.lineTo(xx, yy2); } ctx.stroke();
       }
-      for (var li = 0; li < 3; li++) lajurJalur(ctx, G, li, 0, li === (sim0 ? sim0.lane : 1) ? 0.13 : 0.05, '240,210,140');
+      jalurLaut(ctx, G, now);
     } else {
       // laut gelap di bawah titian (bukan angkasa): gradasi dalam + pantulan aurora + gelombang gelap
       var pg = ctx.createLinearGradient(0, G.hy, 0, H); pg.addColorStop(0, '#2a2552'); pg.addColorStop(0.12, '#10133a'); pg.addColorStop(0.5, '#080a22'); pg.addColorStop(1, '#030309');
@@ -364,7 +390,7 @@ var MTGames10 = (function () {
     var pel = P.kulit === 'pelangi', lane = sim0 ? sim0.lane : 1, n = G.ringan ? 9 : 14, fl = G.flow || 0, k, j;
     ctx.save(); ctx.lineCap = 'round';
     var f = proj(G, 1), b = proj(G, -0.15);
-    for (k = 0; k < 4; k++) {   // batas lajur: -1.5, -0.5, +0.5, +1.5
+    for (k = 0; k < (pel ? 4 : 0); k++) {   // batas lajur: -1.5, -0.5, +0.5, +1.5
       var o = k - 1.5, x0 = G.cx + o * G.lw * ws(f.s), x1 = G.cx + o * G.lw * ws(b.s), gr = ctx.createLinearGradient(0, f.y, 0, b.y);
       gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(' + (pel ? '255,255,255' : '240,214,150') + ',' + (k === 0 || k === 3 ? 0.34 : 0.18) + ')');
       ctx.strokeStyle = gr; ctx.lineWidth = 1.6; ctx.setLineDash([14, 20]); ctx.lineDashOffset = -fl * 900; ctx.beginPath(); ctx.moveTo(x0, f.y); ctx.lineTo(x1, b.y); ctx.stroke();
@@ -468,11 +494,18 @@ var MTGames10 = (function () {
           ctx.fillStyle = 'rgba(255,255,255,.55)'; for (var bb = 0; bb < 5; bb++) { ctx.beginPath(); ctx.arc(x - hw * 0.7 + bb * hw * 0.35, top + hw * 0.18 + Math.sin(now / 150 + bb) * 2, Math.max(1, hw * 0.07), 0, TAU); ctx.fill(); }
         }
       } else {
-        if (w.j === 'k') {   // retakan: celah gelap bergerigi di titian
-          ctx.fillStyle = '#020104'; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1 + s * 1.2; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8 * s;
-          ctx.beginPath(); ctx.moveTo(x - hw, f.y);
-          for (var i = 1; i <= 6; i++) ctx.lineTo(x - hw + i * hw / 3, (i % 2 ? bk.y : f.y - (bk.y - f.y) * 0.1));
-          ctx.lineTo(xb + hw * 0.4, bk.y); ctx.lineTo(xb - hw * 0.4, bk.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (w.j === 'k') {   // retakan: belahan titian, tepi bergerigi menyala, dalamnya jurang ungu
+          var yF = f.y, yB = bk.y, xl0 = x - hw, xr0 = x + hw, xl1 = xb - hw * 0.62, xr1 = xb + hw * 0.62, rz = rng(w.t | 0), nz = 6;
+          var lft = [], rgt = [];
+          for (var zi = 0; zi <= nz; zi++) { var u = zi / nz; lft.push([U(xl0, xl1, u) + (rz() - 0.5) * hw * 0.28 * (zi % nz ? 1 : 0), U(yF, yB, u)]); rgt.push([U(xr0, xr1, u) + (rz() - 0.5) * hw * 0.28 * (zi % nz ? 1 : 0), U(yF, yB, u)]); }
+          var cg = ctx.createLinearGradient(0, yB, 0, yF); cg.addColorStop(0, '#1a0a30'); cg.addColorStop(1, '#030108');
+          ctx.beginPath(); ctx.moveTo(lft[0][0], lft[0][1]); for (var a1 = 1; a1 <= nz; a1++) ctx.lineTo(lft[a1][0], lft[a1][1]); for (var a2 = nz; a2 >= 0; a2--) ctx.lineTo(rgt[a2][0], rgt[a2][1]); ctx.closePath();
+          ctx.fillStyle = cg; ctx.fill();
+          ctx.save(); ctx.clip(); var rg = ctx.createRadialGradient(x, (yF + yB) / 2, 0, x, (yF + yB) / 2, hw * 1.3); rg.addColorStop(0, 'rgba(190,120,255,.55)'); rg.addColorStop(1, 'rgba(120,60,200,0)'); ctx.fillStyle = rg; ctx.fillRect(x - hw * 1.6, Math.min(yF, yB) - hw, hw * 3.2, Math.abs(yF - yB) + hw * 2); ctx.restore();
+          ctx.shadowColor = 'rgba(255,170,255,.95)'; ctx.shadowBlur = 10 * s + 3; ctx.strokeStyle = 'rgba(255,236,255,.95)'; ctx.lineWidth = 1 + s * 1.6;
+          ctx.beginPath(); ctx.moveTo(lft[0][0], lft[0][1]); for (var a3 = 1; a3 <= nz; a3++) ctx.lineTo(lft[a3][0], lft[a3][1]); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(rgt[0][0], rgt[0][1]); for (var a4 = 1; a4 <= nz; a4++) ctx.lineTo(rgt[a4][0], rgt[a4][1]); ctx.stroke(); ctx.shadowBlur = 0;
+          ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lft[0][0], lft[0][1]); ctx.lineTo(x + (rz() - 0.5) * hw * 0.4, (yF + yB) / 2); ctx.lineTo(rgt[nz][0], rgt[nz][1]); ctx.stroke();
         } else if (w.j === 'y') {   // kepingan cahaya melayang
           for (var q = 0; q < 3; q++) {
             var qx = x + (q - 1) * hw * 0.6, qy = f.y - hw * (0.5 + 0.2 * Math.sin(now / 200 + q)), r = hw * 0.32;
