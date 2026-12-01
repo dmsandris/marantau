@@ -153,6 +153,68 @@ var S5S = (function () {
       lolos: { kind: 's5_lolos', slides: ['Ular itu larut ke kedalaman.'] }, buka: 'balai' }
   };
 
+  /* ---------- musik tema seberang: pad rendah, kantele, tanduk, genderang bingkai, kilau aurora (prosedural, tanpa aset) ---------- */
+  var S5Musik = (function () {
+    var AC = null, out = null, dly = null, nz = null, aktif = false, timer = 0, nextBeat = 0, beat = 0, hornT = 0, shimT = 0, lastN = 3, unl = false, padEnd = 0;
+    var BPM = 54, SPB = 60 / BPM;
+    var CH = [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 55, 60, 64, 67], [43, 50, 55, 59, 62]];
+    function fq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+    function vol() {
+      var p = null; try { p = window.MTAudio && MTAudio.prefs(); } catch (e) { }
+      if (p && !p.on) return 0; var v = p ? (p.master == null ? 0.8 : p.master) * (p.music == null ? 0.5 : p.music) : 0.4;
+      if (document.hidden) return 0; if (window.MTGames10 && MTGames10.isOpen()) v *= 0.15; return Math.min(1, v) * 0.55;
+    }
+    function init() {
+      if (AC) return true; var C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
+      try { AC = new C(); } catch (e) { AC = null; return false; }
+      out = AC.createGain(); out.gain.value = 0; out.connect(AC.destination);
+      dly = AC.createDelay(1.2); dly.delayTime.value = SPB * 0.75; var fb = AC.createGain(); fb.gain.value = 0.42; var lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+      dly.connect(lp); lp.connect(fb); fb.connect(dly); lp.connect(out);
+      var b = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = b.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; nz = b;
+      return true;
+    }
+    function nada(type, f, t, atk, dur, g, cut, kirim) {
+      var o = AC.createOscillator(), e = AC.createGain(), fl = AC.createBiquadFilter(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut || 3000;
+      e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(g, t + atk); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(fl); fl.connect(e); e.connect(out); if (kirim) { var s = AC.createGain(); s.gain.value = kirim; e.connect(s); s.connect(dly); }
+      o.start(t); o.stop(t + dur + 0.1);
+    }
+    function pad(ch, t, dur) {
+      [0, 1, 2].forEach(function (i) { [-1, 1].forEach(function (dt) { var o = AC.createOscillator(), e = AC.createGain(), fl = AC.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = fq(ch[i === 2 ? 2 : i]); o.detune.value = dt * 7; fl.type = 'lowpass'; fl.frequency.value = 520 + i * 120;
+        e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(0.045 / (1 + i * 0.4), t + dur * 0.35); e.gain.linearRampToValueAtTime(0.0001, t + dur + 3);
+        o.connect(fl); fl.connect(e); e.connect(out); o.start(t); o.stop(t + dur + 3.2); }); });
+    }
+    function genderang(t, g) {
+      var o = AC.createOscillator(), e = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(g, t + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(e); e.connect(out); o.start(t); o.stop(t + 0.55);
+      var s = AC.createBufferSource(), f = AC.createBiquadFilter(), eg = AC.createGain(); s.buffer = nz; f.type = 'lowpass'; f.frequency.value = 400; eg.gain.setValueAtTime(g * 0.5, t); eg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); s.connect(f); f.connect(eg); eg.connect(out); s.start(t); s.stop(t + 0.15);
+    }
+    function jadwal() {
+      var t = AC.currentTime; if (nextBeat < t) nextBeat = t + 0.1;
+      while (nextBeat < t + 1.3) {
+        var ci = Math.floor(beat / 12) % 4, ch = CH[ci], bt = beat % 12, tt = nextBeat;
+        if (bt === 0) { pad(ch, tt, 12 * SPB); nada('sine', fq(ch[0] - 12), tt, 2, 12 * SPB + 2, 0.07, 300); }
+        if (bt % 4 === 0) genderang(tt, bt === 0 ? 0.2 : 0.11);
+        if (bt % 4 === 2 && Math.random() < 0.35) genderang(tt, 0.05);
+        if (Math.random() < 0.5) { var up = ch.slice(1).concat([ch[1] + 12, ch[2] + 12]); lastN = Math.max(0, Math.min(up.length - 1, lastN + Math.floor(Math.random() * 3) - 1)); nada('triangle', fq(up[lastN] + 12), tt + (Math.random() < 0.3 ? SPB * 0.5 : 0), 0.004, 1.7, 0.085, 3500, 0.5); }
+        if (beat >= hornT) { hornT = beat + 22 + Math.floor(Math.random() * 14); nada('sawtooth', fq(ch[0] + 12), tt, 1.0, 5.5, 0.07, 520, 0.3); nada('sawtooth', fq(ch[2] - 0), tt + SPB * 3, 1.0, 6, 0.06, 520, 0.3); }
+        if (beat >= shimT) { shimT = beat + 4 + Math.floor(Math.random() * 6); nada('sine', fq(ch[1 + Math.floor(Math.random() * 4)] + 24), tt, 0.5, 4, 0.035, 6000, 0.9); }
+        beat++; nextBeat += SPB;
+      }
+    }
+    function tick() { if (!AC) return; try { out.gain.setTargetAtTime(aktif ? vol() : 0, AC.currentTime, 0.8); if (aktif && AC.state === 'running') jadwal(); } catch (e) { } }
+    function buka() { if (AC && AC.state === 'suspended') try { AC.resume(); } catch (e) { } }
+    function pasangBuka() { if (unl) return; unl = true; ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, buka, { passive: true }); }); }
+    return {
+      atur: function (b) {
+        b = !!b; if (b === aktif) return; aktif = b;
+        if (b) { if (!init()) { aktif = false; return; } pasangBuka(); buka(); try { if (window.MTAudio) MTAudio.duckMusic(true); } catch (e) { } if (!timer) timer = setInterval(tick, 400); nextBeat = 0; tick(); }
+        else { try { if (window.MTAudio) MTAudio.duckMusic(false); } catch (e) { } tick(); setTimeout(function () { if (!aktif && timer) { clearInterval(timer); timer = 0; } }, 4000); }
+      },
+      aktif: function () { return aktif; }
+    };
+  })();
+
   /* ---------- kota seberang di state.cities ---------- */
   function gabung() {
     if (!window.state || !state.cities) return;
@@ -161,6 +223,7 @@ var S5S = (function () {
     add.forEach(function (c) { var i = -1; state.cities.forEach(function (d, k) { if (d.CityId === c.CityId) i = k; }); if (i >= 0) state.cities[i] = c; else state.cities.push(c); });
     window.MT_SEA_MOOD = seb() ? 'seberang' : null;
     try { document.body.classList.toggle('s5-seberang', seb()); } catch (e) { }
+    try { S5Musik.atur(seb()); } catch (e) { }
   }
 
   /* ---------- peta laut seberang (MTChart dibelokkan) ---------- */
@@ -517,6 +580,6 @@ var S5S = (function () {
     });
   }
 
-  return { seb: seb, T: T, titian: titian, gabung: gabung };
+  return { seb: seb, T: T, titian: titian, gabung: gabung, musik: S5Musik };
 })();
 </script>
