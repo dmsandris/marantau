@@ -326,7 +326,7 @@ const assert = require('assert');
   }
 
   // --- Fire sampai amunisi habis (musuh HP besar supaya tidak mati)
-  await setEncounter(1, { enemyMaxHp: 100000, enemyHp: 100000 });
+  await setEncounter(1, { enemyMaxHp: 100000, enemyHp: 1000000000 });
   for (let i = 0; i < 4; i++) {
     await setCond(130);
     r = await u.call('api_resolveCombat', ['fire']);

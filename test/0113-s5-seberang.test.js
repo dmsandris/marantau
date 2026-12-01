@@ -54,7 +54,7 @@ function jalurAman(p) {
   await G.call('api_s5', ['gm_langkah', '20']);
   await ke(G, 'bjorneo');
   let s = await st(G);
-  ok(s.d && s.d.n === 20 && s.gerbangB === true && s.ada === 28, 'langkah 20 terlihat untuk GM uji: ' + JSON.stringify(s.d));
+  ok(s.d && s.d.n === 20 && s.gerbangB === true && s.ada === 35, 'langkah 20 terlihat untuk GM uji: ' + JSON.stringify(s.d));
   await err(() => G.call('api_s5', ['maju', 20, 'ok']), /lampu dinyalakan/, 'langkah 20 hanya malam');
   await MALAM();
   let g0 = await gold(G);
@@ -129,7 +129,7 @@ function jalurAman(p) {
   g0 = await gold(G);
   r = await G.call('api_s5', ['maju', 28, 'ok']);
   ok(r.gold === 350000 && (await gold(G)) === g0 + 350000 && r.s5.step === 28, 'Q26 350.000 di langkah 28');
-  await err(() => G.call('api_s5', ['maju', 29, 'ok']), /Bersambung/, 'setelah langkah 28: bersambung');
+  await err(() => G.call('api_s5', ['maju', 29, 'ok']), /tempat lain/, 'langkah 29 menunggu pemain pulang');
 
   // ================= 7. Dwarfsmith =================
   await err(() => H.sql(`select game.voy_repair_quote($1, 's5_p2')`, [G.id]), /Dwarfsmith/, 'pulau raksasa tanpa Dwarfsmith');
