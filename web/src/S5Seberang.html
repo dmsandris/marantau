@@ -7,6 +7,11 @@
   @media (max-width: 560px) { .s5p-host { aspect-ratio: 4 / 5; } }
   .s5s-box { margin: 6px 0 10px; padding: 12px 14px; border-radius: 14px; color: #efe2bf; font: 15px/1.5 Georgia, serif;
     background: radial-gradient(120% 90% at 50% 0%, rgba(40,36,58,.97), rgba(10,10,20,.97)); border: 1px solid rgba(214,176,92,.5); }
+  .s5s-box h5 { margin: 10px 0 4px; font: 700 12px var(--font-title, Georgia); letter-spacing: .1em; text-transform: uppercase; color: #d8bf7a; }
+  .s5-tugas { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(214,176,92,.22); }
+  .s5-tugas b { flex: 1 1 140px; } .s5-tugas .muted { flex: 1 1 100%; font-size: 13px; }
+  .s5-tb { min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(214,176,92,.6); background: rgba(214,176,92,.14); color: #f0cf72; font: 700 14px Georgia, serif; cursor: pointer; }
+  .s5-tb:disabled { opacity: .4; cursor: default; }
   .s5s-box h4 { margin: 0 0 6px; font: 700 13px var(--font-title, Georgia); letter-spacing: .14em; text-transform: uppercase; color: #f0cf72; }
   .s5s-box .row { display: flex; gap: 8px; align-items: baseline; font-size: 14px; } .s5s-box .row i { font-style: normal; width: 18px; text-align: center; font-weight: 700; }
   .s5s-box .y i { color: #8fe0a0; } .s5s-box .n i { color: #f29a80; }
@@ -444,6 +449,7 @@ var S5S = (function () {
     if (n) { jalankan(n, w); }
     else if (c.CityId === 's5_p1') kotak(w, '<p><i>Heimdall berdiri di ujung dermaga, memandang ke titian. Tanduknya diam.</i></p>');
     else kotak(w, '<p><i>Dermaga dari kayu hitam dan tali-tali tua. Air di bawahnya berkilau emas.</i></p>');
+    if (idx() >= 35) antarBox(w);
     if (c.CityId === 's5_p1' && idx() >= 24) pulangBox(w);
   }
   function pulangBox(w) {
@@ -465,8 +471,54 @@ var S5S = (function () {
   function panelBalai() {
     var c = state.city || {}, w = modal('scroll', 'Balai Penguasa', c.Name, 's5balai'); if (!w) return;
     var n = aktifDi('balai'); if (n) { jalankan(n, w); return; }
-    if (c.CityId === 's5_p2' && idx() >= 28) kotak(w, '<h4>Papan Tugas</h4><p>Lonceng sudah berbunyi. Tugas-tugas antaran menunggu di bab berikutnya.</p><p class="muted">Bersambung.</p>');
+    if (c.CityId === 's5_p2' && idx() >= 35) panelPapan(w);
+    else if (c.CityId === 's5_p2' && idx() >= 28) kotak(w, '<h4>Papan Tugas</h4><p>Lonceng sudah berbunyi. Mak Jotunia belum menunjuk tugas untukmu.</p>');
     else kotak(w, '<p><i>Penguasa pulau ini belum mau menerima tamu dari seberang.</i></p>' + jurnalHtml());
+  }
+
+  /* ---------- Papan Tugas (antaran + bounty; server 0117) ---------- */
+  var KOTA = { s5_p1: 'Himinbujang', s5_p3: 'Kabutheim', s5_p4: 'Folkbarakk' };
+  function panelPapan(w) {
+    var s = st() || {}, p = s.papan; if (!p) { kotak(w, '<p class="muted">Papan belum bisa dibaca. Coba lagi sebentar.</p>'); return; }
+    var h = '<h4>Papan Tugas</h4>';
+    h += '<p class="muted small">Antaran hari ini: ' + p.nAnt + '/' + p.maksAnt + ' &middot; Bounty hari ini: ' + p.nBnt + '/' + p.maksBnt + '</p>';
+    h += '<h5>Antaran</h5>';
+    if (p.ant) h += '<div class="s5-tugas"><b>Membawa muatan ke ' + esc(KOTA[p.ant.tujuan] || p.ant.tujuan) + '</b><span class="muted"> upah ' + fmt(p.ant.upah) + ' gold, dibayar penerima</span><button type="button" data-a="papan_batal" class="s5-tb">Batalkan</button></div>';
+    else {
+      var lapang = p.free >= p.muat;
+      if (!lapang) h += '<p class="muted small">Palkamu belum cukup lapang. Muatan butuh ' + p.muat + ' ruang; tersisa ' + Math.round(p.free) + ' dari ' + Math.round(p.cap) + '.</p>';
+      (p.antaran || []).forEach(function (t) {
+        h += '<div class="s5-tugas"><b>Antar ke ' + esc(KOTA[t.tujuan] || t.tujuan) + '</b><span class="muted"> upah ' + fmt(t.upah) + ' gold</span><button type="button" data-a="papan_ambil" data-id="' + esc(t.id) + '" class="s5-tb"' + (lapang && p.nAnt < p.maksAnt ? '' : ' disabled') + '>Ambil</button></div>';
+      });
+    }
+    h += '<h5>Bounty monster</h5><p class="muted small">Hanya kemenangan melawan di laut seberang yang dihitung, bukan lari.</p>';
+    if (p.bnt) {
+      var cukup = p.bnt.prog >= p.bnt.n;
+      h += '<div class="s5-tugas"><b>' + esc(p.bnt.n + ' ' + ((p.bounty || []).filter(function (t) { return t.id === p.bnt.id; })[0] || {}).nama) + '</b><span class="muted"> ' + p.bnt.prog + '/' + p.bnt.n + ' &middot; upah ' + fmt(p.bnt.upah) + ' gold</span><button type="button" data-a="papan_setor" class="s5-tb"' + (cukup ? '' : ' disabled') + '>Setor</button></div>';
+    } else {
+      (p.bounty || []).forEach(function (t) {
+        h += '<div class="s5-tugas"><b>Kalahkan ' + t.n + ' ' + esc(t.nama) + '</b><span class="muted"> upah ' + fmt(t.upah) + ' gold</span><button type="button" data-a="papan_ambil" data-id="' + esc(t.id) + '" class="s5-tb"' + (p.nBnt < p.maksBnt ? '' : ' disabled') + '>Ambil</button></div>';
+      });
+    }
+    var el = kotak(w, h);
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-a]') : null; if (!b || b.disabled) return;
+      b.disabled = true;
+      A.call([b.getAttribute('data-a'), b.getAttribute('data-id') || ''], function (r) {
+        A.au('success'); if (r && r.pesan) toast(r.pesan, 'info');
+        el.remove(); panelPapan(w);
+      }, function (m) { toast(m, 'error'); b.disabled = false; });
+    });
+  }
+  /* antar: tombol di dermaga tujuan bila membawa muatan */
+  function antarBox(w) {
+    var p = (st() || {}).papan, c = state.city || {}; if (!p || !p.ant || p.ant.tujuan !== c.CityId) return false;
+    var el = kotak(w, '<h4>Antaran tiba</h4><p>Penerima menunggu muatan dari Jotunjumbo.</p><div class="s5m-hadiah">Upah ' + fmt(p.ant.upah) + ' gold</div><button type="button" class="s5-tb">Serahkan muatan</button>');
+    el.querySelector('button').onclick = function () {
+      this.disabled = true; var b = this;
+      A.call(['papan_antar'], function (r) { A.au('success'); toast(r.pesan || 'Antaran diterima.', 'info'); el.remove(); A.segarkan(); }, function (m) { toast(m, 'error'); b.disabled = false; });
+    };
+    return true;
   }
   function jurnalHtml() {
     var i = idx(), prev = T[i]; if (!prev || !prev.next) return '';
