@@ -316,8 +316,29 @@ var SV = (function () {
     if (c.t.pre) { cine(c.t.pre, function () { aksi2(c); }); return; }
     aksi2(c);
   }
+  var SRV = { uji_sabun: 'sabun', tunjuk_kontradiksi: 'kontra', wawancara: 'wawancara', papan_bukti: 'bukti', selinap_lorong: 'lorong' };
+  function rpc(fn, args) {
+    return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r[fn].apply(r, args); });
+  }
+  /* Mini game dinilai server: api_mg_start -> main (params dari server) -> api_mg_finish(log). */
+  function gameServer(c, opts) {
+    var kind = SRV[c.t.g], preset = 'sv' + c.q + 's' + c.d.n;
+    function ulang(m) { kembali(m || 'Belum berhasil, Kapten. Coba lagi.'); }
+    rpc('api_mg_start', [kind, 'quest', preset, c.d.n]).then(function (r) {
+      var t0 = performance.now();
+      game(c.t.g, Object.assign({ params: r.params }, opts), function (res) {
+        if (res && res.belum) { kembali('Bagian ini belum bisa dimainkan, Kapten. Coba lagi nanti.'); return; }
+        if (!res || res.cancelled || res.win === false) { ulang(res && res.win === false ? null : null); return; }
+        rpc('api_mg_finish', [r.session_id, res.log || {}]).then(function (h) {
+          if (h && h.status === 'won') { maju(c, 'ok'); return; }
+          ulang(h && h.pesan ? h.pesan : 'Catatan belum diterima, Kapten. Coba lagi.');
+        }, function (e) { ulang((e && e.message) || null); });
+      });
+    }, function (e) { kembali((e && e.message) || 'Belum bisa dimulai, Kapten.'); });
+  }
   function aksi2(c) {
     if (!c.t.g) { maju(c, 'ok'); return; }
+    if (SRV[c.t.g]) { gameServer(c, Object.assign({ kicker: c.t.title, title: c.t.title }, lorongOpts(c))); return; }
     game(c.t.g, Object.assign({ kicker: c.t.title, title: c.t.title }, tariOpts(c), lorongOpts(c)), function (res) {
       if (res && res.belum) { kembali('Bagian ini belum bisa dimainkan, Kapten. Coba lagi nanti.'); return; }
       if (!res || res.cancelled || res.win === false) { kembali(res && res.win === false ? 'Belum berhasil, Kapten. Coba lagi.' : null); return; }
