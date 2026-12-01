@@ -72,6 +72,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert((await gold()) - g0 === 10000 && r.newCondition === (await cond()), 'hadiah 10.000 & kondisi terbawa');
   assert((await st()).chain === 1 && (await u.call('api_getGameState', [null])).voyage.inTransit, 'masih di tengah pelayaran');
   // merah: damage 2x saat reload
+  await setHp(1000000000);   // tembakan meriam bersifat mutlak: cegah satu tembakan acak membunuh bos
   r = await u.call('api_resolveCombat', ['fire']); // ronde biasa
   // kalah -> mundur ke IKN tanpa kehilangan muatan/gold, armada kuning tidak muncul lagi
   await H.sql(`select game.adjust_inventory($1, 'beras', 5)`, [pid]);
