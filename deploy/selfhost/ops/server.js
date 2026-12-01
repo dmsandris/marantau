@@ -29,6 +29,7 @@ const { Q: EKO, IKN_TARGET_DEFAULT } = require('./eko');
 const { Q: AUD, J: JEJAK } = require('./audit');
 const ILU = require('./iluminaty');
 const KAS = require('./kasino');
+const KEDAI = require('./kedai');
 const ALIRAN = require('./aliran');
 const SETTINGS = require('./settings');
 const PENJAGA = require('./penjaga');
@@ -423,6 +424,18 @@ async function kasinoFeed(jamKey, kapten, game, status) {
   const k = String(kapten || '').trim(), pat = k ? KAS.likePat(k) : '';
   const { out, errors } = await parts({ feed: KAS.Q.feed }, [jam, pat, game, status]);
   return { at: now(), jam, errors, ...out };
+}
+
+// ---------- Kedai Rantau: rupa Seri Tribun (tulis ke folder VPS) + informasi Kedai ----------
+const kedai = KEDAI.create(ENV.KEDAI_DIR || '/kedai');
+function kedaiData(force) {
+  return cached('kedai', 20e3, async () => {
+    const { out, errors } = await parts(KEDAI.Q);
+    return { at: now(), errors, ...out, ringkas: out.ringkas ? out.ringkas[0] : null, beredar: out.beredar ? out.beredar[0] : null };
+  }, force);
+}
+function kedaiTribun() {
+  return { cfg: kedai.get(), berkas: kedai.berkas(), item: Object.entries(KEDAI.ITEMS).map(([id, d]) => ({ id, nama: d.nama, a: d.a, b: d.b })), maks: { bytes: KEDAI.MAX_PNG, sisi: KEDAI.MAX_DIM }, api: ENV.OPS_API_DOMAIN || '' };
 }
 
 // ---------- Kekayaan per kapten (snapshot tiap 30 menit, simpan 14 hari) ----------
@@ -920,7 +933,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFile(res, 'index.html', 'text/html; charset=utf-8');
     if (req.method === 'GET' && p === '/app.js') return sendFile(res, 'app.js', 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/(app|tokens|base)\.css$/.test(p)) return sendFile(res, p.slice(1), 'text/css; charset=utf-8');
-    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino|kedai)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/fonts\/[a-z0-9-]+\.woff2$/.test(p)) return sendFile(res, p.slice(1), 'font/woff2', 'public, max-age=31536000, immutable');
     if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, v: VERSION });
     if (MCP_TOKEN && p.startsWith('/mcp/')) {
@@ -990,6 +1003,28 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/api/audit/jejak') return json(res, 200, await auditJejak(url.searchParams.get('kapten'), url.searchParams.get('jam')));
       if (req.method === 'GET' && p === '/api/kasino') return json(res, 200, await kasinoData(url.searchParams.get('jam'), url.searchParams.get('fresh') === '1'));
       if (req.method === 'GET' && p === '/api/kasino/feed') return json(res, 200, await kasinoFeed(url.searchParams.get('jam'), url.searchParams.get('kapten'), url.searchParams.get('meja'), url.searchParams.get('status')));
+      if (req.method === 'GET' && p === '/api/kedai') return json(res, 200, { ...(await kedaiData(url.searchParams.get('fresh') === '1')), tribun: kedaiTribun() });
+      if (req.method === 'POST' && p === '/api/kedai/tribun') {
+        const b = await readBody(req, 16 * 1024);
+        try { kedai.ubah(b); } catch (e) { return json(res, 400, { error: e.message }); }
+        audit(ip, 'kedai tribun ubah ' + (b.aktif !== undefined ? 'aktif=' + b.aktif : Object.entries(b.items || {}).map(([k, v]) => k.replace('layar_tribun_', '') + (v && v.on !== undefined ? ':on=' + v.on : '')).join(',')));
+        return json(res, 200, kedaiTribun());
+      }
+      if (req.method === 'POST' && p === '/api/kedai/logo') {
+        const b = await readBody(req, 600 * 1024);
+        try { const r = kedai.unggah(String(b.id || ''), String(b.png || '')); audit(ip, 'kedai logo unggah ' + b.id + ' ' + r.bytes + 'B'); } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 200, kedaiTribun());
+      }
+      if (req.method === 'POST' && p === '/api/kedai/logo/hapus') {
+        const b = await readBody(req);
+        try { kedai.hapusLogo(String(b.id || '')); audit(ip, 'kedai logo hapus ' + b.id); } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 200, kedaiTribun());
+      }
+      if (req.method === 'GET' && p === '/api/kedai/logo') {
+        const id = String(url.searchParams.get('id') || ''), o = (kedai.get().items || {})[id];
+        if (!o || !o.logo) { res.writeHead(404); return res.end(); }
+        try { const buf = fs.readFileSync(kedai.pathLogo(o.logo)); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(buf); } catch { res.writeHead(404); return res.end(); }
+      }
       if (req.method === 'GET' && p === '/api/iluminaty') return json(res, 200, await iluData(url.searchParams.get('fresh') === '1'));
       if (req.method === 'GET' && p === '/api/iluminaty/utas') { audit(ip, 'iluminaty buka utas'); return json(res, 200, await iluUtas(url.searchParams.get('pair'))); }
       if (req.method === 'GET' && p === '/api/iluminaty/cari') { audit(ip, 'iluminaty cari'); return json(res, 200, await iluCari(url.searchParams.get('q'))); }
