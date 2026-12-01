@@ -12,11 +12,17 @@
   .svg-msg { min-height: 1.4em; margin: 6px 0; font-style: italic; color: #7a2a1a; }
   .svg-doc { padding: 8px 10px; border-radius: 10px; background: rgba(255,248,230,.7); border: 1px dashed rgba(120,90,50,.45); margin-bottom: 6px; }
   .svg-doc b { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #8a6a3a; }
+  .lr-g { display: grid; gap: 2px; margin: 8px 0; touch-action: manipulation; }
+  .lr-c { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 16px; border-radius: 4px; background: rgba(255,248,230,.55); border: 1px solid rgba(120,90,50,.25); }
+  .lr-c.w { background: #3a2a18; border-color: #2a1a0a; } .lr-c.g { background: repeating-linear-gradient(45deg, rgba(120,90,50,.35) 0 4px, rgba(255,248,230,.5) 4px 8px); }
+  .lr-c.e { background: rgba(80,160,90,.35); } .lr-c.v { background: rgba(200,60,40,.35); } .lr-c.k { color: #6a4a1a; } .lr-c.p { color: #7a1a0a; } .lr-c.me { color: #0a3a7a; font-weight: 700; }
+  .lr-pad { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .lr-pad button { min-width: 48px; min-height: 44px; padding: 6px 12px; border-radius: 12px; cursor: pointer;
+    font: 700 15px Georgia, serif; background: rgba(255,255,255,.6); color: #3a2a18; border: 1px solid rgba(120,90,50,.45); } .lr-pad button[disabled] { opacity: .4; }
 </style>
 <script>
 /* =====================================================================
  * SvGames: mini game baru Sv1 (dinilai klien; server hanya menerima 'ok', seperti mini game lama S5).
- *   SVG.uji_sabun · SVG.tunjuk_kontradiksi · SVG.wawancara · SVG.papan_bukti
+ *   SVG.uji_sabun · SVG.tunjuk_kontradiksi · SVG.wawancara · SVG.papan_bukti · SVG.selinap_lorong (Sv2)
  *   Pemakaian: SVG[kind](opts, cb)  ->  cb({win:true}) | cb({cancelled:true})
  * ===================================================================== */
 var SVG = (function () {
@@ -141,6 +147,148 @@ var SVG = (function () {
     gambar();
   }
 
-  return { uji_sabun: uji_sabun, tunjuk_kontradiksi: tunjuk_kontradiksi, wawancara: wawancara, papan_bukti: papan_bukti };
+  /* ---------- Selinap Lorong: model murni (diuji solver BFS di test/sv-lorong.test.js) ---------- */
+  var LORONG = (function () {
+    // '#' dinding · '.' lantai · 'g' celah sempit · 'c' peti · 'S' awal · 'E' keluar
+    var ABIL = { zafachmie: { push: 1 }, marlya: { gap: 1 }, andry: { whistle: 1 }, semua: { push: 1, gap: 1, whistle: 1 } };
+    var LV = [
+      { who: 'zafachmie', nama: 'Zafachmie kecil', ket: 'Kuat. Menggeser peti, tapi bahunya terlalu besar untuk celah sempit.',
+        map: ['#########', '#S.c....#', '####....E', '#########'], pat: [{ path: [[7, 2], [6, 2], [5, 2]] }] },
+      { who: 'marlya', nama: 'Marlya', ket: 'Kecil. Merayap lewat celah sempit, tapi tak kuat menggeser peti.',
+        map: ['#########', '#S..#...#', '#.#.g.#.#', '#.#.###.#', '#.....#E#', '#########'], pat: [{ path: [[5, 2], [5, 1], [6, 1]] }] },
+      { who: 'andry', nama: 'Andry', ket: 'Pengalih perhatian. Bersiul sekali: patroli menoleh dua giliran.',
+        map: ['#########', '#S......#', '#######.#', '#E......#', '#########'], pat: [{ path: [[2, 1], [3, 1], [4, 1], [5, 1]] }, { path: [[6, 3], [5, 3], [4, 3], [3, 3]] }] },
+      { who: 'semua', nama: 'Kapten', ket: 'Memakai semua yang sudah dipelajari: menggeser peti, merayap lewat celah, bersiul bila perlu.',
+        map: ['############', '#S.c...#####', '#####.g....#', '#######....#', '##########E#'], pat: [{ path: [[7, 3], [8, 3], [9, 3]] }, { path: [[10, 2], [9, 2], [8, 2]] }] }
+    ];
+    var D = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+    function mulai(i) {
+      var L = LV[i], crates = [], x = 0, y = 0;
+      L.map.forEach(function (r, yy) { for (var xx = 0; xx < r.length; xx++) { if (r[xx] === 'c') crates.push([xx, yy]); if (r[xx] === 'S') { x = xx; y = yy; } } });
+      return { lv: i, x: x, y: y, crates: crates, pat: L.pat.map(function () { return { i: 0, d: 1, f: [1, 0] }; }), distract: 0, whistle: ABIL[L.who].whistle ? 1 : 0, dead: false, win: false, t: 0 };
+    }
+    function ch(L, x, y) { var r = L.map[y]; return r && x >= 0 && x < r.length ? r[x] : '#'; }
+    function crateAt(s, x, y) { for (var k = 0; k < s.crates.length; k++) if (s.crates[k][0] === x && s.crates[k][1] === y) return k; return -1; }
+    function seen(s) {   // petak yang dilihat patroli: petaknya sendiri + dua petak searah hadap, terhalang dinding/peti
+      var L = LV[s.lv], out = [];
+      L.pat.forEach(function (p, k) {
+        var P = s.pat[k], c = p.path[P.i]; out.push([c[0], c[1]]);
+        for (var n = 1; n <= 2; n++) {
+          var x = c[0] + P.f[0] * n, y = c[1] + P.f[1] * n;
+          if (ch(L, x, y) === '#' || crateAt(s, x, y) >= 0) break;
+          out.push([x, y]);
+        }
+      });
+      return out;
+    }
+    function clone(s) { return { lv: s.lv, x: s.x, y: s.y, crates: s.crates.map(function (c) { return c.slice(); }), pat: s.pat.map(function (p) { return { i: p.i, d: p.d, f: p.f.slice() }; }), distract: s.distract, whistle: s.whistle, dead: s.dead, win: s.win, t: s.t }; }
+    // a: U D L R W S. Hasil: state baru, atau null bila gerakan tidak sah (tidak memakai giliran)
+    function langkah(s0, a) {
+      var L = LV[s0.lv], ab = ABIL[L.who], s = clone(s0);
+      if (s.dead || s.win) return null;
+      if (a === 'S') { if (!ab.whistle || s.whistle <= 0) return null; s.whistle--; s.distract = 2; }
+      else if (a !== 'W') {
+        var d = D[a], nx = s.x + d[0], ny = s.y + d[1], c = ch(L, nx, ny);
+        if (c === '#') return null;
+        if (c === 'g' && !ab.gap) return null;
+        var k = crateAt(s, nx, ny);
+        if (k >= 0) {
+          if (!ab.push) return null;
+          var bx = nx + d[0], by = ny + d[1], cb = ch(L, bx, by);
+          if (cb === '#' || cb === 'g' || cb === 'E' || crateAt(s, bx, by) >= 0) return null;
+          s.crates[k] = [bx, by];
+        }
+        s.x = nx; s.y = ny;
+      }
+      if (s.distract > 0) s.distract--;
+      else {
+        L.pat.forEach(function (p, i) {
+          var P = s.pat[i], n = P.i + P.d;
+          if (n < 0 || n >= p.path.length) { P.d = -P.d; n = P.i + P.d; }
+          var a1 = p.path[P.i], b1 = p.path[n]; P.f = [Math.sign(b1[0] - a1[0]), Math.sign(b1[1] - a1[1])]; P.i = n;
+        });
+        seen(s).forEach(function (c) { if (c[0] === s.x && c[1] === s.y) s.dead = true; });
+      }
+      if (!s.dead && ch(L, s.x, s.y) === 'E') s.win = true;
+      s.t++;
+      return s;
+    }
+    function kunci(s) { return [s.x, s.y, s.crates.map(function (c) { return c[0] + ',' + c[1]; }).sort().join(';'), s.pat.map(function (p) { return p.i + ':' + p.d; }).join('|'), s.distract, s.whistle].join('/'); }
+    // BFS: barisan aksi terpendek, atau null
+    function selesaikan(i, batas) {
+      var s0 = mulai(i), q = [[s0, []]], seenK = {}; seenK[kunci(s0)] = 1; batas = batas || 400000;
+      for (var h = 0; h < q.length && h < batas; h++) {
+        var cur = q[h];
+        for (var ai = 0; ai < 6; ai++) {
+          var a = 'UDLRWS'[ai], n = langkah(cur[0], a);
+          if (!n || n.dead) continue;
+          if (n.win) return cur[1].concat(a);
+          var kk = kunci(n); if (seenK[kk]) continue; seenK[kk] = 1; q.push([n, cur[1].concat(a)]);
+        }
+      }
+      return null;
+    }
+    return { LV: LV, ABIL: ABIL, mulai: mulai, langkah: langkah, seen: seen, selesaikan: selesaikan, ch: ch };
+  })();
+
+
+  /* 5. Selinap Lorong: grid berbasis giliran. o.babak = indeks babak yang dimainkan (0..3). */
+  function selinap_lorong(o, cb) {
+    var babak = (o.babak && o.babak.length ? o.babak : [0]).slice(), bi = 0, S, w = wrap('key', o.title || 'Selinap Lorong', 'Lorong bawah TooGood'), keyH = null;
+    var JEDA = [
+      'Yang pertama selalu zafachmie. Badannya sudah besar sebelum umurnya, dan ia tak pernah mengeluh. Lorongnya saja yang terlalu sempit untuk bahu seperti itu.',
+      'Marlya lewat celah yang tak muat untuk yang lain. Ia gemetar, tapi tak pernah melepas tangan zafachmie.',
+      'Andry memilih jadi pancingan supaya dua yang lain lolos. Lututnya goyah, tapi ia tersenyum. Teh masih ingat senyum itu.'
+    ];
+    function lepas() { if (keyH) { document.removeEventListener('keydown', keyH); keyH = null; } }
+    function keluar(win) { lepas(); selesai(cb, win); }
+    function mulaiBabak(pesan) { S = LORONG.mulai(babak[bi]); gambar(pesan); }
+    function sel(x, y) {
+      var L = LORONG.LV[S.lv], c = LORONG.ch(L, x, y), t = '', cls = 'lr-c';
+      if (c === '#') cls += ' w'; else if (c === 'g') cls += ' g'; else if (c === 'E') cls += ' e';
+      S.crates.forEach(function (k) { if (k[0] === x && k[1] === y) { t = '▣'; cls += ' k'; } });
+      LORONG.seen(S).forEach(function (v) { if (v[0] === x && v[1] === y && S.distract === 0) cls += ' v'; });
+      L.pat.forEach(function (p, i) { var q = p.path[S.pat[i].i]; if (q[0] === x && q[1] === y) { t = S.distract > 0 ? '?' : '◉'; cls += ' p'; } });
+      if (S.x === x && S.y === y) { t = '●'; cls += ' me'; }
+      if (c === 'E' && !t) t = '⇧';
+      return '<i class="' + cls + '">' + t + '</i>';
+    }
+    function gambar(pesan) {
+      var L = LORONG.LV[S.lv], ab = LORONG.ABIL[L.who], W = L.map[0].length, h = '';
+      for (var y = 0; y < L.map.length; y++) for (var x = 0; x < W; x++) h += sel(x, y);
+      w.innerHTML = '<h4>' + esc(L.nama) + ' (babak ' + (bi + 1) + '/' + babak.length + ')</h4><p class="svg-i">' + esc(L.ket) + '</p>' +
+        '<div class="lr-g" style="grid-template-columns:repeat(' + W + ',1fr)">' + h + '</div>' +
+        '<div class="svg-msg">' + esc(pesan || (S.distract > 0 ? 'Patroli menoleh ke arah siulan.' : 'Hindari petak merah (pandangan patroli). Tiap langkah, patroli ikut bergerak.')) + '</div>' +
+        '<div class="lr-pad"><button data-a="U">▲</button><button data-a="L">◀</button><button data-a="D">▼</button><button data-a="R">▶</button>' +
+        '<button data-a="W">Tunggu</button>' + (ab.whistle ? '<button data-a="S" ' + (S.whistle > 0 ? '' : 'disabled') + '>Bersiul (' + S.whistle + ')</button>' : '') + '</div>' +
+        '<div class="svg-ft"><button data-r>Ulangi babak</button><button data-b>Nanti dulu</button></div>';
+      w.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { aksi(b.getAttribute('data-a')); }; });
+      w.querySelector('[data-r]').onclick = function () { mulaiBabak('Babak diulang.'); };
+      w.querySelector('[data-b]').onclick = function () { keluar(false); };
+    }
+    function aksi(a) {
+      var n = LORONG.langkah(S, a);
+      if (!n) { au('page'); gambar('Tidak bisa ke sana.'); return; }
+      S = n;
+      if (S.dead) { au('bad'); mulaiBabak('Ketahuan! Mulai lagi dari awal babak, tanpa hukuman.'); return; }
+      if (S.win) {
+        au('success');
+        var jd = JEDA[babak[bi]], last = bi >= babak.length - 1;
+        w.innerHTML = '<h4>Lolos</h4>' + (jd ? '<p class="svg-i">Teh Euis: "' + esc(jd) + '"</p>' : '') + '<div class="svg-ft"><button class="utama" data-x>' + (last ? 'Lanjut' : 'Babak berikutnya') + '</button></div>';
+        w.querySelector('[data-x]').onclick = function () { if (last) keluar(true); else { bi++; mulaiBabak(); } };
+        return;
+      }
+      au('page'); gambar();
+    }
+    keyH = function (e) {
+      if (!document.body.contains(w)) { lepas(); return; }
+      var m = { arrowup: 'U', arrowdown: 'D', arrowleft: 'L', arrowright: 'R', w: 'U', s: 'D', a: 'L', d: 'R', ' ': 'W' }[e.key.toLowerCase()];
+      if (m && S && !S.win && !S.dead) { e.preventDefault(); aksi(m); }
+    };
+    document.addEventListener('keydown', keyH);
+    mulaiBabak();
+  }
+
+  return { uji_sabun: uji_sabun, tunjuk_kontradiksi: tunjuk_kontradiksi, wawancara: wawancara, papan_bukti: papan_bukti, selinap_lorong: selinap_lorong, LORONG: LORONG };
 })();
 </script>
