@@ -1,0 +1,228 @@
+<script>
+/* ================= S5 · monster laut (gambar kanvas untuk adegan pertempuran) =================
+   Lima tokoh: serpent, megalodon, kraken, scylla (Scylla & Charybdis), leviathan.
+   Dipakai oleh cvDrawShip_ (JavaScript.html) lewat S5Monster.draw. Hanya gambar; angka (HP, damage) dari server.
+   Koordinat lokal: garis air y=0, naik = y negatif, monster menghadap +x (layar kiri setelah dibalik). */
+(function () {
+  var TAU = Math.PI * 2;
+  var K = { serpent: 1.0, megalodon: 1.05, kraken: 0.88, scylla: 0.9, leviathan: 0.8 };
+  var NAMA = { serpent: 'Sea Serpent', megalodon: 'Megalodon', kraken: 'Kraken', scylla: 'Scylla & Charybdis', leviathan: 'Leviathan' };
+
+  function ribbon(ctx, pts, fill, stroke) {
+    var L = [], R = [], i, p, q, dx, dy, d, nx, ny;
+    for (i = 0; i < pts.length; i++) {
+      p = pts[i]; q = pts[Math.min(pts.length - 1, i + 1)]; var o = pts[Math.max(0, i - 1)];
+      dx = q.x - o.x; dy = q.y - o.y; d = Math.sqrt(dx * dx + dy * dy) || 1; nx = -dy / d; ny = dx / d;
+      L.push([p.x + nx * p.w, p.y + ny * p.w]); R.push([p.x - nx * p.w, p.y - ny * p.w]);
+    }
+    ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+    for (i = 1; i < L.length; i++) ctx.lineTo(L[i][0], L[i][1]);
+    for (i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.6; ctx.stroke(); }
+  }
+  function lit(ctx, pts, col, a) {   // sorotan di punggung: pita lebih sempit digeser ke atas
+    var q = pts.map(function (p) { return { x: p.x, y: p.y - p.w * 0.38, w: p.w * 0.45 }; });
+    ctx.save(); ctx.globalAlpha = a || 0.3; ribbon(ctx, q, col); ctx.restore();
+  }
+  function arch(cx, L, H, w, n) {   // punuk melengkung dari air
+    var o = [], i, u; for (i = 0; i <= n; i++) { u = i / n; o.push({ x: cx + (u - 0.5) * L, y: 4 - H * Math.sin(u * Math.PI), w: 1 + w * Math.sin(u * Math.PI) }); }
+    return o;
+  }
+  function neck(bx, h, run, w0, w1, sway, t, n) {   // leher S yang naik dari air
+    var o = [], i, u; for (i = 0; i <= n; i++) { u = i / n; o.push({ x: bx + run * u * u + Math.sin(u * 3.2 + t * 1.1) * sway * u, y: 4 - h * Math.pow(u, 0.85), w: w0 + (w1 - w0) * u }); }
+    return o;
+  }
+  function ang(pts) { var a = pts[pts.length - 2], b = pts[pts.length - 1]; return Math.atan2(b.y - a.y, b.x - a.x); }
+  function eye(ctx, x, y, r, col, glow) {
+    if (glow) { var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2); g.addColorStop(0, glow); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4); ctx.restore(); }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#0a0a0a'; ctx.beginPath(); ctx.ellipse(x + r * 0.15, y, r * 0.28, r * 0.75, 0, 0, TAU); ctx.fill();
+  }
+  /** kepala naga/ular laut, menghadap +x setelah diputar ke arah leher */
+  function drake(ctx, x, y, a, sz, c, gape, t, o) {
+    o = o || {};
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    // rahang bawah
+    ctx.fillStyle = c.belly; ctx.beginPath(); ctx.moveTo(-sz * 0.2, sz * 0.15);
+    ctx.quadraticCurveTo(sz * 0.55, sz * (0.28 + gape * 0.75), sz * 1.25, sz * (0.18 + gape * 0.95));
+    ctx.quadraticCurveTo(sz * 0.7, sz * (0.05 + gape * 0.3), -sz * 0.2, -sz * 0.05); ctx.closePath(); ctx.fill();
+    if (gape > 0.15) { ctx.fillStyle = o.mouth || '#7a1620'; ctx.beginPath(); ctx.moveTo(sz * 0.05, sz * 0.02); ctx.lineTo(sz * 1.2, sz * 0.05); ctx.lineTo(sz * 1.2, sz * (0.18 + gape * 0.9)); ctx.lineTo(sz * 0.1, sz * 0.25); ctx.closePath(); ctx.fill(); }
+    // gigi bawah
+    ctx.fillStyle = '#f2ecdc'; for (var i = 0; i < 5; i++) { var gx = sz * (0.35 + i * 0.18), gy = sz * (0.2 + gape * 0.7 * (0.35 + i * 0.16)); ctx.beginPath(); ctx.moveTo(gx - 2, gy); ctx.lineTo(gx, gy - sz * 0.16); ctx.lineTo(gx + 2.4, gy); ctx.fill(); }
+    // tengkorak atas
+    ctx.fillStyle = c.body; ctx.beginPath(); ctx.moveTo(-sz * 0.45, 0);
+    ctx.quadraticCurveTo(-sz * 0.2, -sz * 0.62, sz * 0.5, -sz * 0.4); ctx.quadraticCurveTo(sz * 1.1, -sz * 0.3, sz * 1.3, sz * 0.02);
+    ctx.quadraticCurveTo(sz * 0.7, sz * 0.12, -sz * 0.2, sz * 0.12); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.ellipse(sz * 0.4, -sz * 0.28, sz * 0.5, sz * 0.09, -0.12, 0, TAU); ctx.fill();
+    // gigi atas
+    ctx.fillStyle = '#f2ecdc'; for (i = 0; i < 5; i++) { gx = sz * (0.4 + i * 0.17); ctx.beginPath(); ctx.moveTo(gx - 2, sz * 0.08); ctx.lineTo(gx + 0.5, sz * 0.08 + sz * 0.17); ctx.lineTo(gx + 2.4, sz * 0.08); ctx.fill(); }
+    // tanduk / jumbai
+    ctx.fillStyle = c.fin;
+    if (o.horns) { ctx.beginPath(); ctx.moveTo(-sz * 0.3, -sz * 0.3); ctx.quadraticCurveTo(-sz * 0.95, -sz * 0.95, -sz * 1.25, -sz * 0.55); ctx.quadraticCurveTo(-sz * 0.8, -sz * 0.6, -sz * 0.1, -sz * 0.42); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sz * 0.1, -sz * 0.42); ctx.quadraticCurveTo(-sz * 0.2, -sz * 1.15, -sz * 0.6, -sz * 1.05); ctx.quadraticCurveTo(-sz * 0.2, -sz * 0.8, sz * 0.3, -sz * 0.4); ctx.fill(); }
+    else { for (i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-sz * (0.05 + i * 0.12), -sz * 0.45); ctx.lineTo(-sz * (0.4 + i * 0.12), -sz * (0.85 - i * 0.1) + Math.sin(t * 3 + i) * 2); ctx.lineTo(-sz * (0.25 + i * 0.12), -sz * 0.35); ctx.fill(); } }
+    eye(ctx, sz * 0.3, -sz * 0.14, sz * 0.13, c.eye, c.glow);
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(sz * 1.12, -sz * 0.12, sz * 0.035, 0, TAU); ctx.fill();
+    if (o.tongue) { ctx.strokeStyle = '#d23a52'; ctx.lineWidth = 2; var tl = sz * (0.35 + 0.25 * Math.sin(t * 7));
+      ctx.beginPath(); ctx.moveTo(sz * 1.15, sz * (0.1 + gape * 0.3)); ctx.lineTo(sz * 1.15 + tl, sz * (0.1 + gape * 0.3)); ctx.lineTo(sz * 1.15 + tl + 6, sz * (0.1 + gape * 0.3) - 4); ctx.moveTo(sz * 1.15 + tl, sz * (0.1 + gape * 0.3)); ctx.lineTo(sz * 1.15 + tl + 6, sz * (0.1 + gape * 0.3) + 4); ctx.stroke(); }
+    ctx.restore();
+  }
+  function ripples(ctx, cx, w, t, a) {   // riak & busa di garis air
+    ctx.save(); ctx.strokeStyle = 'rgba(235,248,255,' + (a || 0.5) + ')'; ctx.lineWidth = 2;
+    for (var i = 0; i < 3; i++) { var k = ((t * 0.5 + i / 3) % 1); ctx.globalAlpha = (1 - k) * 0.7; ctx.beginPath(); ctx.ellipse(cx, 5, w * (0.45 + k * 0.6), 5 + k * 6, 0, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+  }
+  function wound(ctx, x, y, r, t) {
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r * (1 + 0.2 * Math.sin(t * 9 + x)));
+    g.addColorStop(0, 'rgba(255,200,90,.85)'); g.addColorStop(0.5, 'rgba(230,70,30,.45)'); g.addColorStop(1, 'rgba(160,20,10,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8); ctx.restore();
+  }
+  function tentacle(ctx, x0, y0, len, a0, curl, ph, w0, t, col, sucker, n) {
+    n = n || 14; var pts = [], a = a0, x = x0, y = y0, seg = len / n, i;
+    for (i = 0; i <= n; i++) { pts.push({ x: x, y: y, w: Math.max(1.2, w0 * (1 - i / n * 0.9)) }); a += curl / n + Math.sin(t * 1.4 + ph + i * 0.45) * 0.07; x += Math.cos(a) * seg; y += Math.sin(a) * seg; }
+    ribbon(ctx, pts, col, 'rgba(0,0,0,.4)'); lit(ctx, pts, 'rgba(255,255,255,.5)', 0.22);
+    if (sucker) { ctx.fillStyle = sucker; for (i = 2; i < n - 1; i += 2) { var p = pts[i]; ctx.beginPath(); ctx.arc(p.x, p.y + p.w * 0.45, Math.max(1, p.w * 0.28), 0, TAU); ctx.fill(); } }
+    return pts[n];
+  }
+
+  // ---------------------------------------------------------------- lima tokoh
+  function serpent(ctx, t, hp, g) {
+    var c = { body: '#2f8a73', belly: '#b9d98a', fin: '#d65a3a', eye: '#ffd24a', glow: 'rgba(255,200,60,.55)' };
+    var h1 = arch(-78, 70, 38, 11, 14), h2 = arch(-22, 62, 30, 10, 14), nk = neck(26, 92, 38, 12, 6.5, 12, t, 18);
+    [h1, h2].forEach(function (h) { ribbon(ctx, h, c.body, 'rgba(0,0,0,.45)'); lit(ctx, h, '#d6f3b0', 0.28);
+      for (var i = 2; i < h.length - 2; i += 2) { ctx.fillStyle = c.fin; ctx.beginPath(); ctx.moveTo(h[i].x - 3, h[i].y - h[i].w * 0.8); ctx.lineTo(h[i].x, h[i].y - h[i].w * 0.8 - 9); ctx.lineTo(h[i].x + 3, h[i].y - h[i].w * 0.8); ctx.fill(); } });
+    ribbon(ctx, nk, c.body, 'rgba(0,0,0,.45)'); lit(ctx, nk, '#d6f3b0', 0.3);
+    for (var i = 0; i < nk.length - 1; i++) { ctx.fillStyle = 'rgba(185,217,138,.55)'; ctx.beginPath(); ctx.ellipse(nk[i].x + nk[i].w * 0.55, nk[i].y, 1.6, nk[i].w * 0.75, 0, 0, TAU); ctx.fill(); }
+    var e = nk[nk.length - 1]; drake(ctx, e.x, e.y, ang(nk), 20, c, 0.28 + 0.2 * Math.sin(t * 2.1) + g * 0.5, t, { tongue: true });
+    if (hp < 55) { wound(ctx, nk[9].x, nk[9].y, 9, t); wound(ctx, -22, -24, 8, t); }
+    ripples(ctx, -20, 110, t);
+  }
+  function megalodon(ctx, t, hp, g) {
+    var gape = 0.55 + 0.3 * Math.sin(t * 1.7) + g * 0.45;
+    ctx.save(); ctx.translate(-2, -10); ctx.rotate(-0.46);
+    // ekor di belakang (terendam sebagian)
+    ctx.fillStyle = '#34424f'; ctx.beginPath(); ctx.moveTo(-96, 0); ctx.quadraticCurveTo(-120, -40 + Math.sin(t * 2) * 6, -150, -52); ctx.quadraticCurveTo(-130, -12, -140, 22); ctx.quadraticCurveTo(-112, 8, -96, 6); ctx.fill();
+    // tubuh
+    var body = ctx.createLinearGradient(0, -34, 0, 30); body.addColorStop(0, '#3b4a57'); body.addColorStop(0.55, '#5d7080'); body.addColorStop(0.62, '#dbe5e9'); body.addColorStop(1, '#f1f6f7');
+    ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-100, 2); ctx.quadraticCurveTo(-50, -40, 22, -34); ctx.quadraticCurveTo(66, -30, 92, -4);
+    ctx.lineTo(92, 6); ctx.quadraticCurveTo(60, 34, 14, 32); ctx.quadraticCurveTo(-52, 32, -100, 6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 1.6; ctx.stroke();
+    // sirip punggung & dada
+    ctx.fillStyle = '#2f3c47'; ctx.beginPath(); ctx.moveTo(-34, -30); ctx.quadraticCurveTo(-30, -78, -4, -88); ctx.quadraticCurveTo(-6, -56, 10, -36); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(20, 22); ctx.quadraticCurveTo(10, 56, -22, 66); ctx.quadraticCurveTo(-8, 40, -10, 24); ctx.fill();
+    // insang
+    ctx.strokeStyle = 'rgba(15,25,35,.55)'; ctx.lineWidth = 1.8; for (var i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(30 + i * 6, -8); ctx.quadraticCurveTo(26 + i * 6, 2, 31 + i * 6, 12); ctx.stroke(); }
+    // rahang: mulut terbuka
+    var gp = 10 + gape * 26;
+    ctx.fillStyle = '#7a1620'; ctx.beginPath(); ctx.moveTo(92, -4); ctx.lineTo(54, -2); ctx.lineTo(54, gp); ctx.lineTo(96, gp - 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e9b7b0'; ctx.beginPath(); ctx.ellipse(66, gp - 6, 12, 5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5d7080'; ctx.beginPath(); ctx.moveTo(54, gp); ctx.quadraticCurveTo(60, gp + 20, 94, gp + 8); ctx.lineTo(96, gp - 2); ctx.fill();
+    ctx.fillStyle = '#f4efe4';
+    for (i = 0; i < 8; i++) { var gx = 56 + i * 5; ctx.beginPath(); ctx.moveTo(gx - 2.2, -2 - i * 0.2); ctx.lineTo(gx + 0.3, 9 + (i % 2) * 2); ctx.lineTo(gx + 2.6, -3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(gx - 2.2, gp); ctx.lineTo(gx + 0.3, gp - 9 - (i % 2) * 2); ctx.lineTo(gx + 2.6, gp + 0.5); ctx.fill(); }
+    eye(ctx, 56, -14, 5.5, '#f0e8c8', 'rgba(255,230,160,.35)');
+    if (hp < 55) { wound(ctx, -10, 2, 10, t); wound(ctx, 44, 14, 8, t); }
+    ctx.restore();
+    ripples(ctx, 0, 150, t, 0.6);
+    ctx.fillStyle = 'rgba(240,250,255,.55)'; for (var j = 0; j < 8; j++) { var k = (t * 0.7 + j * 0.37) % 1; ctx.beginPath(); ctx.arc(-70 + j * 18 + Math.sin(j * 5) * 8, 4 - k * 36 * (0.5 + (j % 3) * 0.3), 1.6 + (1 - k) * 2, 0, TAU); ctx.fill(); }
+  }
+  function kraken(ctx, t, hp, g) {
+    var col = '#6d2748', hi = '#c25a7a', suc = '#f2c9d6';
+    // lengan belakang, lalu kepala, lalu lengan depan
+    var tips = [[-70, 2, -1.9, 1.4, 0.2], [-36, 2, -1.55, -1.2, 1.4], [44, 2, -1.45, 1.2, 2.6], [78, 2, -1.15, -1.6, 3.7]];
+    tips.forEach(function (a) { tentacle(ctx, a[0], a[1], 118, a[2], a[3], a[4], 11, t, '#5a1f3b', suc, 14); });
+    // mantel (kepala kubah)
+    var mg = ctx.createRadialGradient(-6, -92, 6, -6, -86, 62); mg.addColorStop(0, hi); mg.addColorStop(0.6, col); mg.addColorStop(1, '#3d1428');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.moveTo(-56, -30); ctx.quadraticCurveTo(-66, -120, -4, -148); ctx.quadraticCurveTo(58, -122, 50, -30); ctx.quadraticCurveTo(-4, -4, -56, -30); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,190,210,.25)'; for (var i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(-30 + (i * 37 % 70), -118 + (i * 53 % 70) * 0.7, 2.4 + (i % 3), 0, TAU); ctx.fill(); }
+    var sq = 1 - g * 0.5;   // menyipit saat menyerang
+    eye(ctx, -26, -74, 13 * sq + 3, '#ffd34a', 'rgba(255,210,80,.5)'); eye(ctx, 22, -74, 13 * sq + 3, '#ffd34a', 'rgba(255,210,80,.5)');
+    ctx.fillStyle = '#240c18'; ctx.beginPath(); ctx.ellipse(-2, -42, 22, 9, 0, 0, TAU); ctx.fill();   // paruh
+    ctx.fillStyle = '#d9c9a0'; ctx.beginPath(); ctx.moveTo(-10, -48); ctx.lineTo(-2, -32); ctx.lineTo(6, -48); ctx.fill();
+    // dua lengan depan melilit di depan kepala
+    tentacle(ctx, -52, 0, 100, -1.7, 1.7, 5, 12, t, col, suc, 14);
+    tentacle(ctx, 18, 0, 108, -1.75, -1.8, 6, 12, t, col, suc, 14);
+    if (hp < 55) { wound(ctx, -18, -96, 12, t); wound(ctx, 24, -58, 9, t); }
+    ripples(ctx, 0, 190, t);
+  }
+  function scylla(ctx, t, hp, g) {
+    // Charybdis: pusaran di belakang (-x)
+    var wx = -70;
+    var wg = ctx.createRadialGradient(wx, 6, 4, wx, 6, 90); wg.addColorStop(0, '#02080e'); wg.addColorStop(0.5, '#0d3347'); wg.addColorStop(1, 'rgba(60,150,180,0)');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.ellipse(wx, 6, 92, 18, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(170,225,240,.55)'; ctx.lineWidth = 2;
+    for (var r = 0; r < 4; r++) { ctx.beginPath(); for (var a = 0; a < 5.4; a += 0.25) { var rr = (12 + r * 17 + a * 4.2) * (1 - 0.04 * Math.sin(t)), ang2 = a + t * (1.9 - r * 0.22) + r * 1.7; var px = wx + Math.cos(ang2) * rr, py = 6 + Math.sin(ang2) * rr * 0.2; if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.stroke(); }
+    // Scylla: karang + tubuh + kepala-kepala bertaring di depan (+x)
+    var rg = ctx.createLinearGradient(0, -70, 0, 6); rg.addColorStop(0, '#6a5b49'); rg.addColorStop(1, '#2c241c');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(8, -44); ctx.lineTo(26, -70); ctx.lineTo(48, -52); ctx.lineTo(70, -30); ctx.lineTo(86, 6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#49633a'; ctx.beginPath(); ctx.ellipse(40, -64, 26, 22, 0.1, 0, TAU); ctx.fill();   // batang tubuh
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.ellipse(36, -70, 14, 9, 0, 0, TAU); ctx.fill();
+    var heads = [[8, -118, -1.1, 0.0, 17], [32, -138, -1.45, 0.9, 15], [58, -124, -1.8, 1.8, 17], [78, -92, -0.15, 2.7, 15], [-6, -92, -1.7, 3.6, 14]];
+    heads.forEach(function (h, i) {
+      var pts = [], n = 10, u; for (var k = 0; k <= n; k++) { u = k / n; pts.push({ x: 40 + (h[0] - 40) * u + Math.sin(u * 3 + t * 1.5 + h[3]) * 7 * u, y: -64 + (h[1] + 64) * u, w: 6 - 2.4 * u }); }
+      ribbon(ctx, pts, i % 2 ? '#5b7a3a' : '#7c3a2c', 'rgba(0,0,0,.4)');
+      var e = pts[n], pg = (g > 0.2 ? 0.7 : 0.25 + 0.2 * Math.sin(t * 2 + h[3]));
+      drake(ctx, e.x, e.y, ang(pts) + (e.x > 44 ? 0.25 : -0.25), h[4], { body: i % 2 ? '#5b7a3a' : '#7c3a2c', belly: '#c9b98a', fin: '#2a1a12', eye: '#ff6a3a', glow: 'rgba(255,90,40,.5)' }, pg, t, {});
+    });
+    if (hp < 55) { wound(ctx, 40, -64, 12, t); wound(ctx, -70, 6, 14, t); }
+    ripples(ctx, 30, 220, t, 0.45);
+  }
+  function leviathan(ctx, t, hp, g) {
+    var c = { body: '#1d2a3d', belly: '#516b87', fin: '#7fb4e6', eye: '#5ff0ff', glow: 'rgba(95,240,255,.6)' };
+    var humps = [arch(-96, 80, 44, 14, 14), arch(-42, 74, 54, 15, 14)];
+    humps.forEach(function (h) { ribbon(ctx, h, '#1a2536', 'rgba(0,0,0,.5)'); lit(ctx, h, '#8fc0ea', 0.22);
+      for (var i = 1; i < h.length - 1; i++) { ctx.fillStyle = 'rgba(127,180,230,.8)'; ctx.beginPath(); ctx.moveTo(h[i].x - 3, h[i].y - h[i].w * 0.7); ctx.lineTo(h[i].x + 1, h[i].y - h[i].w * 0.7 - 15); ctx.lineTo(h[i].x + 5, h[i].y - h[i].w * 0.7); ctx.fill(); } });
+    var nk = neck(18, 152, 46, 21, 10, 14, t, 22);
+    ribbon(ctx, nk, c.body, 'rgba(0,0,0,.5)'); lit(ctx, nk, '#8fc0ea', 0.26);
+    for (var i = 1; i < nk.length - 1; i++) { var p = nk[i];   // pelat baju zirah di depan leher + duri di belakang
+      ctx.strokeStyle = 'rgba(127,180,230,.4)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p.x + p.w * 0.2, p.y - p.w * 0.1); ctx.lineTo(p.x + p.w * 0.9, p.y + p.w * 0.25); ctx.stroke();
+      if (i % 2) { ctx.fillStyle = 'rgba(127,180,230,.85)'; ctx.beginPath(); ctx.moveTo(p.x - p.w, p.y - 3); ctx.lineTo(p.x - p.w - 12, p.y - 9); ctx.lineTo(p.x - p.w, p.y + 4); ctx.fill(); } }
+    // sirip lebar di pangkal leher
+    ctx.fillStyle = 'rgba(80,130,190,.85)'; ctx.beginPath(); ctx.moveTo(10, -8); ctx.quadraticCurveTo(-40, -46 + Math.sin(t * 1.3) * 5, -66, -10); ctx.quadraticCurveTo(-30, -16, 10, 0); ctx.fill();
+    var e = nk[nk.length - 1], gp = 0.4 + 0.22 * Math.sin(t * 1.6) + g * 0.45;
+    drake(ctx, e.x, e.y, ang(nk) + 0.08, 30, c, gp, t, { horns: true, mouth: '#a8481a' });
+    if (gp > 0.3) { var gg = ctx.createRadialGradient(e.x + 36, e.y + 6, 0, e.x + 36, e.y + 6, 40); gg.addColorStop(0, 'rgba(255,170,70,.55)'); gg.addColorStop(1, 'rgba(255,90,20,0)'); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gg; ctx.fillRect(e.x - 10, e.y - 34, 90, 80); ctx.restore(); }
+    // percik uap dan aura dingin
+    ctx.fillStyle = 'rgba(180,225,255,.22)'; for (var j = 0; j < 6; j++) { var k = (t * 0.35 + j / 6) % 1; ctx.beginPath(); ctx.arc(e.x - 14 + Math.sin(j * 9 + t) * 24, e.y - 24 - k * 46, 4 + k * 12, 0, TAU); ctx.fill(); }
+    if (hp < 55) { wound(ctx, nk[12].x, nk[12].y, 12, t); wound(ctx, -42, -32, 11, t); wound(ctx, -96, -22, 10, t); }
+    ripples(ctx, -40, 190, t);
+  }
+  var DRAW = { serpent: serpent, megalodon: megalodon, kraken: kraken, scylla: scylla, leviathan: leviathan };
+
+  /** Gambar monster. (x, y) = garis air tengah, s = skala layar, o = {t, hp (persen), lunge (0..1), clipY (batas air di layar), dropT} */
+  function draw(ctx, x, y, s, vis, o) {
+    var fn = DRAW[vis]; if (!fn) return false;
+    var k = K[vis] || 1, t = o.t || 0, hp = o.hp == null ? 100 : o.hp, lg = o.lunge || 0, rot = o.roll || 0;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, 1e5, o.clipY != null ? o.clipY : y + 6 * s); ctx.clip();
+    ctx.translate(x - lg * 46 * s, y); ctx.scale(-s * k * (1 + lg * 0.04), s * k * (1 - lg * 0.03));   // menghadap kiri (ke arah kapal pemain)
+    ctx.rotate(rot * 0.5);
+    fn(ctx, t, hp, lg);
+    ctx.restore();
+    return true;
+  }
+  /** Titik pada tubuh (layar) untuk sasaran peluru */
+  function body(vis, x, y, s) { var k = (K[vis] || 1) * s; return { x: x - (Math.random() * 60 - 20) * k, y: y - (24 + Math.random() * 50) * k }; }
+  function gun(vis, x, y, s) { var k = (K[vis] || 1) * s; return { x: x - 26 * k, y: y - 70 * k, kind: 'port' }; }
+
+  /** Potret lingkaran untuk kartu HUD musuh (SVG 100x100) */
+  function face(vis) {
+    var bg = { serpent: ['#1f5a4c', '#07171a'], megalodon: ['#2b3a48', '#060c12'], kraken: ['#5a1f3b', '#12060e'], scylla: ['#4a4036', '#0e0a07'], leviathan: ['#12304c', '#03070f'] }[vis] || ['#2a3a4a', '#05080c'];
+    var eyes = { serpent: ['#ffd24a', 14], megalodon: ['#f0e8c8', 11], kraken: ['#ffd34a', 17], scylla: ['#ff6a3a', 12], leviathan: ['#5ff0ff', 15] }[vis] || ['#ffd24a', 12];
+    var e = eyes[0], r = eyes[1], two = vis === 'kraken' || vis === 'scylla';
+    var shape = {
+      serpent: '<path d="M10 78 Q30 20 70 30 Q94 40 90 66 Q60 56 40 78 Z" fill="#2f8a73" stroke="#000" stroke-opacity=".5"/><path d="M24 70 Q50 54 86 62" stroke="#b9d98a" stroke-width="5" fill="none"/>',
+      megalodon: '<path d="M6 60 Q50 10 96 54 L96 62 Q50 92 6 66Z" fill="#46596a"/><path d="M14 64 Q50 84 92 62 L92 68 Q50 96 14 70Z" fill="#dbe5e9"/><g fill="#f4efe4"><path d="M24 62 l4 12 l4 -12z M36 63 l4 13 l4 -13z M48 63 l4 13 l4 -13z M60 62 l4 12 l4 -12z M72 61 l4 11 l4 -11z"/></g>',
+      kraken: '<path d="M14 80 Q6 20 50 14 Q94 20 86 80 Q50 64 14 80Z" fill="#6d2748" stroke="#000" stroke-opacity=".5"/><ellipse cx="50" cy="78" rx="12" ry="6" fill="#240c18"/>',
+      scylla: '<path d="M0 90 L20 46 L44 24 L68 44 L100 90Z" fill="#4a4036"/><path d="M30 60 Q36 30 52 20 Q44 44 56 62Z" fill="#5b7a3a"/><path d="M62 60 Q70 34 86 28 Q78 48 86 66Z" fill="#7c3a2c"/>',
+      leviathan: '<path d="M10 90 Q22 22 60 14 Q92 12 92 40 Q70 36 56 56 Q46 80 62 90Z" fill="#1d2a3d" stroke="#7fb4e6" stroke-opacity=".6"/><path d="M52 18 L40 2 M66 16 L74 2" stroke="#7fb4e6" stroke-width="4" stroke-linecap="round"/>' };
+    var ex = two ? [34, 66] : [58];
+    var ey = vis === 'serpent' ? 38 : vis === 'megalodon' ? 46 : vis === 'kraken' ? 46 : vis === 'scylla' ? 40 : 34;
+    var eyesSvg = ex.map(function (xx) { return '<circle cx="' + xx + '" cy="' + ey + '" r="' + (r * 1.8) + '" fill="' + e + '" opacity=".25"/><ellipse cx="' + xx + '" cy="' + ey + '" rx="' + (r * 0.55) + '" ry="' + (r * 0.44) + '" fill="' + e + '"/><ellipse cx="' + (xx + 1) + '" cy="' + ey + '" rx="1.8" ry="' + (r * 0.42) + '" fill="#0a0a0a"/>'; }).join('');
+    return '<svg viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="mnbg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="' + bg[0] + '"/><stop offset="1" stop-color="' + bg[1] + '"/></radialGradient></defs><rect width="100" height="100" fill="url(#mnbg)"/>' + (shape[vis] || '') + eyesSvg + '</svg>';
+  }
+
+  window.S5Monster = { draw: draw, body: body, gun: gun, face: face, k: function (v) { return K[v] || 1; }, nama: NAMA, ada: function (v) { return !!DRAW[v]; } };
+})();
+</script>
