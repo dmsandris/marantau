@@ -28,7 +28,16 @@ const TOM = new Function(nb('S5Tombak.html') + '; return S5TombakNilai;')();
   ok(s.step === 28 && s.d.n === 29 && s.palka && s.palka.cap > 0 && s.palka.muat >= 1, 'langkah 29 + status palka: ' + JSON.stringify(s.palka));
   const cap = Number(s.palka.cap);
   ok(s.palka.muat === Math.max(1, Math.min(Math.floor(cap * 0.8), cap - 10)), 'muatan = min(80%, kapasitas - 10)');
-  await err(() => G.call('api_s5', ['maju', 29, 'ok']), /tempat lain/, 'langkah 29 tak bisa dimajukan lewat tombol');
+  await H.sql(`insert into game.inventory(player_id, item_id, qty) values ($1, 'qi_mk_gigi', $2) on conflict (player_id, item_id) do update set qty = $2`, [G.id, cap - 5]);
+  await err(() => G.call('api_s5', ['maju', 29, 'ok']), /belum cukup lapang/, 'langkah 29: palka penuh tidak bisa ditutup');
+  await H.sql(`delete from game.inventory where player_id = $1 and item_id = 'qi_mk_gigi'`, [G.id]);
+  await ke(G, 's5_p1');
+  await err(() => G.call('api_s5', ['maju', 29, 'ok']), /dibicarakan di sini/, 'langkah 29 hanya di Balai Jotunjumbo');
+  await ke(G, 's5_p2');
+  await G.call('api_s5', ['maju', 29, 'ok']);
+  s = await st(G); ok(s.step === 29 && s.dunia === 'seberang', 'langkah 29 ditutup lewat tombol saat palka lapang');
+  // jalur lama: kembali ke langkah 29 menunggu, lalu pulang menuntaskannya
+  await H.sql(`update game.player_quests set step = 28 where player_id = $1 and quest_id = 's5'`, [G.id]);
   ok(!s.buka.includes('s5_p3'), 'Kabutheim belum terbuka');
 
   // pulang menyelesaikan langkah 29
@@ -98,6 +107,10 @@ const TOM = new Function(nb('S5Tombak.html') + '; return S5TombakNilai;')();
   await ke(G, 's5_p2'); await H.sql(`update game.s5_state set dunia = 'seberang' where player_id = $1`, [G.id]);
   await G.call('api_setSail', ['s5_p1']);
   s = await st(G); ok(s.cegat && s.cegat.lawan === 'kraken_muda', 'cegat terpasang lagi');
+  // catch-up: sudah di Mare saat langkah 29 masih menunggu -> otomatis dianggap selesai
+  await H.sql(`update game.player_quests set step = 28 where player_id = $1 and quest_id = 's5'`, [G.id]);
+  await H.sql(`update game.s5_state set dunia = 'mare' where player_id = $1`, [G.id]);
+  s = await st(G); ok(s.step === 29, 'catch-up langkah 29 saat sudah di Mare: ' + s.step);
   console.log('OK 0116 Q24: langkah 29-35, palka, muatan, Lawan/Lari, Surat Jalan, Kabutheim');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
