@@ -1,0 +1,146 @@
+<style>
+  .svg-w { padding: 4px 2px 10px; font: 15px/1.5 Georgia, serif; color: #3a2a18; }
+  .svg-w h4 { margin: 4px 0 6px; font-size: 16px; }
+  .svg-w .svg-i { font-style: italic; opacity: .85; margin: 0 0 8px; }
+  .svg-opts { display: grid; gap: 8px; margin: 8px 0; }
+  .svg-opts button, .svg-ft button { text-align: left; padding: 10px 12px; border-radius: 12px; font: 400 15px/1.4 Georgia, serif; cursor: pointer;
+    background: rgba(255,255,255,.55); color: inherit; border: 1px solid rgba(120,90,50,.4); }
+  .svg-opts button.on { background: rgba(214,176,92,.35); border-color: #8a6420; font-weight: 700; }
+  .svg-opts button[disabled], .svg-ft button[disabled] { opacity: .45; cursor: default; }
+  .svg-ft { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+  .svg-ft button.utama { background: linear-gradient(180deg, #e8bf55, #b98a2e); color: #2a1a08; border-color: #8a6420; font-weight: 700; }
+  .svg-msg { min-height: 1.4em; margin: 6px 0; font-style: italic; color: #7a2a1a; }
+  .svg-doc { padding: 8px 10px; border-radius: 10px; background: rgba(255,248,230,.7); border: 1px dashed rgba(120,90,50,.45); margin-bottom: 6px; }
+  .svg-doc b { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #8a6a3a; }
+</style>
+<script>
+/* =====================================================================
+ * SvGames: mini game baru Sv1 (dinilai klien; server hanya menerima 'ok', seperti mini game lama S5).
+ *   SVG.uji_sabun · SVG.tunjuk_kontradiksi · SVG.wawancara · SVG.papan_bukti
+ *   Pemakaian: SVG[kind](opts, cb)  ->  cb({win:true}) | cb({cancelled:true})
+ * ===================================================================== */
+var SVG = (function () {
+  if (typeof panelHeader_ !== 'function') return {};
+  function au(k) { try { au_(k); } catch (e) { } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function wrap(icon, title, sub) {
+    currentPanel = null; setModal_(panelHeader_(icon, title, sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    var c = document.getElementById('modalContent'), w = document.createElement('div'); w.className = 'svg-w'; c.appendChild(w); return w;
+  }
+  function tutup() { try { closeModal(); } catch (e) { try { document.getElementById('modalOverlay').classList.remove('open'); } catch (e2) { } } }
+  function acak(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function selesai(cb, win) { tutup(); cb(win ? { win: true } : { cancelled: true }); }
+
+  /* 1. Uji Sabun: tiga racikan, tiap racikan punya satu takaran yang tepat. Salah = bukti rusak, ulang dari awal. */
+  function uji_sabun(o, cb) {
+    var R = [
+      { n: 'Racikan getah ulin', ket: 'Cat putih menolak segalanya. Getah ulin melarutkannya bila takarannya pas.', ok: 1 },
+      { n: 'Racikan abu dan minyak', ket: 'Lapisan tengah berminyak. Terlalu keras akan menggerus kayunya.', ok: 0 },
+      { n: 'Racikan air tawar dan garam', ket: 'Lapisan terakhir tipis. Kikis pelan-pelan.', ok: 2 }
+    ], T = ['Ringan', 'Sedang', 'Keras'], kunci = R.map(function () { return Math.floor(Math.random() * 3); }), i = 0;
+    var w = wrap('anchor', o.title || 'Uji Sabun', 'Galangan Gaul-Wash');
+    function ronde(pesan) {
+      if (i >= R.length) { au('success'); w.innerHTML = '<h4>Lambang terbuka</h4><p class="svg-i">Di bawah cat putih tampak perisai dengan jangkar bersilang, dan huruf pudar: Akademi Laut Sudyrman.</p><div class="svg-ft"><button class="utama" data-x>Lanjut</button></div>'; w.querySelector('[data-x]').onclick = function () { selesai(cb, true); }; return; }
+      var r = R[i];
+      w.innerHTML = '<h4>' + esc(r.n) + ' (' + (i + 1) + '/' + R.length + ')</h4><p class="svg-i">' + esc(r.ket) + '</p><div class="svg-msg">' + esc(pesan || '') + '</div>' +
+        '<div class="svg-opts">' + T.map(function (t, k) { return '<button data-k="' + k + '">Takaran ' + t.toLowerCase() + '</button>'; }).join('') + '</div>' +
+        '<div class="svg-ft"><button data-b>Nanti dulu</button></div>';
+      w.querySelector('[data-b]').onclick = function () { selesai(cb, false); };
+      w.querySelectorAll('[data-k]').forEach(function (b) {
+        b.onclick = function () {
+          var k = +b.getAttribute('data-k');
+          // takaran tepat = (kunci + ok) mod 3, supaya urutan tombol terasa acak di tiap pemain
+          var tepat = (kunci[i] + r.ok) % 3;
+          if (k === tepat) { au('coin'); i++; ronde(); }
+          else { au('bad'); i = 0; ronde('Terlalu ' + (k > tepat ? 'keras' : 'ringan') + '. Buktinya rusak, ulangi dari racikan pertama.'); }
+        };
+      });
+    }
+    ronde();
+  }
+
+  /* 2. Tunjuk Kontradiksi: dua catatan, tandai tiga baris yang bertentangan. */
+  function tunjuk_kontradiksi(o, cb) {
+    var L = [
+      { d: 'S', t: 'Barang terdampar tanpa lambang.', x: 1 },
+      { d: 'S', t: 'Dua puluh satu peti dijual di Skitraw.', x: 1 },
+      { d: 'S', t: 'Hanya muatan yang ditemukan, tanpa kapal.', x: 1 },
+      { d: 'S', t: 'Pembeli: seorang kolektor di Joungjava.', x: 0 },
+      { d: 'P', t: 'Peti-peti memakai lambang perisai dan jangkar.', x: 1 },
+      { d: 'P', t: 'Peti dijual berjumlah dua puluh tiga, termasuk dua benda yang ditolak.', x: 1 },
+      { d: 'P', t: 'Sebuah sekoci dan rantai jangkar ikut terdampar bersamanya.', x: 1 },
+      { d: 'P', t: 'Penjual menolak tawaran dua kali lipat.', x: 0 }
+    ], pil = {}, w = wrap('book', o.title || 'Dua Catatan, Satu Malam', 'Perpustakaan Joungjava');
+    function gambar(pesan) {
+      function dok(k, jdl) {
+        return '<div class="svg-doc"><b>' + jdl + '</b></div><div class="svg-opts">' + L.map(function (l, i) { return l.d === k ? '<button data-i="' + i + '" class="' + (pil[i] ? 'on' : '') + '">' + esc(l.t) + '</button>' : ''; }).join('') + '</div>';
+      }
+      var n = Object.keys(pil).length;
+      w.innerHTML = '<p class="svg-i">Tandai tepat tiga baris yang saling bertentangan antara dua catatan.</p>' + dok('S', 'Catatan Syahbandar') + dok('P', 'Struk Tuan Pieter') +
+        '<div class="svg-msg">' + esc(pesan || '') + '</div><div class="svg-ft"><button data-b>Nanti dulu</button><button class="utama" data-c ' + (n === 3 ? '' : 'disabled') + '>Periksa (' + n + '/3)</button></div>';
+      w.querySelector('[data-b]').onclick = function () { selesai(cb, false); };
+      w.querySelectorAll('[data-i]').forEach(function (b) {
+        b.onclick = function () { var i = b.getAttribute('data-i'); if (pil[i]) delete pil[i]; else if (Object.keys(pil).length < 3) pil[i] = 1; au('page'); gambar(); };
+      });
+      w.querySelector('[data-c]').onclick = function () {
+        var benar = L.every(function (l, i) { return !!l.x === !!pil[i]; });
+        if (benar) { au('success'); selesai(cb, true); } else { au('bad'); pil = {}; gambar('Belum tepat. Cari yang benar-benar bertentangan, bukan yang sekadar berbeda. Tanda dihapus, coba lagi.'); }
+      };
+    }
+    gambar();
+  }
+
+  /* 3. Wawancara: pilih tiga dari lima pertanyaan. Satu pertanyaan salah membuat Uni Ros ke dapur selama 30 detik. */
+  function wawancara(o, cb) {
+    var Q = [
+      { q: 'Malam itu, kapal siapa yang hanyut?', ok: 1, a: '"Kapal putih, Nak. Tak ada lampu, tak ada orang."' },
+      { q: 'Siapa yang menarik kapal itu ke pantai?', ok: 1, a: '"Anak nelayan itu sendirian, pakai perahu bocor."' },
+      { q: 'Uni, bukankah dulu kau berhutang pada Gala?', ok: 0, a: '"Ondeh, kau menuduh Uni? Sebentar, Uni ke dapur dulu."' },
+      { q: 'Apa yang ia lakukan pagi harinya?', ok: 1, a: '"Mengusap lambungnya seperti menyambut tamu jauh."' },
+      { q: 'Berapa harga yang ia minta untuk kapalnya?', ok: 0, a: '"Hmm. Kau salah paham. Uni ke dapur sebentar."' }
+    ], dipakai = {}, benar = 0, w = wrap('cup', o.title || 'Cerita Malam Badai', 'RM Padang Bopet Bassamo');
+    function gambar(pesan, tunggu) {
+      w.innerHTML = '<p class="svg-i">Pilih tiga pertanyaan yang tepat (' + benar + '/3).</p><div class="svg-msg">' + esc(pesan || '') + '</div><div class="svg-opts">' +
+        Q.map(function (x, i) { return '<button data-i="' + i + '" ' + (dipakai[i] || tunggu ? 'disabled' : '') + '>' + esc(x.q) + '</button>'; }).join('') + '</div><div class="svg-ft"><button data-b>Nanti dulu</button></div>';
+      w.querySelector('[data-b]').onclick = function () { selesai(cb, false); };
+      w.querySelectorAll('[data-i]').forEach(function (b) {
+        b.onclick = function () {
+          var i = +b.getAttribute('data-i'), x = Q[i]; dipakai[i] = 1;
+          if (x.ok) { benar++; au('coin'); if (benar >= 3) { selesai(cb, true); return; } gambar(x.a); }
+          else { au('bad'); var s = 30; gambar(x.a + ' (kembali dalam ' + s + ' detik)', true);
+            var iv = setInterval(function () { s--; if (!document.body.contains(w)) { clearInterval(iv); return; } if (s <= 0) { clearInterval(iv); gambar('Uni Ros kembali dari dapur.'); } else gambar(x.a + ' (kembali dalam ' + s + ' detik)', true); }, 1000); }
+        };
+      });
+    }
+    gambar();
+  }
+
+  /* 4. Papan Bukti: empat petunjuk, tiga dugaan. Salah = jeda 20 detik. */
+  function papan_bukti(o, cb) {
+    var H = [
+      { t: 'Gala menjarah kapal korban badai.', ok: 0, why: 'Muatannya dijual terang dan dicatat. Dua benda sengaja tak dijual.' },
+      { t: 'Kapal itu milik penyelundup.', ok: 0, why: 'Lambang Akademi Sudyrman bukan lambang penyelundup.' },
+      { t: 'Gala menemukan kapal terdampar, menjual muatannya dengan terang, dan menyisihkan bagian pemilik bila ia datang.', ok: 1 }
+    ], w = wrap('scroll', o.title || 'Papan Bukti', 'Galangan Gaul-Wash'), kunci = acak([0, 1, 2]), lock = 0;
+    function gambar(pesan) {
+      w.innerHTML = '<div class="svg-doc"><b>Petunjuk</b>Lambang Akademi Sudyrman &middot; dua catatan yang bertentangan &middot; kesaksian Uni Ros &middot; dua benda yang tak dijual</div>' +
+        '<p class="svg-i">Pilih dugaan yang paling cocok dengan semua petunjuk.</p><div class="svg-msg">' + esc(pesan || '') + '</div><div class="svg-opts">' +
+        kunci.map(function (i) { return '<button data-i="' + i + '" ' + (lock ? 'disabled' : '') + '>' + esc(H[i].t) + '</button>'; }).join('') + '</div><div class="svg-ft"><button data-b>Nanti dulu</button></div>';
+      w.querySelector('[data-b]').onclick = function () { selesai(cb, false); };
+      w.querySelectorAll('[data-i]').forEach(function (b) {
+        b.onclick = function () {
+          var h = H[+b.getAttribute('data-i')];
+          if (h.ok) { au('success'); selesai(cb, true); return; }
+          au('bad'); lock = 20; gambar(h.why + ' Pikirkan lagi (' + lock + ' detik).');
+          var iv = setInterval(function () { lock--; if (!document.body.contains(w)) { clearInterval(iv); return; } if (lock <= 0) { clearInterval(iv); lock = 0; gambar('Coba dugaan lain.'); } else gambar(h.why + ' Pikirkan lagi (' + lock + ' detik).'); }, 1000);
+        };
+      });
+    }
+    gambar();
+  }
+
+  return { uji_sabun: uji_sabun, tunjuk_kontradiksi: tunjuk_kontradiksi, wawancara: wawancara, papan_bukti: papan_bukti };
+})();
+</script>
