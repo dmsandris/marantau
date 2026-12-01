@@ -8,7 +8,7 @@
  *   Kartu memakai S5Kartu (mesin 10.2, tema mare). Muncul hanya bila state.sv ada (pemain berhak, S5 tidak aktif).
  *   Mini game lama: MTGames (syahbandar) · MTGames2 (genderang). Jenis baru Sv1 (uji_sabun, tunjuk_kontradiksi,
  *   wawancara, papan_bukti) ada di SvGames.html; selinap_lorong (Sv2) juga di SvGames.html: kartu menahan langkah (tidak pernah lolos otomatis).
- *   Tanpa sinematik di PR ini (sv1_cuci, sv3_api menyusul).
+ *   Sinematik: CinemaSv.html (sv1_cuci sebelum langkah 8 Sv1; sv3_api sesudah langkah 11 Sv3), sekali tayang.
  * ===================================================================== */
 var SV = (function () {
   if (typeof panelHeader_ !== 'function' || !window.S5Kartu || !window.MTFace) return {};
@@ -116,6 +116,39 @@ var SV = (function () {
     return o;
   }
 
+
+  /* ---------- sinematik (sekali per pemain; Buku Adegan, kunci mt_seen_sv_*) ---------- */
+  var cineOn = false;
+  function cineSudah(k) { try { return localStorage.getItem('mt_seen_sv_' + k) === '1'; } catch (e) { return false; } }
+  function cineTandai(k) { try { localStorage.setItem('mt_seen_sv_' + k, '1'); } catch (e) { } }
+  function cine(c, cb) {
+    if (!c || !window.MTCine || !document.body || cineSudah(c.kind)) { if (cb) cb(); return; }
+    cineTandai(c.kind); cineOn = true;
+    var finished = false; close();
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
+      '<div class="qt-cap"><div class="qt-captext"></div><div class="qt-capbtn"><button class="btn btn-gold"></button></div></div>';
+    document.body.appendChild(ov);
+    var stop = function () { };
+    try { stop = MTCine.play(ov.querySelector('canvas'), c.kind) || stop; } catch (e) { console.warn('[SV] cine', e); }
+    var slides = c.slides || [], i = 0, txt = ov.querySelector('.qt-captext'), b = ov.querySelector('.qt-capbtn .btn'), skip = ov.querySelector('.cb-skip');
+    function show() { txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || ''; txt.classList.add('in'); b.innerHTML = i < slides.length - 1 ? 'Lanjut &nbsp;&#8250;' : 'Lanjut'; }
+    function finish() {
+      if (finished) return; finished = true; cineOn = false;
+      document.removeEventListener('keydown', onKey);
+      try { stop(); } catch (e) { }
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      if (cb) setTimeout(cb, 300);
+    }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); finish(); } }
+    document.addEventListener('keydown', onKey);
+    b.onclick = function () { au('page'); if (++i < slides.length) show(); else finish(); };
+    skip.onclick = function () { finish(); };
+    setTimeout(function () { skip.classList.add('on'); }, 1000);
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    setTimeout(function () { if (!finished) show(); }, c.intro || 1800);
+  }
+
   /* ---------- mini game ---------- */
   function game(kind, opts, cb) {
     if (window.SVG && typeof SVG[kind] === 'function') {
@@ -166,6 +199,7 @@ var SV = (function () {
         a: ['<p>Hasiolan: "Jadi bukan kejahatan. Bukan juga beban. Uda Gala menyimpan bagian orang yang belum datang, dan menganggapnya biasa saja."</p><p>"Aku selama ini mengira ia menimbun. Ternyata ia menjaga."</p>',
           '<p>"Ia menyapu dermaga lewat tengah malam, seperti biasa. Temui aku di sini, dan biar aku yang bicara lebih dulu."</p>'], next: 'Uda Gala menyapu dermaga lewat tengah malam.' },
       { main: 'gala', icon: 'anchor', title: 'Malam di Gaul-Wash', b: 'Temui Uda Gala bersama Hasiolan',
+        pre: { kind: 'sv1_cuci', slides: ['Malam di Gaul-Wash. Uda Gala menyapu dermaga, seperti biasa.', 'Di dekat sekoci putih, sebuah peti besi menunggu pemiliknya.'] },
         p: ['<p>Uda Gala: "Hasiolan, kau berdiri di situ sejak tadi, ambo tahu. Dan cat nomor tujuh sudah kalian kikis. Ambo tak marah, cuma heran kenapa tak minta teh dulu."</p>',
           '<p>"Malam badai itu, sebuah kapal putih hanyut ke pantai tanpa seorang pun di atasnya. Layarnya terlipat rapi, seperti surat yang belum dikirim."</p><p>"Ambo pikir: tamu datang, berarti jamu. Muatannya ambo jual terang-terangan, uangnya ambo jadikan galangan."</p>',
           '<p>"Tapi tamu belum pulang. Tiap awal tahun, sepersepuluh untung galangan ambo masukkan ke peti itu, buat pemiliknya."</p><p>"Lambungnya tak mau bersih. Sebulan ambo coba, sampai ambo temukan getah ulin di pesisir Bjorneo. Itu rahasia sabun kita. Setelah itu ambo berhenti. Biar kapal itu tetap seperti ia datang."</p>',
@@ -247,6 +281,7 @@ var SV = (function () {
           '<p>"Kau sudah pernah menabuhnya untuk kami. Sekarang tabuh untuk yang sudah lama menunggu."</p>'],
         a: ['<p>"Pulanglah ke Paradiso. Lingkaran api itu menunggu delapan penari. Malam hari, di Lingkaran Api."</p>'], next: 'Lingkaran api menunggu kedelapan gerak.' },
       { main: 'sekar', icon: 'music', title: 'Lingkaran Terisi', b: 'Tampilkan kedelapan gerak', g: 'genderang',
+        post: { kind: 'sv3_api', slides: ['Satu per satu api menyala di lingkaran.', 'Yang kedelapan menyala biru. Api tidak pincang lagi.'] },
         p: ['<p>Bu Sekar: "Delapan gerak, tanpa jeda panjang. Biar api yang menilai."</p>'],
         a: ['<p>"Delapan lekukan, delapan penari. Malam ini api tidak pincang lagi."</p>',
           '<p>Bu Sekar menyerahkan gelang. "Penari kedelapan dulu memakai ini: mata rantai biru dan gigi jaring yang dileburkan. Bukan perhiasan, Kapten. Pengingat. Bawalah, mungkin kapalmu butuh ingatan yang lebih berat dari emas."</p>'], next: '' }
@@ -274,6 +309,10 @@ var SV = (function () {
     if (w) runStep(w);
   }
   function aksi(c) {
+    if (c.t.pre) { cine(c.t.pre, function () { aksi2(c); }); return; }
+    aksi2(c);
+  }
+  function aksi2(c) {
     if (!c.t.g) { maju(c, 'ok'); return; }
     game(c.t.g, Object.assign({ kicker: c.t.title, title: c.t.title }, tariOpts(c), lorongOpts(c)), function (res) {
       if (res && res.belum) { kembali('Bagian ini belum bisa dimainkan, Kapten. Coba lagi nanti.'); return; }
@@ -281,8 +320,9 @@ var SV = (function () {
       maju(c, 'ok');
     });
   }
-  function maju(c, res) { call(['maju', c.d.n, res], function (r) { selesai(c, r); }, function (m) { kembali(m); }); }
-  function pilih(c, k) { call(['pilih', c.d.n, k], function (r) { selesai(c, r); }, function (m) { kembali(m); }); }
+  function maju(c, res) { call(['maju', c.d.n, res], function (r) { pasca(c, r); }, function (m) { kembali(m); }); }
+  function pilih(c, k) { call(['pilih', c.d.n, k], function (r) { pasca(c, r); }, function (m) { kembali(m); }); }
+  function pasca(c, r) { if (c.t.post) cine(c.t.post, function () { selesai(c, r); }); else selesai(c, r); }
   function rupa(n) { return typeof formatGold === 'function' ? formatGold(n) : n; }
   function selesai(c, r) {
     try { au('success'); } catch (e) { }
@@ -307,7 +347,7 @@ var SV = (function () {
 
   /* ---------- kartu di bangunan ---------- */
   function kartu(at) {
-    if (!docked() || gameOpen) return;
+    if (!docked() || gameOpen || cineOn) return;
     var c = cur(); if (!c || !c.t || !c.d) return;
     if (window.S5M && S5M.aktif && S5M.aktif()) return;   // S5 selalu lebih dulu
     if (c.d.p !== at || c.d.c !== cid()) return;
@@ -322,7 +362,7 @@ var SV = (function () {
   }
   if (typeof wrap_ === 'function') {
     wrap_('setModal_', function () {
-      if (gameOpen || !st()) return;
+      if (gameOpen || cineOn || !st()) return;
       try { if (['tavern', 'market', 'ship', 'tasks', 'library', 'bank'].indexOf(currentPanel) >= 0) kartu(currentPanel); } catch (e) { console.warn('[SV] panel', e); }
     });
   }
