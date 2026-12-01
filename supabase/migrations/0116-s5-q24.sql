@@ -124,6 +124,22 @@ create or replace function game.s5_act(p_pid uuid, a jsonb) returns jsonb
 language plpgsql as $$
 declare v_act text := lower(coalesce(game.arg(a, 0), 'status')); r jsonb; g jsonb;
 begin
+  -- catch-up: bila pemain sudah berada di Mare saat langkah 29 masih menunggu (mis. pulang sebelum langkah ini ada), langkah 29 dianggap selesai
+  if game.s5_eligible(p_pid) and game.s5_step(p_pid) = 28 and game.s5_dunia(p_pid) = 'mare' then
+    perform game.s5_tuntas(p_pid, 29, '{}'::jsonb);
+  end if;
+  -- langkah 29 bisa ditutup dari Balai bila palka sudah lapang (agar tidak buntu tanpa tombol)
+  if v_act = 'maju' and game.arg_int(a, 1) = 29 and game.s5_eligible(p_pid) and game.s5_step(p_pid) = 28 then
+    if game.s5_dunia(p_pid) <> 'seberang' or game.in_transit(p_pid) or game.current_city(p_pid) is distinct from 's5_p2' then
+      raise exception 'Tidak ada yang perlu dibicarakan di sini, Kapten.';
+    end if;
+    if game.cargo_free(p_pid) < game.s5_muat(p_pid) then
+      raise exception 'Palkamu belum cukup lapang, Kapten. Muatan ini butuh % ruang.', game.s5_muat(p_pid);
+    end if;
+    g := game.s5_tuntas(p_pid, 29, '{}'::jsonb);
+    return jsonb_build_object('s5', game.s5_view(p_pid), 'maju', true, 'gold', 0, 'langkah', g,
+      'newGold', (select gold from game.players where player_id = p_pid));
+  end if;
   r := game.s5_act_s5q(p_pid, a);
   if v_act = 'pulang' and game.s5_step(p_pid) = 28 then   -- langkah 29 selesai saat pemain pulang untuk melapangkan palka
     g := game.s5_tuntas(p_pid, 29, '{}'::jsonb);
