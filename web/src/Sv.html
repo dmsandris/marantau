@@ -1,0 +1,302 @@
+<style>
+  .sv-wrap { margin: 0 0 6px; }
+  .sv-hadiah { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(214,176,92,.16); border: 1px solid rgba(160,120,50,.4); font-weight: 700; }
+</style>
+<script>
+/* =====================================================================
+ * Side quest veteran (sv1, sv2, sv3). Server: 0118-sv-fondasi.sql (api_sv).
+ *   Kartu memakai S5Kartu (mesin 10.2, tema mare). Muncul hanya bila state.sv ada (pemain berhak, S5 tidak aktif).
+ *   Mini game lama: MTGames (syahbandar) · MTGames2 (genderang). Jenis baru (uji_sabun, tunjuk_kontradiksi,
+ *   wawancara, papan_bukti, selinap_lorong) belum ada modulnya: kartu menahan langkah (tidak pernah lolos otomatis).
+ *   Tanpa sinematik di PR ini (sv1_cuci, sv3_api menyusul).
+ * ===================================================================== */
+var SV = (function () {
+  if (typeof panelHeader_ !== 'function' || !window.S5Kartu || !window.MTFace) return {};
+  function st() { return (state && state.sv) || null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function cityNm(id) { try { var c = (state.cities || []).filter(function (x) { return x.CityId === id; })[0]; return c ? c.Name : id; } catch (e) { return id; } }
+  function docked() { return !(state && state.voyage && state.voyage.inTransit); }
+  function frac() { return typeof dayFrac_ === 'function' ? dayFrac_() : 0.4; }
+  function night() { var f = frac(); return f >= 0.72 || f < 0.04; }
+  function menitKe(malam) {
+    var f = frac(), len = (state && state.dayLengthMinutes) || 180, tujuan = malam ? 0.72 : 0.04;
+    return Math.max(1, Math.ceil((((tujuan - f) % 1) + 1) % 1 * len));
+  }
+  function au(k) { try { au_(k); } catch (e) { } }
+  var gameOpen = false;
+
+  /* ---------- tokoh ---------- */
+  function apOf(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
+  var NN = null;
+  function N() {
+    if (NN) return NN;
+    NN = {
+      hasiolan: { name: 'Hasiolan', title: 'Galangan Gaul-Wash · Skitraw', ap: apOf('hasiolan-gaul-wash', 'tukang', 0, { age: 0.4 }) },
+      gala: { name: 'Uda Gala', title: 'Pemilik Gaul-Wash · Skitraw', ap: apOf('uda-gala-gaul-wash', 'saudagar', 0, { age: 0.55, facial: 1 }) },
+      coco: { name: 'coco epan', title: 'Javasche Bank · Joungjava', ap: apOf('coco-epan-joungjava', 'saudagar', 0, { age: 0.7, outfit: 'mantel' }) },
+      syahbandar: { name: 'Syahbandar', title: 'Kantor Syahbandar · Joungjava', ap: apOf('syahbandar-joungjava', 'syahbandar', 0, { age: 0.6, head: 'kapten', outfit: 'mantel' }) },
+      pieter: { name: 'Tuan Pieter', title: 'Pustakawan · Joungjava', ap: apOf('tuan-pieter-joungjava', 'tukang', 0, { age: 0.75, head: 'none', outfit: 'mantel' }) },
+      uniros: { name: 'Uni Ros', title: 'RM Padang Bopet Bassamo · Skitraw', ap: apOf('uni-ros-skitraw', 'lapau', 1, { age: 0.55, head: 'none' }) },
+      euis: { name: 'Teh Euis', title: 'Perpustakaan Rakyat · TooGood', ap: apOf('teh-euis-toogood', 'tukang', 1, { age: 0.6, head: 'none' }) },
+      daeng: { name: 'Daeng Sore', title: "Black's Alley · TooGood", ap: apOf('daeng-sore-toogood', 'lapau', 0, { age: 0.65, facial: 2 }) },
+      zafachmie: { name: 'zafachmie', title: 'Balai Gubernur · TooGood', ap: apOf('zafachmie-toogood', 'kapten', 0, { age: 0.5, head: 'kapten', outfit: 'mantel' }) },
+      chasong: { name: 'Chasong', title: 'Beach Club · Paradiso', ap: apOf('chasong-paradiso', 'lapau', 0, { age: 0.5 }) },
+      sekar: { name: 'Bu Sekar', title: 'Guru tari · Paradiso', ap: apOf('bu-sekar-paradiso', 'lapau', 1, { age: 0.62, head: 'none', outfit: 'kebaya' }) },
+      bhims: { name: 'Mas Bhims', title: 'Lapau Tepi Air · Sunda Empire', ap: apOf('mas-bhims-sunda', 'lapau', 0, { age: 0.55 }) },
+      sems: { name: 'Bang Sems', title: 'Warung Pantai · Joungjava', ap: apOf('bang-sems-joungjava', 'lapau', 0, { age: 0.5 }) },
+      omphutss: { name: 'Omphutss', title: 'Kedai Tuak · Bjorneo', ap: apOf('omphutss-bjorneo', 'lapau', 0, { age: 0.7, facial: 2 }) },
+      siss: { name: 'Cik Siss', title: 'Kamp Pemulung · IKN', ap: apOf('cik-siss-ikn', 'lapau', 1, { age: 0.5, head: 'none' }) },
+      dwi: { name: "dwi de'clown", title: "Black's Alley · TooGood", clown: true, ap: { fem: 0, skin: 2, hair: 2, hairStyle: 3, facial: 0, head: 'none', eyes: 0, seed: 70707, role: 'lapau', age: 0.4 } },
+      k11: { name: 'K-11', title: 'Marie Regal', ap: apOf('k-11-marie-regal', 'tukang', 0, { age: 0.3, head: 'none' }) }
+    };
+    return NN;
+  }
+  function tokoh(k) {
+    var n = N()[k]; if (!n) return null;
+    return { nama: n.name, gelar: n.title, wajah: MTFace.svg(n.ap, { bgColors: ['#2a3c5a', '#101822'], clown: !!n.clown }) };
+  }
+
+  /* ---------- panel ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.sv-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'sv-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function bukaModal(icon, title, sub) {
+    currentPanel = null; setModal_(panelHeader_(icon || 'scroll', title || '', sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function close() { try { closeModal(); } catch (e) { try { document.getElementById('modalOverlay').classList.remove('open'); } catch (e2) { } } }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) close(); } catch (e) { } }
+
+  /* ---------- server ---------- */
+  var perluSegar = false;
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {};
+      if (r.sv !== undefined && state) state.sv = r.sv;
+      if (r.newGold != null && typeof patchGold_ === 'function') { try { patchGold_(r.newGold); if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+      if (typeof invalidatePanelCache_ === 'function') try { invalidatePanelCache_(); } catch (e) { }
+      perluSegar = true;
+      try { ok(r); } catch (e) { console.warn('[SV]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) { try { fail(m); } catch (e2) { } return; }
+      showToast(m, 'error');
+    }).api_sv.apply(null, args);
+  }
+  function segarkan() { if (!perluSegar) return; perluSegar = false; if (typeof loadState === 'function') { try { loadState(); } catch (e) { } } }
+
+  /* ---------- mini game ---------- */
+  function game(kind, opts, cb) {
+    var L = kind === 'syahbandar' ? window.MTGames : kind === 'genderang' ? window.MTGames2 : null;
+    function fin(res) { gameOpen = false; try { cb(res || { cancelled: true }); } catch (e) { console.warn('[SV] game', e); } }
+    if (!L || typeof L.open !== 'function') { gameOpen = false; cb({ cancelled: true, belum: true }); return; }   // jenis baru belum ada: langkah tertahan
+    gameOpen = true;
+    try { close(); L.open(kind, Object.assign({}, opts || {}), fin); } catch (e) { console.warn('[SV] game', e); fin({ cancelled: true }); }
+  }
+
+  /* =====================================================================
+   * Langkah. Kunci = quest (1..3) lalu indeks. main = pembicara · p = halaman sebelum aksi · b = tombol aksi
+   * a = halaman sesudah berhasil · next = baris petunjuk (juga jurnal samar di Lapau lain tanpa nama kota)
+   * ===================================================================== */
+  var T = {
+    1: [
+      { main: 'hasiolan', icon: 'anchor', title: 'Cucian Nomor Tujuh', b: 'Hampiri Hasiolan',
+        p: ['<p><i>Malam di Gaul-Wash sunyi. Jemuran layar berayun pelan, dan di antaranya Hasiolan berdiri sendirian di depan sebuah sekoci putih tulang.</i></p>',
+          '<p>"Kapten. Kebetulan sekali. Atau mungkin tidak."</p><p>"Sejak dihukum menjaga cucian, aku hafal setiap lambung di galangan ini. Cuma sekoci ini yang tak pernah dijemput pemiliknya."</p>',
+          '<p>"Uda Gala melarang siapa pun menyentuh cat putihnya, dan tiap awal tahun ia menghilang ke sini sendirian."</p><p>"Aku tak mau menuduh siapa-siapa. Tapi aku perlu tahu apa yang selama ini kujaga. Bantu aku memeriksanya?"</p>'],
+        a: ['<p>Hasiolan: "Aku akan menunggu di sini, Kapten. Racikannya ada di meja."</p>'], next: 'Sekoci putih itu menyimpan sesuatu di bawah catnya.' },
+      { main: 'hasiolan', icon: 'anchor', title: 'Uji Sabun', b: 'Periksa sekoci nomor tujuh',
+        p: ['<p>"Tiga racikan sabun. Pilih takarannya, lalu kikis sedikit demi sedikit. Racikan yang salah merusak bukti."</p>'],
+        a: ['<p>Hasiolan: "Di bawah cat putih ada lambang… perisai dengan jangkar bersilang, dan huruf-huruf pudar: <b>Akademi Laut Sudyrman</b>."</p>',
+          '<p>"Aku belum pernah dengar. Orang yang paling kenal tempat yang sudah hilang biasanya pernah tinggal di sana. Tanyakan pada <b>coco epan</b> di Joungjava, di bank."</p>'], next: 'Di bawah cat putih ada lambang tempat yang sudah hilang.' },
+      { main: 'coco', icon: 'eye', title: 'Kampung yang Sudah Tak Ada', b: 'Tunjukkan lambang pada coco epan',
+        p: ['<p>"Lambang kadet Akademi Laut Sudyrman… Sudah lama sekali saya tidak melihatnya."</p><p>"Saya pernah punya kedai kopi di sana, Kapten. Rasanya seperti mendengar nama kampung yang sudah tak ada di peta."</p>'],
+        a: ['<p>"Benua itu tenggelam empat puluh tahun lalu, dan barang-barangnya sejak itu jadi incaran kolektor."</p><p>"Kalau ada yang menjualnya, jejaknya pasti tercatat. Mulailah dari <b>arsip Syahbandar</b> di sini."</p>'], next: 'Barang dari tempat yang tenggelam pasti tercatat di arsip pelabuhan.' },
+      { main: 'syahbandar', icon: 'eye', title: 'Arsip Syahbandar', b: 'Cari catatan barang Sudyrman', g: 'syahbandar',
+        p: ['<p>"Barang Sudyrman? Sebentar, Kapten. Pegang teropongnya, saya bukakan catatannya."</p>'],
+        a: ['<p>Syahbandar: "Ketemu. Dua puluh satu peti barang temuan, dijual seorang nelayan muda dari Skitraw. Semuanya kucatat <i>barang terdampar, tak berlambang</i>."</p><p>"Aku tahu catatan itu terlalu rapi. Waktu itu tak ada yang mau ribut soal barang dari benua yang sudah tenggelam."</p>',
+          '<p>"Orang yang membeli peti sebanyak itu pasti suka barang tua. Coba tanya <b>Pustakawan</b> di sebelah."</p>'], next: 'Seseorang membeli dua puluh satu peti barang tua.' },
+      { main: 'pieter', icon: 'book', title: 'Dua Catatan, Satu Malam', b: 'Tanyakan peti-peti itu pada Tuan Pieter', g: 'tunjuk_kontradiksi',
+        p: ['<p>"Ah, peti-peti itu. Kubeli dengan harga yang sampai sekarang membuatku malu. Nelayan muda itu terlalu jujur untuk menawar."</p>',
+          '<p>"Ia bahkan bilang, <i>ambil saja kalau lebih untungnya buat Tuan</i>. Tapi ada dua benda yang ia tolak, walau kutawar dua kali lipat: sebuah sekoci dan rantai jangkar."</p><p>"Katanya, <i>itu tamu ambo, bukan dagangan</i>. Bandingkan sendiri dengan catatan Syahbandar."</p>'],
+        a: ['<p>Tuan Pieter: "Jadi bukan cuma muatan yang terdampar. Ada kapalnya. Ada sesuatu yang tak masuk catatan."</p><p>"Orang yang melihat malam itu masih ada di Skitraw. Mulailah dari <b>lapau</b>."</p>'], next: 'Ada kapal yang tak pernah masuk catatan. Saksinya masih hidup.' },
+      { main: 'uniros', icon: 'cup', title: 'Cerita Malam Badai', b: 'Tanya Uni Ros soal malam badai', g: 'wawancara',
+        p: ['<p>"Ondeh, kau tanya malam badai itu? Uni masih ingat. Angin meraung, laut seperti dikocok."</p><p>"Dan di tengahnya sebuah kapal putih hanyut sendirian, tanpa lampu, tanpa orang."</p>',
+          '<p>"Anak nelayan itu menarik kapalnya sendirian pakai perahu bocor. Pagi harinya ia basah kuyup, tapi mengusap lambung kapal itu seperti menyambut tamu jauh."</p>'],
+        a: ['<p>Uni Ros: "Satu hal lagi. Tiap awal tahun, selesai hitung untung galangan, ia bawa satu peti besi ke dekat sekoci itu. Pulangnya selalu tersenyum, seperti habis menjamu orang."</p>',
+          '<p>"Kau sudah punya cukup untuk bicara. Susunlah bersama <b>Hasiolan</b> di galangan."</p>'], next: 'Tiap awal tahun, sebuah peti besi dibawa ke dekat sekoci itu.' },
+      { main: 'hasiolan', icon: 'anchor', title: 'Papan Bukti', b: 'Susun bukti bersama Hasiolan', g: 'papan_bukti',
+        p: ['<p>"Empat petunjuk, tiga dugaan. Susun yang paling masuk akal, Kapten."</p>'],
+        a: ['<p>Hasiolan: "Jadi bukan kejahatan. Bukan juga beban. Uda Gala menyimpan bagian orang yang belum datang, dan menganggapnya biasa saja."</p><p>"Aku selama ini mengira ia menimbun. Ternyata ia menjaga."</p>',
+          '<p>"Ia menyapu dermaga lewat tengah malam, seperti biasa. Temui aku di sini, dan biar aku yang bicara lebih dulu."</p>'], next: 'Uda Gala menyapu dermaga lewat tengah malam.' },
+      { main: 'gala', icon: 'anchor', title: 'Malam di Gaul-Wash', b: 'Temui Uda Gala bersama Hasiolan',
+        p: ['<p>Uda Gala: "Hasiolan, kau berdiri di situ sejak tadi, ambo tahu. Dan cat nomor tujuh sudah kalian kikis. Ambo tak marah, cuma heran kenapa tak minta teh dulu."</p>',
+          '<p>"Malam badai itu, sebuah kapal putih hanyut ke pantai tanpa seorang pun di atasnya. Layarnya terlipat rapi, seperti surat yang belum dikirim."</p><p>"Ambo pikir: tamu datang, berarti jamu. Muatannya ambo jual terang-terangan, uangnya ambo jadikan galangan."</p>',
+          '<p>"Tapi tamu belum pulang. Tiap awal tahun, sepersepuluh untung galangan ambo masukkan ke peti itu, buat pemiliknya."</p><p>"Lambungnya tak mau bersih. Sebulan ambo coba, sampai ambo temukan getah ulin di pesisir Bjorneo. Itu rahasia sabun kita. Setelah itu ambo berhenti. Biar kapal itu tetap seperti ia datang."</p>',
+          '<p>"Di kain layarnya ada sapu tangan bersulam huruf <i>F</i>. Itu satu-satunya petunjuk ambo soal pemiliknya."</p>'],
+        pilih: [{ k: 'cerita', l: 'Ceritakan sedikit tentang pemiliknya' }, { k: 'diam', l: 'Biarkan ia tetap menunggu' }],
+        a: function (s) {
+          var c = ((s && s.data) || {}).pemilik !== 'diam';
+          return [c ? '<p>Uda Gala: "Seorang perempuan berbaju putih yang terlalu lama kehilangan… Baik. Kalau ia datang, ambo siapkan teh yang paling panas."</p>'
+            : '<p>Uda Gala: "Baiklah. Biar ia datang sendiri, kalau memang ia akan datang. Petinya sabar, ambo juga."</p>',
+            '<p>Uda Gala memotong rantai. "Rantai ini tak pernah berkarat sejak malam itu. Ambo potong empat mata untukmu. Bukan beban, Kapten. Bekal. Biar kapalmu ikut jadi tamu yang dijamu."</p>',
+            '<p>Hasiolan: "Aku masih menjaga cucian. Tapi sekarang aku tahu apa yang kujaga."</p>'];
+        }, next: '' }
+    ],
+    2: [
+      { main: 'euis', icon: 'key', title: 'Kunci yang Disimpan', b: 'Tutup pintu bersama Teh Euis',
+        p: ['<p>Teh Euis: "Kapten, boleh minta waktumu sebentar? Pintunya Teh tutup dulu."</p>',
+          '<p>"Waktu kau mencari anak kunci gerbang rantai, Teh bilang cuma satu kunci yang tak Teh kenal pintunya. Yang lain Teh kenal semua. Termasuk satu yang tak pernah Teh ceritakan pada siapa pun."</p>',
+          '<p>"Dengan kunci itu Teh membukakan pintu untuk tiga anak yang kabur dari pulau ini. Bahkan dwi belum pernah Teh ceritakan."</p>'],
+        a: ['<p>"Dengarkan ceritanya sambil kau jalani, ya."</p>'], next: 'Tiga anak pernah kabur lewat pintu yang Teh Euis bukakan.' },
+      { main: 'euis', icon: 'key', title: 'Kenangan Euis', b: 'Dengarkan cerita Teh Euis', g: 'selinap_lorong',
+        p: ['<p>"Teh ceritakan sambil kau jalani. Anggap kau salah satu dari mereka."</p>'],
+        a: ['<p>Teh Euis: "Palang terakhir di ujung lorong Teh yang membuka. Yang memberi tahu jadwal patroli… <b>Daeng Sore</b>. Ia cuma penuang arak, tapi malam itu ia pengintai."</p>',
+          '<p>"Tanyakan padanya apa yang ada di ujung lorong sekarang. Daeng hanya ada di bar saat <b>siang</b>."</p>'], next: 'Seorang penuang arak dulu jadi pengintai. Ia hanya ada di bar saat siang.' },
+      { main: 'daeng', icon: 'eye', title: 'Mata yang Tak Pernah Tidur', b: 'Tanyakan lorong pada Daeng Sore',
+        p: ['<p>Daeng Sore: "Daeng cuma tukang tuang arak, Kapten. Tapi mata Daeng tak pernah tidur."</p>',
+          '<p>"Di sebelah pintu itu ada gudang jaring perburuan. Pemburu Tedsky cuma membuang orangnya, bukan jaringnya. Kalau jatuh ke tangan yang salah, permainan itu bisa dimulai lagi."</p>'],
+        a: ['<p>"Kunci Teh Euis membuka pintu belakang gudang itu. Pergilah malam ini, sebelum ada yang mendahului."</p>'], next: 'Kunci Teh Euis membuka pintu belakang gudang jaring.' },
+      { main: 'euis', icon: 'key', title: 'Lorong Terakhir', b: 'Ambil kunci dan turun ke lorong', g: 'selinap_lorong',
+        p: ['<p>Teh Euis menyerahkan kunci. "Teh tak ikut. Tak kuat melihatnya lagi. Kau sendirian, tapi kau sudah tahu caranya."</p>'],
+        a: ['<p><i>Jaring-jaring tergantung seperti sarang laba-laba raksasa. Di setiap simpulnya, gigi besi masih tajam.</i></p>'], next: '', lanjut: true },
+      { main: 'euis', icon: 'key', title: 'Gudang Jaring', b: 'Putuskan nasib jaring itu',
+        p: ['<p><i>Gigi-gigi besi itu tak boleh jatuh ke tangan yang salah. Kau yang memutuskan nasib jaringnya.</i></p>'],
+        pilih: [{ k: 'lebur', l: 'Lebur di tungku Benteng Kapten' }, { k: 'simpan', l: 'Simpan di Balai Gubernur' }],
+        a: function (s) {
+          var l = ((s && s.data) || {}).jaring !== 'simpan';
+          return [l ? '<p><i>Gigi-gigi itu kau lebur di tungku Benteng Kapten. Jaringnya tinggal abu.</i></p>' : '<p><i>Jaring itu kau titipkan di Balai Gubernur, terkunci rapat.</i></p>',
+            '<p>Empat gigi besi kau lepas dari simpulnya sebelum keluar. <b>Ceritakan pada zafachmie</b> di Balai Gubernur.</p>'];
+        }, next: 'zafachmie perlu tahu siapa yang membuka palang itu.' },
+      { main: 'zafachmie', icon: 'flag', title: 'Pesan untuk Teh Euis', b: 'Ceritakan pada zafachmie',
+        p: ['<p>zafachmie: "Jadi Euis yang membuka palang itu…"</p><p>"Aku selalu mengira malam itu aku beruntung."</p>'],
+        a: ['<p>"Bilang padanya, Kapten: jalan itu bukan pelarian. Itu jalan pulang. Aku sampai ke sini karena lorong itu."</p>'], next: 'Sampaikan pesan itu pada Teh Euis.' },
+      { main: 'euis', icon: 'key', title: 'Jalan Pulang', b: 'Sampaikan pesan zafachmie',
+        p: ['<p>Teh Euis: "Jadi bukan kutukan… Teh kira dari malam itu semuanya jadi runyam."</p>'],
+        a: ['<p>"Terima kasih, Kapten. Malam ini Teh akan cerita pada dwi. Sendiri."</p>'], next: '' }
+    ],
+    3: [
+      { main: 'chasong', icon: 'music', title: 'Lingkaran yang Berlubang', b: 'Duduk bersama Chasong dan Bu Sekar',
+        p: ['<p>Chasong: "Lihat lingkaran api itu, Kapten? Tujuh penari, tujuh tempat. Tapi tanahnya menggali delapan lekukan. Sudah begitu sejak Chasong kecil."</p>',
+          '<p>Bu Sekar: "Guruku bilang tarian ini dulu delapan gerak. Satu hilang sebelum aku lahir. Tak ada yang tahu kenapa."</p>'],
+        a: ['<p>Bu Sekar: "Tujuh gerak masih hidup di tujuh pulau. Mulailah dari Chasong. Ia mengingat gerak pertama."</p>'], next: 'Tujuh gerak tersisa di tujuh pulau.', lanjut: true },
+      { main: 'chasong', icon: 'music', title: 'Gerak Pertama', b: 'Tabuh untuk Chasong', g: 'genderang',
+        p: ['<p>"Menyalakan api, Kapten. Pelan saja. Api tak suka dikejar."</p>'],
+        a: ['<p>"Itu gerak pertama. Gerak kedua ada di Sunda Empire. <b>Mas Bhims</b> di Lapau Tepi Air dulu menari saat penobatan."</p>'], next: 'Gerak kedua ada di kota istana lama.' },
+      { main: 'bhims', icon: 'music', title: 'Hormat dan Menunduk', b: 'Tabuh untuk Mas Bhims', g: 'genderang',
+        p: ['<p>Mas Bhims: "Gerak hormat. Menunduk itu mudah. Yang susah menegakkan badan lagi."</p>'],
+        a: ['<p>"Joungjava berikutnya. Tanya <b>Bang Sems</b> di Warung Pantai. Dulu ia menari waktu panen."</p>'], next: 'Gerak ketiga ada pada orang yang menari waktu panen.' },
+      { main: 'sems', icon: 'music', title: 'Menabur dan Menuai', b: 'Tabuh untuk Bang Sems', g: 'genderang',
+        p: ['<p>Bang Sems: "Menabur, menuai. Ritmenya naik-turun seperti musim."</p>'],
+        a: ['<p>"Panen itu menari bersama musim. <b>Omphutss</b> di Kedai Tuak Bjorneo menyimpan gerak yang menyerupai napas gunung."</p>'], next: 'Gerak keempat menyerupai napas gunung.' },
+      { main: 'omphutss', icon: 'music', title: 'Napas dan Hentak', b: 'Tabuh untuk Omphutss', g: 'genderang',
+        p: ['<p>Omphutss: "Napas dan hentak. Berat, Kapten, seperti tanah yang bernapas."</p>'],
+        a: ['<p>"Gunung pun menari, pelan sekali. <b>Uni Ros</b> di Skitraw tahu gerak yang dipelajari anak-anak dapur."</p>'], next: 'Gerak kelima dipelajari anak-anak dapur.' },
+      { main: 'uniros', icon: 'music', title: 'Mengaduk dan Mengulek', b: 'Tabuh untuk Uni Ros', g: 'genderang',
+        p: ['<p>Uni Ros: "Mengaduk, mengulek. Ritmenya berulang, Nak, seperti dapur yang tak pernah sepi."</p>'],
+        a: ['<p>"Kalau dapur bisa jadi panggung, siapa bilang rendang tak bisa menari? Gerak berikutnya di Kamp Pemulung IKN. <b>Cik Siss</b>."</p>'], next: 'Gerak keenam ada di kamp pemulung.' },
+      { main: 'siss', icon: 'music', title: 'Mengais dan Mengangkat', b: 'Tabuh untuk Cik Siss', g: 'genderang',
+        p: ['<p>Cik Siss: "Mengais, mengangkat. Patah-patah, Kapten, karena puing memang tak rata."</p>'],
+        a: ['<p>"Dari puing pun bisa dibangun gerak. Satu lagi di pulau tempat rantai dulu dilepas: TooGood. Cari <b>dwi</b> di Black\'s Alley, malam hari."</p>'], next: 'Gerak ketujuh dipegang seorang badut, di pulau tempat rantai dulu dilepas.' },
+      { main: 'dwi', icon: 'music', title: 'Melukis di Udara', b: 'Tabuh untuk dwi', g: 'genderang',
+        p: ['<p>dwi: "Gerak ini paling mirip melukis, Kapten. Tempo bebas, kuas tak kelihatan."</p>'],
+        a: ['<p>"Tapi tarian ini cuma tujuh gerak. Yang kedelapan bukan di pulau mana pun yang kuhitung. Coba ke <b>Marie Regal</b>. Robot-robot itu punya arsip yang tak pernah selesai dihapus."</p>'], next: 'Gerak kedelapan tersimpan di arsip para robot.' },
+      { main: 'k11', icon: 'scroll', title: 'Arsip yang Tak Sempat Dihapus', b: 'Tanyakan arsip gerak pada K-11', g: 'genderang',
+        p: ['<p>K-11: "Arsip cadangan terdeteksi. Satu pola gerak tidak dihapus. Label: tidak ada. Tujuan penyimpanan: tidak diketahui."</p>',
+          '<p>"Pola ini tidak cocok dengan tujuh gerak pulau mana pun. Mohon dilanjutkan."</p>'],
+        a: ['<p>K-11: "Saran: tanyakan pada pewaris Buccaneer di TooGood, di <b>Balai Gubernur</b>, saat malam."</p>'], next: 'Pewaris Buccaneer mungkin tahu arti pola itu.' },
+      { main: 'zafachmie', icon: 'flag', title: 'Gerak yang Tak Ditulis', b: 'Tanyakan gerak kedelapan pada zafachmie', g: 'genderang',
+        p: ['<p>zafachmie: "Ayahku pernah menunjukkannya sekali, di dalam rantai. Bukan tarian, Kapten. Itu isyarat. Artinya: <i>pulang</i>."</p>',
+          '<p>"Ia bilang Legenda Trust bukan nama dewa. Itu pekerjaan. Siapa pun yang menabuh genderang untuk orang pertama yang dilepas dari rantainya, dialah Trust hari itu."</p>',
+          '<p>"Kau sudah pernah menabuhnya untuk kami. Sekarang tabuh untuk yang sudah lama menunggu."</p>'],
+        a: ['<p>"Pulanglah ke Paradiso. Lingkaran api itu menunggu delapan penari. Malam hari, di Lingkaran Api."</p>'], next: 'Lingkaran api menunggu kedelapan gerak.' },
+      { main: 'sekar', icon: 'music', title: 'Lingkaran Terisi', b: 'Tampilkan kedelapan gerak', g: 'genderang',
+        p: ['<p>Bu Sekar: "Delapan gerak, tanpa jeda panjang. Biar api yang menilai."</p>'],
+        a: ['<p>"Delapan lekukan, delapan penari. Malam ini api tidak pincang lagi."</p>',
+          '<p>Bu Sekar menyerahkan gelang. "Penari kedelapan dulu memakai ini: mata rantai biru dan gigi jaring yang dileburkan. Bukan perhiasan, Kapten. Pengingat. Bawalah, mungkin kapalmu butuh ingatan yang lebih berat dari emas."</p>'], next: '' }
+    ]
+  };
+
+  /* ---------- jalannya satu langkah ---------- */
+  function cur() { var s = st(); return s ? { q: s.q, i: s.step, d: s.d, t: (T[s.q] || [])[s.step] } : null; }
+  function sub(c) { return c.d && c.d.c ? cityNm(c.d.c) : ''; }
+  function cetak(c, r) {
+    var a = typeof c.t.a === 'function' ? c.t.a(st() || { data: (r && r.sv && r.sv.data) || {} }) : c.t.a;
+    return (a || []).slice(0, 4);
+  }
+  function runStep(w) {
+    var c = cur(); if (!c || !c.t) return;
+    var o = { id: 'sv' + c.q + '-' + (c.i + 1), host: w, tokoh: tokoh(c.t.main), halaman: (c.t.p || []).slice(0, 4), tutup: true, onTutup: tutupKosong };
+    if (c.t.pilih) o.pilihan = c.t.pilih.map(function (p) { return { label: p.l, fn: function () { pilih(c, p.k); } }; });
+    else o.aksi = { label: c.t.b, fn: function () { aksi(c); } };
+    S5Kartu.buka(o);
+  }
+  function kembali(pesan) {
+    var c = cur(); if (!c) return;
+    if (pesan) showToast(pesan, 'info');
+    var w = modalTerbuka() ? host() : bukaModal(c.t.icon, c.t.title, sub(c));
+    if (w) runStep(w);
+  }
+  function aksi(c) {
+    if (!c.t.g) { maju(c, 'ok'); return; }
+    game(c.t.g, { kicker: c.t.title, title: c.t.title }, function (res) {
+      if (res && res.belum) { kembali('Bagian ini belum bisa dimainkan, Kapten. Coba lagi nanti.'); return; }
+      if (!res || res.cancelled || res.win === false) { kembali(res && res.win === false ? 'Belum berhasil, Kapten. Coba lagi.' : null); return; }
+      maju(c, 'ok');
+    });
+  }
+  function maju(c, res) { call(['maju', c.d.n, res], function (r) { selesai(c, r); }, function (m) { kembali(m); }); }
+  function pilih(c, k) { call(['pilih', c.d.n, k], function (r) { selesai(c, r); }, function (m) { kembali(m); }); }
+  function rupa(n) { return typeof formatGold === 'function' ? formatGold(n) : n; }
+  function selesai(c, r) {
+    try { au('success'); } catch (e) { }
+    var w = modalTerbuka() ? host() : bukaModal(c.t.icon, c.t.title, sub(c)); if (!w) return;
+    var pages = cetak(c, r).slice();
+    var extra = '';
+    (r.bahan || []).forEach(function (b) {
+      if (!b) return;
+      var nm = b.item === 'qi_mk_rantai' ? 'Rantai Biru' : 'Gigi Jaring';
+      if (b.beri > 0) extra += '<div class="sv-hadiah">+' + b.beri + ' ' + nm + '</div>';
+      if (b.titip > 0) extra += '<div class="sv-hadiah">Syahbandar menyimpan ' + b.titip + ' ' + nm + ' untukmu; diserahkan saat palkamu punya ruang.</div>';
+    });
+    if (r.gold > 0) extra += '<div class="sv-hadiah">+' + rupa(r.gold) + ' gold</div>';
+    if (r.gelar) extra += '<div class="sv-hadiah">Gelar: ' + r.gelar + '</div>';
+    if (extra) pages[Math.max(0, pages.length - 1)] = (pages[pages.length - 1] || '') + extra;
+    var sambung = c.t.lanjut && st() && !r.tamat;
+    var o = { id: 'sv' + c.q + '-a' + (c.i + 1), host: w, tokoh: tokoh(c.t.main), halaman: pages, petunjuk: c.t.next || '', tutup: true,
+      onTutup: function () { segarkan(); tutupKosong(); } };
+    if (sambung) o.aksi = { label: 'Lanjut', fn: function () { var w2 = modalTerbuka() ? host() : bukaModal(c.t.icon, c.t.title, sub(c)); runStep(w2); } };
+    S5Kartu.buka(o);
+  }
+
+  /* ---------- kartu di bangunan ---------- */
+  function kartu(at) {
+    if (!docked() || gameOpen) return;
+    var c = cur(); if (!c || !c.t || !c.d) return;
+    if (window.S5M && S5M.aktif && S5M.aktif()) return;   // S5 selalu lebih dulu
+    if (c.d.p !== at || c.d.c !== cid()) return;
+    var w = host(); if (!w) return;
+    var perluMalam = c.d.t === 'malam', perluSiang = c.d.t === 'siang';
+    if ((perluMalam && !night()) || (perluSiang && night())) {
+      S5Kartu.buka({ id: 'sv-w' + c.q + '-' + (c.i + 1), host: w, tokoh: tokoh(c.t.main), halaman: [perluMalam ? '<p>"Datang lagi saat lampu dinyalakan, Kapten."</p>' : '<p>"Datang lagi saat matahari tinggi, Kapten."</p>'], tutup: true,
+        aksi: { label: c.t.b, fn: function () { } }, tunggu: { menit: menitKe(perluMalam), teks: perluMalam ? 'Lampu dinyalakan dalam' : 'Matahari tinggi dalam' } });
+      return;
+    }
+    runStep(w);
+  }
+  if (typeof wrap_ === 'function') {
+    wrap_('setModal_', function () {
+      if (gameOpen || !st()) return;
+      try { if (['tavern', 'market', 'ship', 'tasks', 'library', 'bank'].indexOf(currentPanel) >= 0) kartu(currentPanel); } catch (e) { console.warn('[SV] panel', e); }
+    });
+  }
+  return { T: T, kartu: kartu };
+})();
+</script>
