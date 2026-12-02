@@ -2413,6 +2413,161 @@
   };
 
   /* =====================================================================
+   * Tide v98 · Jejak ×3 + Aura ×3 lepas (migrasi 0127). Spek: SPEK-Coding-Kedai-Rantau-Lanjutan.md bagian 4.
+   * Semua animasi dari g.t; fase acak lewat seeded(i). Partikel lewat NP() (lowFx). Jejak/aura dilewati saat refleksi
+   * (kecuali halo samar Sentir). Gradien per frame <= 2 per barang; bagian diam Sentir di-cache lewat sprDrawQ.
+   * ===================================================================== */
+  function auraMastDepan(g) { var M = g.M, m = M[0]; for (var i = 1; i < M.length; i++) if (M[i].x > m.x) m = M[i]; return m; }
+
+  // Jejak Sapuan Kuas: pita tinta hitam menipis dan memudar, serat kuas putus-putus, cipratan merah
+  JEJAK.jejak_sapuan_kuas = function (ctx, o, g) {
+    if (o.reflect) return;
+    var mv = moving(o), len = 50 + 70 * mv, N = 7, i, U = [], D = [];
+    for (i = 0; i < N; i++) {
+      var u = i / (N - 1), x = -60 - u * len, y = 5 + Math.sin(g.t * 1.3 + u * 4) * 1.2 * u, w = 3.2 * Math.pow(1 - u, 0.8) + 0.3;
+      U.push([x, y - w]); D.push([x, y + w]);
+    }
+    var gr = ctx.createLinearGradient(-60, 0, -60 - len, 0);
+    gr.addColorStop(0, g.L('#14161b', 0.9)); gr.addColorStop(1, g.L('#7a7f88', 0));
+    ctx.save(); ctx.fillStyle = gr; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(U[0][0], U[0][1]);
+    for (i = 1; i < N; i++) ctx.lineTo(U[i][0], U[i][1]);
+    for (i = N - 1; i >= 0; i--) ctx.lineTo(D[i][0], D[i][1]);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 0.35; ctx.setLineDash([6, 3]);
+    for (var s = -1; s <= 1; s++) { ctx.beginPath(); ctx.moveTo(-60, 5 + s * 1.2); ctx.lineTo(-60 - len * 0.8, 5 + s * 1.2 * 0.3); ctx.stroke(); }
+    ctx.setLineDash([]);
+    var nI = NP(5);
+    for (i = 0; i < nI; i++) {   // cipratan merah muncul sebentar di sepanjang pita
+      var cyc = g.t / 4 + i / nI, ph = cyc % 1;
+      if (ph >= 0.4) continue;
+      var uu = 0.2 + 0.6 * seeded(i + Math.floor(cyc) * 7);
+      ctx.fillStyle = 'rgba(179,38,46,' + (1 - ph / 0.4).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(-60 - uu * len, 5 + (seeded(i * 3 + 1 + Math.floor(cyc)) - 0.5) * 8, 0.6 + seeded(i + 9) * 0.7, 0, 6.3); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Jejak Kunang Laut: butiran plankton berkelip, makin terang di malam
+  JEJAK.jejak_kunang_laut = function (ctx, o, g) {
+    if (o.reflect) return;
+    var mv = moving(o), len = 50 + 70 * mv, night = Math.max(0, o.lanterns || 0), n = NP(18), i;
+    ctx.save();
+    ctx.fillStyle = g.L('#0e2a47', 0.25); ctx.beginPath(); ctx.ellipse(-60 - len / 2, 6, len / 2, 2.2, 0, 0, 6.3); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < n; i++) {
+      var ph = (g.t * (0.35 + 0.3 * mv) + i / n) % 1, x = -60 - ph * len, y = 5 + (seeded(i) - 0.5) * 7 * ph + Math.sin(g.t * 2 + i) * 0.8;
+      var kk = 0.5 + 0.5 * Math.sin(g.t * 6 + i * 2.3), a = (1 - ph) * kk * (0.55 + 0.45 * night);
+      ctx.fillStyle = 'rgba(127,231,224,' + a.toFixed(3) + ')'; ctx.fillRect(x, y, 1.1, 1.1);
+      if (i % 3 === 0) glowDot(ctx, x, y, 3.5, '60,240,208', a * 0.5);
+    }
+    if (night > 0.1) {   // pendar halus di tepi jejak
+      ctx.strokeStyle = 'rgba(60,240,208,' + (0.18 * night).toFixed(3) + ')'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-60, 3); ctx.quadraticCurveTo(-60 - len * 0.5, 1, -60 - len, 3); ctx.moveTo(-60, 8); ctx.quadraticCurveTo(-60 - len * 0.5, 10, -60 - len, 8); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  // Jejak Pita Sutra Merah: dua pita meliuk berlawanan fase (dua path, dua gradien)
+  JEJAK.jejak_pita_sutra = function (ctx, o, g) {
+    if (o.reflect) return;
+    var mv = moving(o), len = (50 + 70 * mv) * 0.9, cols = [['#c21e3a', '#ffd6dd'], ['#f5d27a', '#fff4cf']];
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var s = 0; s < 2; s++) {
+      var pts = [], k, fase = s ? Math.PI : 0;
+      for (k = 0; k < 10; k++) { var u = k / 9; pts.push([-60 - u * len, 4 + Math.sin(g.t * 3.93 - u * 6 + fase) * 2.6 * u]); }
+      var gr = ctx.createLinearGradient(-60, 0, -60 - len, 0); gr.addColorStop(0, g.L(cols[s][0], 0.95)); gr.addColorStop(1, g.L(cols[s][0], 0));
+      ctx.strokeStyle = gr; ctx.lineWidth = 2.2; tkPath(ctx, pts); ctx.stroke();
+      ctx.strokeStyle = g.L(cols[s][1], 0.5); ctx.lineWidth = 0.7; tkPath(ctx, pts.slice(0, 6)); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  // Lentera Sentir Perunggu: sentir kecil berayun +-5 derajat di tiang depan; tudung dan kaca di-cache, api dan halo hidup
+  AURA.aura_sentir_perunggu = function (ctx, o, g) {
+    var m = auraMastDepan(g), night = Math.max(0, o.lanterns || 0), px = m.x + 3, py = m.top + 0.35 * ((g.deckY != null ? g.deckY : -18) - m.top);
+    var a = Math.sin(g.t * 2.618) * 0.087, fk = 0.94 + 0.06 * Math.sin(g.t * 47), hx = px - Math.sin(a) * 9, hy = py + Math.cos(a) * 9;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    glowDot(ctx, hx, hy, 10 + 8 * night, '232,163,61', (0.25 + 0.35 * night) * (o.reflect ? 0.3 : 1));
+    ctx.restore();
+    if (o.reflect) return;
+    var q = pxQ(ctx);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(a);
+    ctx.strokeStyle = g.L('#8c5a2b'); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 4); ctx.stroke();
+    ctx.translate(0, 9);
+    sprDrawQ(ctx, q, 'sentir|' + tintKey(g), 6, 10, function (c) {
+      c.fillStyle = g.L('#8c5a2b'); c.beginPath(); c.moveTo(-2.7, -2); c.lineTo(0, -5); c.lineTo(2.7, -2); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,240,210,0.35)'; c.fillRect(-2, -2, 4, 6);
+      c.strokeStyle = g.L('#8c5a2b'); c.lineWidth = 0.5; c.strokeRect(-2, -2, 4, 6);
+      c.fillStyle = g.L('#8c5a2b'); c.fillRect(-2.4, 4, 4.8, 1);
+    });
+    ctx.fillStyle = 'rgba(232,163,61,0.95)'; ctx.beginPath(); ctx.ellipse(0, 1, 0.9, 1.6 * fk, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,224,138,0.95)'; ctx.beginPath(); ctx.ellipse(0, 1.3, 0.45, 0.9 * fk, 0, 0, 6.3); ctx.fill();
+    ctx.restore();
+  };
+
+  // Lentera Tujuh Api Obor: tujuh nyala mengorbit di atas tiang tertinggi (Turnamen Obor Zentul), ekor api pendek
+  AURA.aura_tujuh_obor = function (ctx, o, g) {
+    if (o.reflect) return;
+    var m = tkTinggi(g), cx = m.x, cy = m.top - 14, night = Math.max(0, o.lanterns || 0), n = NP(7), i, k;
+    ctx.save();
+    for (k = 0; k < 2; k++) {   // asap tipis naik dari pusat
+      var sp = ((g.t / 2) + k * 0.5) % 1;
+      ctx.fillStyle = 'rgba(58,42,32,' + (0.25 * (1 - sp)).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(cx + Math.sin(g.t + k * 3) * 2, cy - 4 - sp * 10, 2 + sp * 2.5, 0, 6.3); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    if (night > 0.05) {
+      glowDot(ctx, cx, cy, 22, '255,138,31', 0.3 * night);
+      ctx.fillStyle = 'rgba(255,140,40,' + (0.12 * night).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(cx, g.deckY != null ? g.deckY : -18, 30, 3, 0, 0, 6.3); ctx.fill();   // pantulan jingga di dek
+    }
+    for (i = 0; i < n; i++) {
+      var th = g.t * 1.047 + i * 6.2832 / n, back = Math.sin(th) < 0, sc = back ? 0.8 : 1, al = back ? 0.7 : 1, x = cx + Math.cos(th) * 16, y = cy + Math.sin(th) * 4;
+      for (k = 1; k <= 3; k++) {   // ekor: tiga jejak di belakang arah gerak
+        var t2 = th - 0.12 * k;
+        ctx.fillStyle = 'rgba(255,138,31,' + ((0.5 - 0.12 * k) * al).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(t2) * 16, cy + Math.sin(t2) * 4, (1.2 - 0.2 * k) * sc, 0, 6.3); ctx.fill();
+      }
+      var h = 4.5 * (0.9 + 0.1 * Math.sin(g.t * 19 + i));
+      ctx.fillStyle = 'rgba(255,138,31,' + al.toFixed(3) + ')';
+      ctx.beginPath(); ctx.moveTo(x - 1.1 * sc, y); ctx.quadraticCurveTo(x - 1.3 * sc, y - h * 0.6, x, y - h); ctx.quadraticCurveTo(x + 1.3 * sc, y - h * 0.6, x + 1.1 * sc, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,210,122,' + al.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y - 0.5 * sc, 0.9 * sc, 0, 6.3); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Rasi Gubug Penceng: Salib Selatan di atas kapal. Terang di malam, samar di siang; garis menyala berurutan (8 dtk); bintang jatuh 1x/20 dtk
+  var GP_BINTANG = [[0, 10, 1.6], [-7, 2, 1.3], [0, -9, 1.4], [6, 1, 1.1], [2, 4, 0.7]];
+  function gpRamp(u) { return u < 0 ? 0 : u < 0.15 ? u / 0.15 : u < 0.6 ? 1 : u < 0.8 ? 1 - (u - 0.6) / 0.2 : 0; }
+  AURA.aura_gubug_penceng = function (ctx, o, g) {
+    if (o.reflect) return;
+    var M = g.M, top = 0, sx = 0, i;
+    for (i = 0; i < M.length; i++) { top = Math.min(top, M[i].top); sx += M[i].x; }
+    var cx = sx / M.length, cy = top - 38, night = Math.max(0, o.lanterns || 0), vis = 0.35 + 0.65 * night, u = (g.t % 8) / 8;
+    ctx.save(); ctx.translate(cx, cy); ctx.lineCap = 'round';
+    ctx.lineWidth = 0.5;
+    var seg = [[0, 2, gpRamp(u)], [1, 3, gpRamp(u - 0.2)]];
+    for (i = 0; i < 2; i++) {
+      var A = GP_BINTANG[seg[i][0]], B = GP_BINTANG[seg[i][1]];
+      if (seg[i][2] <= 0) continue;
+      ctx.strokeStyle = 'rgba(159,182,255,' + (0.55 * vis * seg[i][2]).toFixed(3) + ')'; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < GP_BINTANG.length; i++) {
+      var b = GP_BINTANG[i], tw = 0.5 + 0.5 * Math.sin(g.t * 2.1 + i * 1.7), al = vis * (0.5 + 0.5 * tw);
+      if (i < 3) glowDot(ctx, b[0], b[1], 4 * b[2], '232,240,255', 0.5 * al);
+      ctx.fillStyle = 'rgba(232,240,255,' + Math.min(1, al + 0.15).toFixed(3) + ')'; ctx.fillRect(b[0] - b[2] * 0.35, b[1] - b[2] * 0.35, b[2] * 0.7, b[2] * 0.7);
+    }
+    var v = g.t % 20;
+    if (v < 0.9) {   // bintang jatuh
+      var p = v / 0.9, hx = -30 + 60 * p, hy = -20 + 20 * p, tl = ctx.createLinearGradient(hx, hy, hx - 12 * 0.949, hy - 12 * 0.316), sa = (0.4 + 0.6 * night) * Math.sin(p * Math.PI);
+      tl.addColorStop(0, 'rgba(255,255,255,' + sa.toFixed(3) + ')'); tl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = tl; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - 12 * 0.949, hy - 12 * 0.316); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  /* =====================================================================
    * Tide v93 · Seri Tribun (5 layar klub, 1.500 keping, tanpa syarat)
    * Layar digambar dari kode. Emblem tengah = gambar ORISINAL Marantau (hewan/simbol bergaya),
    * bukan salinan logo resmi. Pemilik memasang logo/warna sendiri lewat Panel Ops (tab Kedai Rantau);
