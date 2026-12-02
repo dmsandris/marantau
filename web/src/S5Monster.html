@@ -7,6 +7,10 @@
   var TAU = Math.PI * 2;
   var K = { serpent: 1.0, megalodon: 1.05, kraken: 0.88, scylla: 0.9, leviathan: 0.8 };
   var NAMA = { serpent: 'Sea Serpent', megalodon: 'Megalodon', kraken: 'Kraken', scylla: 'Scylla & Charybdis', leviathan: 'Leviathan' };
+  // tinggi kasar di atas garis air (satuan lokal) dan warna aura per tokoh
+  var TINGGI = { serpent: 125, megalodon: 105, kraken: 150, scylla: 150, leviathan: 190 };
+  var AURA = { serpent: '110,255,190', megalodon: '170,210,255', kraken: '255,90,170', scylla: '255,150,70', leviathan: '90,225,255' };
+  var FASE = 0;   // 0 tenang, 1 mengamuk (HP < 50%), 2 kalap (HP < 25%): dipakai eye() saat menggambar
 
   function ribbon(ctx, pts, fill, stroke) {
     var L = [], R = [], i, p, q, dx, dy, d, nx, ny;
@@ -35,6 +39,7 @@
   }
   function ang(pts) { var a = pts[pts.length - 2], b = pts[pts.length - 1]; return Math.atan2(b.y - a.y, b.x - a.x); }
   function eye(ctx, x, y, r, col, glow) {
+    if (FASE > 0) { glow = FASE > 1 ? 'rgba(255,40,20,.95)' : 'rgba(255,80,40,.8)'; col = FASE > 1 ? '#ff4a2a' : '#ff8a3a'; r *= 1 + FASE * 0.12; }
     if (glow) { var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2); g.addColorStop(0, glow); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4); ctx.restore(); }
     ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#0a0a0a'; ctx.beginPath(); ctx.ellipse(x + r * 0.15, y, r * 0.28, r * 0.75, 0, 0, TAU); ctx.fill();
@@ -193,12 +198,39 @@
   /** Gambar monster. (x, y) = garis air tengah, s = skala layar, o = {t, hp (persen), lunge (0..1), clipY (batas air di layar), dropT} */
   function draw(ctx, x, y, s, vis, o) {
     var fn = DRAW[vis]; if (!fn) return false;
-    var k = K[vis] || 1, t = o.t || 0, hp = o.hp == null ? 100 : o.hp, lg = o.lunge || 0, rot = o.roll || 0;
+    var big = o.big || 1, k = (K[vis] || 1) * big, t = o.t || 0, hp = o.hp == null ? 100 : o.hp, lg = o.lunge || 0, rot = o.roll || 0;
+    var fase = o.fase != null ? o.fase : (hp < 25 ? 2 : hp < 50 ? 1 : 0), wu = o.windup || 0, rise = o.rise == null ? 1 : o.rise;
+    var clipY = o.clipY != null ? o.clipY : y + 6 * s, tg = (TINGGI[vis] || 140) * s * k;
+    var aura = fase > 1 ? '255,50,30' : fase > 0 ? '255,110,60' : (AURA[vis] || '200,220,255');
+    // bayangan raksasa di bawah permukaan: tubuh yang tak terlihat jauh lebih besar dari yang muncul
+    if (o.bayang !== false) {
+      var bw = tg * 1.5, bh = tg * 0.22, und = Math.sin(t * 0.7) * bw * 0.04, by0 = clipY + bh * 0.9;
+      ctx.save(); ctx.globalAlpha = 0.7 * Math.min(1, rise * 1.5);
+      ctx.translate(x + und, by0); ctx.scale(1, bh * 1.4 / bw);
+      var bg = ctx.createRadialGradient(0, 0, 0, 0, 0, bw);
+      bg.addColorStop(0, 'rgba(0,3,8,.92)'); bg.addColorStop(0.6, 'rgba(0,5,12,.6)'); bg.addColorStop(1, 'rgba(0,8,16,0)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, 0, bw, 0, TAU); ctx.fill();
+      // sirip/lengan samar yang bergerak di bawah air
+      ctx.strokeStyle = 'rgba(0,4,10,.32)'; ctx.lineWidth = bw * 0.05; ctx.lineCap = 'round';
+      for (var sf = 0; sf < 4; sf++) { var aa = sf * 1.6 + t * 0.4; ctx.beginPath(); ctx.moveTo(Math.cos(aa) * bw * 0.4, Math.sin(aa) * bw * 0.4); ctx.quadraticCurveTo(Math.cos(aa + 0.5) * bw * 0.8, Math.sin(aa + 0.5) * bw * 0.8, Math.cos(aa + 0.3) * bw * 1.05, Math.sin(aa + 0.3) * bw * 1.05); ctx.stroke(); }
+      ctx.restore();
+    }
+    // aura: berdenyut, lebih panas saat mengamuk
+    if (o.aura !== false) {
+      var pa = (0.16 + 0.08 * Math.sin(t * (fase ? 4 : 1.6))) * (1 + fase * 0.6) * rise + wu * 0.35;
+      var ag = ctx.createRadialGradient(x, clipY - tg * 0.45, 0, x, clipY - tg * 0.45, tg * 1.05);
+      ag.addColorStop(0, 'rgba(' + aura + ',' + Math.min(0.75, pa).toFixed(3) + ')'); ag.addColorStop(1, 'rgba(' + aura + ',0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag; ctx.beginPath(); ctx.rect(0, 0, 1e5, clipY + 2); ctx.clip(); ctx.fillRect(x - tg * 1.06, clipY - tg * 1.5, tg * 2.12, tg * 2.12); ctx.restore();
+    }
+    var jit = fase > 1 && !o.diam ? s * 1.6 : 0;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, 1e5, o.clipY != null ? o.clipY : y + 6 * s); ctx.clip();
-    ctx.translate(x - lg * 46 * s, y); ctx.scale(-s * k * (1 + lg * 0.04), s * k * (1 - lg * 0.03));   // menghadap kiri (ke arah kapal pemain)
-    ctx.rotate(rot * 0.5);
-    fn(ctx, t, hp, lg);
+    ctx.beginPath(); ctx.rect(0, 0, 1e5, clipY); ctx.clip();
+    // muncul dari dalam laut (rise 0..1), ancang-ancang menarik tubuh ke belakang sebelum menerkam
+    ctx.translate(x - lg * 46 * s * big + wu * 26 * s * big + (Math.random() - 0.5) * jit, y + (1 - rise) * tg * 1.15 - wu * 8 * s + (Math.random() - 0.5) * jit);
+    ctx.scale(-s * k * (1 + lg * 0.04 + wu * 0.05), s * k * (1 - lg * 0.03 + wu * 0.06));   // menghadap kiri (ke arah kapal pemain)
+    ctx.rotate(rot * 0.5 - wu * 0.12);
+    FASE = fase;
+    try { fn(ctx, t * (1 + fase * 0.35), hp, Math.max(lg, wu * 0.6)); } finally { FASE = 0; }
     ctx.restore();
     return true;
   }
@@ -223,6 +255,130 @@
     return '<svg viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="mnbg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="' + bg[0] + '"/><stop offset="1" stop-color="' + bg[1] + '"/></radialGradient></defs><rect width="100" height="100" fill="url(#mnbg)"/>' + (shape[vis] || '') + eyesSvg + '</svg>';
   }
 
-  window.S5Monster = { draw: draw, body: body, gun: gun, face: face, k: function (v) { return K[v] || 1; }, nama: NAMA, ada: function (v) { return !!DRAW[v]; } };
+  window.S5Monster = { draw: draw, body: body, gun: gun, face: face, k: function (v) { return K[v] || 1; }, nama: NAMA, ada: function (v) { return !!DRAW[v]; },
+    tinggi: function (v) { return (TINGGI[v] || 140) * (K[v] || 1); }, aura: function (v) { return AURA[v] || '200,220,255'; } };
+})();
+</script>
+<style>
+  /* ================= S5 · banner monster (muncul, mengamuk, tumbang) ================= */
+  .s5mb { position: absolute; left: 50%; top: 27%; z-index: 45; transform: translate(-50%, -8px) scale(.94); opacity: 0; pointer-events: none; text-align: center;
+    width: min(560px, calc(100% - 24px)); transition: opacity .35s ease, transform .35s ease; }
+  .s5mb.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .s5mb .k { font: 700 11px Georgia, serif; letter-spacing: .4em; text-transform: uppercase; color: #ffb08a; text-shadow: 0 1px 6px #000; }
+  .s5mb .n { font: 700 clamp(26px, 7vw, 44px)/1.05 var(--font-title, Georgia, serif); letter-spacing: .12em; text-transform: uppercase; color: #fff2d8;
+    text-shadow: 0 0 22px rgba(255,80,40,.75), 0 2px 0 #3a0a06, 0 4px 18px #000; margin: 4px 0; }
+  .s5mb .e { font: italic 14px/1.4 Georgia, serif; color: #f2dcc0; text-shadow: 0 1px 6px #000; }
+  .s5mb .g { height: 2px; width: 70%; margin: 6px auto; background: linear-gradient(90deg, rgba(255,90,60,0), #ff7a4a, rgba(255,90,60,0)); }
+  .s5mb.dingin .n { text-shadow: 0 0 22px rgba(120,200,255,.6), 0 2px 0 #06122a, 0 4px 18px #000; } .s5mb.dingin .k { color: #9fd0ff; }
+  @media (prefers-reduced-motion: reduce) { .s5mb { transition: none; } }
+</style>
+<script>
+/* =====================================================================
+ * S5MonFX — rasa pertempuran monster laut (klien saja; angka tetap dari server).
+ *   mulai(enemy)  : monster bangkit dari laut, layar bergetar, raungan, banner nama
+ *   ancang(cb)    : aba-aba sebelum menyerang (tubuh menarik ke belakang, cincin bahaya di kapalmu), lalu cb()
+ *   hantam(x, y)  : serangan berat: kilat merah, semburan air, getar besar
+ *   fase(pct)     : HP < 50% mengamuk, < 25% kalap: banner + raungan + warna aura berubah
+ *   tumbang()     : banner tumbang + raungan terakhir
+ *   opsi(sh) / besar(sh, vis) / overlay(ctx, W, H, dt) dipanggil dari mesin tempur (JavaScript.html)
+ * Mode gerak berkurang: getar dikecilkan, tanpa gemetar kalap.
+ * ===================================================================== */
+window.S5MonFX = (function () {
+  var RM = false; try { RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { }
+  var F = { vis: null, nama: '', rise: 1, riseT: -1, wu: 0, wuTo: 0, flash: 0, ring: 0, fase: 0, gelap: 0, lastPct: 100 };
+  function au(n, o) { try { if (window.MTAudio) MTAudio.sfx(n, o); } catch (e) { } }
+  function guncang(m) { try { if (typeof shakeScreen_ === 'function') shakeScreen_(RM ? Math.min(6, m * 0.3) : m); } catch (e) { } }
+  function ov() { return document.getElementById('combatOverlay'); }
+  function banner(k, n, e, dingin, ms) {
+    var o = ov(); if (!o) return;
+    var old = o.querySelector('.s5mb'); if (old) old.remove();
+    var el = document.createElement('div'); el.className = 's5mb' + (dingin ? ' dingin' : '');
+    el.innerHTML = '<div class="k"></div><div class="n"></div><div class="g"></div><div class="e"></div>';
+    el.querySelector('.k').textContent = k; el.querySelector('.n').textContent = n; el.querySelector('.e').textContent = e || '';
+    o.appendChild(el);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
+    setTimeout(function () { el.classList.remove('on'); }, ms || 2100);
+    setTimeout(function () { el.remove(); }, (ms || 2100) + 500);
+  }
+  function semburan(x, y, s, n) {
+    try {
+      for (var i = 0; i < n; i++) cvSpawnParticle_(x + (Math.random() - 0.5) * 120 * s, y, (Math.random() - 0.5) * 1.6, -2.2 - Math.random() * 2.4, 'rgba(225,240,250,A)', 2 + Math.random() * 3.5, 0.016, 0.06);
+      if (typeof cvSpawnSplash_ === 'function') { cvSpawnSplash_(x, y); cvSpawnSplash_(x - 40 * s, y + 4); }
+    } catch (e) { }
+  }
+  function faseDari(pct) { return pct < 25 ? 2 : pct < 50 ? 1 : 0; }
+
+  function mulai(enemy) {
+    var vis = enemy && enemy.monsterVisual; if (!vis) { F.vis = null; return; }
+    var pct = enemy.enemyMaxHp > 0 ? Math.round(enemy.enemyHp / enemy.enemyMaxHp * 100) : 100;
+    var baru = (enemy.round || 1) <= 1 && pct >= 99;   // muncul dramatis hanya saat pertempuran baru dimulai
+    F.vis = vis; F.nama = (window.S5Monster && S5Monster.nama[vis]) || enemy.enemyName || 'Monster'; F.fase = faseDari(pct); F.lastPct = pct;
+    F.wu = 0; F.wuTo = 0; F.flash = 0; F.ring = 0;
+    if (!baru) { F.rise = 1; F.riseT = -1; F.gelap = 0; return; }
+    F.rise = 0; F.riseT = 0; F.gelap = 0.55;
+    try { if (typeof setCombatBarBusy_ === 'function') { setCombatBarBusy_(true); setTimeout(function () { if (!window.txPending) setCombatBarBusy_(false); }, 1700); } } catch (e) { }
+    setTimeout(function () { au('splash'); try { var E = cvEnemyShip; semburan(E.x, E.y + E.bob, E.s, 26); } catch (e) { } guncang(18); }, 220);
+    setTimeout(function () { au('roar', { k: 1.25 }); guncang(24); F.flash = 0.25; }, 700);
+    setTimeout(function () { banner('Monster laut · Level ' + (enemy.displayLevel != null ? enemy.displayLevel : enemy.enemyLevel || '?'), F.nama, enemy.greet || 'Laut hitam menyibak. Sesuatu yang sangat besar memandangmu.', vis === 'leviathan' || vis === 'megalodon', 2400); }, 760);
+  }
+  function opsi() { return { rise: F.rise, windup: F.wu, fase: F.fase }; }
+  /** skala tambahan monster: sebesar mungkin tanpa menabrak kartu HUD di atas */
+  function besar(sh, vis) {
+    var hud = 0; try { hud = +window.cvHudBottom || 0; } catch (e) { }
+    var tg = (window.S5Monster ? S5Monster.tinggi(vis) : 140) * sh.s, ruang = sh.y - hud - 12;
+    if (tg <= 0) return 1;
+    return Math.max(1, Math.min(1.7, ruang / tg));
+  }
+  function ancang(cb) {
+    if (!F.vis) { cb(); return; }
+    F.wuTo = 1; F.ring = 1; au('warn');
+    try { var P = cvPlayerShip; cvFloatText_('!', P.x, P.y - 120 * P.s, '#ff5a3c'); } catch (e) { }
+    setTimeout(function () { F.wuTo = 0; try { cb(); } catch (e) { } }, RM ? 380 : 640);
+  }
+  function hantam(x, y) {
+    if (!F.vis) return;
+    F.flash = Math.max(F.flash, 0.42); guncang(26); au('roar', { k: 0.6 });
+    try { var P = cvPlayerShip; semburan(x, P.y + P.bob + 4, P.s, 18); } catch (e) { }
+  }
+  function fase(pct) {
+    if (!F.vis) return;
+    var f = faseDari(pct); F.lastPct = pct;
+    if (f <= F.fase) return;
+    F.fase = f; F.flash = Math.max(F.flash, 0.3); guncang(20);
+    setTimeout(function () { au('roar', { k: f > 1 ? 1.5 : 1.1 }); }, 120);
+    banner(f > 1 ? 'Bahaya' : 'Luka parah', F.nama + (f > 1 ? ' kalap!' : ' mengamuk!'), f > 1 ? 'Ia tak lagi menahan diri. Setiap terkaman membabi buta.' : 'Darahnya mendidih. Matanya memerah, auranya membara.', false, 1900);
+  }
+  function tumbang() {
+    if (!F.vis) return;
+    au('roar', { k: 1.9 }); F.flash = 0.2; guncang(16);
+    banner('Menang', F.nama + ' tumbang', 'Laut hitam menelan tubuhnya. Untuk sesaat, semuanya hening.', true, 2200);
+    F.fase = 0;
+  }
+  function overlay(ctx, W, H, dt) {
+    if (!F.vis) return;
+    var sec = Math.min(0.05, dt / 1000);
+    if (F.riseT >= 0) { F.riseT += sec; var k = Math.min(1, Math.max(0, (F.riseT - 0.25) / 1.5)); var c1 = 1.70158, c3 = c1 + 1; F.rise = 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); if (k >= 1) { F.rise = 1; F.riseT = -1; } }
+    F.wu += (F.wuTo - F.wu) * Math.min(1, sec * (F.wuTo ? 7 : 12));
+    F.flash = Math.max(0, F.flash - sec * 0.9); F.ring = Math.max(0, F.ring - sec * 1.2); F.gelap = Math.max(0, F.gelap - sec * 0.35);
+    var t = performance.now() / 1000;
+    // gelap saat bangkit + vinyet merah saat mengamuk
+    if (F.gelap > 0.01) { ctx.fillStyle = 'rgba(0,0,0,' + F.gelap.toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+    if (F.fase > 0) {
+      var a = (F.fase > 1 ? 0.34 : 0.2) * (0.7 + 0.3 * Math.sin(t * (F.fase > 1 ? 6 : 3)));
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
+      vg.addColorStop(0, 'rgba(120,0,0,0)'); vg.addColorStop(1, 'rgba(150,10,0,' + a.toFixed(3) + ')'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    }
+    if (F.flash > 0.01) { ctx.fillStyle = 'rgba(255,40,20,' + (F.flash * 0.55).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+    // cincin bahaya di kapal pemain selama ancang-ancang
+    if (F.ring > 0.01 || F.wu > 0.05) {
+      try {
+        var P = cvPlayerShip, px = P.x, py = P.y + P.bob - 30 * P.s, r = 70 * P.s * (1 + 0.15 * Math.sin(t * 14)), al = Math.max(F.ring, F.wu);
+        ctx.save(); ctx.strokeStyle = 'rgba(255,60,40,' + (0.85 * al).toFixed(3) + ')'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 60;
+        ctx.beginPath(); ctx.ellipse(px, py, r * 1.6, r * 0.55, 0, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      } catch (e) { }
+    }
+  }
+  function selesai() { F.vis = null; F.fase = 0; F.wu = 0; F.wuTo = 0; F.flash = 0; F.ring = 0; F.gelap = 0; F.rise = 1; F.riseT = -1; }
+  return { mulai: mulai, opsi: opsi, besar: besar, ancang: ancang, hantam: hantam, fase: fase, tumbang: tumbang, overlay: overlay, selesai: selesai, aktif: function () { return !!F.vis; } };
 })();
 </script>

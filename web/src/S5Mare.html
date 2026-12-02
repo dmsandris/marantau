@@ -129,8 +129,17 @@ var S5M = (function () {
   }
 
   /* ---------- sinematik (sekali per pemain; Buku Adegan) ---------- */
-  function ck(k) { return 'mt_seen_s5c_' + k; }
-  function cineSudah(k) { try { return localStorage.getItem(ck(k)) === '1'; } catch (e) { return false; } }
+  // Kunci berakhiran :username supaya ikut dicadangkan Buku Adegan (mt-supabase.js hanya mengunggah mt_seen_… milik kapten itu).
+  // Kunci lama tanpa akhiran tetap dihormati dan disalin ke kunci baru, jadi sinematik yang sudah ditonton tidak terulang.
+  function pengguna() { try { return (window.MTNet && MTNet.user && MTNet.user()) || (state && state.username) || (state && state.player && state.player.characterName) || 'x'; } catch (e) { return 'x'; } }
+  function ck(k) { return 'mt_seen_s5c_' + k + ':' + pengguna(); }
+  function cineSudah(k) {
+    try {
+      if (localStorage.getItem(ck(k)) === '1') return true;
+      if (localStorage.getItem('mt_seen_s5c_' + k) === '1') { localStorage.setItem(ck(k), '1'); return true; }
+      return false;
+    } catch (e) { return false; }
+  }
   function cineTandai(k) { try { localStorage.setItem(ck(k), '1'); } catch (e) { } }
   function cine(c, cb) {
     if (!c || !window.MTCine || !document.body) { if (cb) cb(); return; }
@@ -433,6 +442,8 @@ var S5M = (function () {
 
   function runStep(i, w) {
     var d = S[i]; if (!d) return;
+    // kartu bab di awal quest (sekali): diputar dulu, lalu kartu langkah dibuka kembali
+    if (window.S5Cerita && S5Cerita.perluBab(i + 1)) { S5Cerita.bab(i + 1, function () { var w2 = modalTerbuka() ? host() : bukaModal(d.icon, d.title, sub(d)); if (w2) runStep(i, w2); }); return; }
     w = w || host(); if (!w) return;
     var o = { id: 's5-' + (i + 1), host: w, tokoh: tokoh(d.main), halaman: hal(d), tutup: true, onTutup: tutupKosong };
     if (d.pilih) {
@@ -474,6 +485,7 @@ var S5M = (function () {
     var lanjut = function () {
       var w = modalTerbuka() ? host() : bukaModal(d.icon, d.title, sub(d)); if (!w) return;
       var pages = halA(d).slice();
+      if (window.S5Cerita) S5Cerita.batin(i + 1, pages);
       if (r && r.gold > 0) pages[pages.length - 1] = (pages[pages.length - 1] || '') + '<div class="s5m-hadiah">+' + (typeof formatGold === 'function' ? formatGold(r.gold) : r.gold) + ' gold</div>';
       var nd = S[i + 1], sambung = d.lanjut && nd && nd.at === d.at && nd.c === d.c && (nd.t !== 'malam' || night());
       var o = { id: 's5-a' + (i + 1), host: w, tokoh: tokoh(d.main), halaman: pages, petunjuk: d.next, tutup: true,
@@ -497,7 +509,7 @@ var S5M = (function () {
     if (!prev || !prev.next || !s) return;
     if (i >= S.length) return;
     var el = document.createElement('div'); el.className = 's5m-jurnal';
-    el.innerHTML = '<b>Jejak gunung</b>' + prev.next.replace(/</g, '&lt;');
+    el.innerHTML = '<b>Jejak gunung</b>' + prev.next.replace(/</g, '&lt;') + (window.S5Cerita ? S5Cerita.napasHtml() : '');
     w.appendChild(el);
   }
   function kartu(at) {

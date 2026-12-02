@@ -2840,7 +2840,7 @@
   }
   /** Tide v65: semua moncong meriam kapal di layar, dihitung dari gambar kapal yang sebenarnya (MTShip.gunPoints). */
   function cvGuns_(sh, dir) {
-    if (sh.monster) return [window.S5Monster.gun(sh.monster, sh.px != null ? sh.px : sh.x + sh.dx, sh.py != null ? sh.py : sh.y + sh.bob, sh.s)];   // S5 monster: satu titik serang
+    if (sh.monster) return [window.S5Monster.gun(sh.monster, sh.px != null ? sh.px : sh.x + sh.dx, sh.py != null ? sh.py : sh.y + sh.bob, sh.s * (sh.mk || 1))];   // S5 monster: satu titik serang
     var o = sh.opts || { dir: dir }, x = sh.px != null ? sh.px : sh.x + sh.dx, y = sh.py != null ? sh.py : sh.y + sh.bob;
     return MTShip.gunPoints(o).map(function (p) { var q = MTShip.toScreen(x, y, sh.s, o, p.x, p.y); q.kind = p.kind; return q; });
   }
@@ -2868,7 +2868,7 @@
     return o.railGuns ? 4 : pn <= 3 ? 2 : 3;
   }
   function cvHullPoint_(sh, dir) {
-    if (sh.monster) return window.S5Monster.body(sh.monster, sh.px != null ? sh.px : sh.x + sh.dx, sh.py != null ? sh.py : sh.y + sh.bob, sh.s);
+    if (sh.monster) return window.S5Monster.body(sh.monster, sh.px != null ? sh.px : sh.x + sh.dx, sh.py != null ? sh.py : sh.y + sh.bob, sh.s * (sh.mk || 1));
     var o = sh.opts || { dir: dir }, x = sh.px != null ? sh.px : sh.x + sh.dx, y = sh.py != null ? sh.py : sh.y + sh.bob;
     return MTShip.toScreen(x, y, sh.s, o, Math.random() * 70 - 35, -6 - Math.random() * 14);
   }
@@ -2886,10 +2886,12 @@
     if (sinkT) { sink = Math.min(1, sinkT / 2.4); roll += dir * sink * 0.35; y += sink * sink * 170 * sh.s; }
     var monV = isEnemy && (cvMonV || (state && state.voyage && state.voyage.encounter && state.voyage.encounter.monsterVisual));   // dikunci saat pertempuran dibuka: setelah menang server menghapus encounter, monster tetap digambar tenggelam
     if (monV && window.S5Monster && window.S5Monster.ada(monV)) {   // S5: monster laut menggantikan kapal musuh
-      var mk = window.S5Monster.k(monV);
-      sh.monster = monV; sh.opts = null; sh.px = x; sh.py = y;
+      var big = window.S5MonFX ? S5MonFX.besar(sh, monV) : 1, fx = window.S5MonFX ? S5MonFX.opsi() : {};   // S5: monster diperbesar (muat di bawah HUD), muncul, ancang-ancang, fase
+      var mk = window.S5Monster.k(monV) * big;
+      if (!leaveT && !sinkT) x = Math.min(x, cvW - window.S5Monster.tinggi(monV) * sh.s * big * 0.5);   // tubuh besar tetap di dalam layar HP
+      sh.monster = monV; sh.mk = big; sh.opts = null; sh.px = x; sh.py = y;
       if (sinkT) y = sh.y + sh.bob + sink * sink * 240 * mk * sh.s;
-      window.S5Monster.draw(cvCtx, x, y, sh.s, monV, { t: t, hp: hp, lunge: sh.lunge || 0, roll: roll, clipY: sh.y + sh.bob + 5 * sh.s });
+      window.S5Monster.draw(cvCtx, x, y, sh.s, monV, { t: t, hp: hp, lunge: sh.lunge || 0, roll: roll, clipY: sh.y + sh.bob + 5 * sh.s, big: big, rise: sinkT ? 1 : fx.rise, windup: fx.windup || 0, fase: sinkT ? 0 : fx.fase, diam: !!sinkT });
       sh.px = x; sh.py = sh.y + sh.bob;
       if (!sinkT && hp < 40 && Math.random() < 0.25) cvSpawnParticle_(x + (Math.random() - 0.5) * 80 * sh.s * mk, sh.y + sh.bob - (20 + Math.random() * 50) * sh.s * mk, (Math.random() - 0.5) * 0.5, -0.4 - Math.random() * 0.5, 'rgba(40,36,34,A)', 3 * sh.s + 2, 0.007, -0.003, { grow: 0.12, a: 0.5 });
       if (sinkT && Math.random() < 0.6) cvSpawnParticle_(x + (Math.random() - 0.5) * 120 * sh.s * mk, sh.y + sh.bob + 2, 0, -0.6 - Math.random(), 'rgba(230,242,250,A)', 1.5 + Math.random() * 2.5, 0.03, 0);
@@ -3051,6 +3053,7 @@
       ctx.fillStyle = 'rgba(220,230,255,' + (cvLightningFlash * 0.3) + ')'; ctx.fillRect(0, 0, W, H);
       cvLightningFlash -= sec * 3;
     }
+    if (cvMonV && window.S5MonFX) { try { S5MonFX.overlay(ctx, W, H, dt); } catch (e) { } }
     ctx.restore();
   }
 
@@ -3071,6 +3074,7 @@
     combatSceneOpen = true;
     cvOutcome = null; cvMonV = enemy.monsterVisual || null;
     cvPlayerShip.dx = 0; cvEnemyShip.dx = 0;
+    if (window.S5MonFX) { try { if (cvMonV) S5MonFX.mulai(enemy); else S5MonFX.selesai(); } catch (e) { } }
     if (scene) scene.stop();
     var cov = document.getElementById('combatOverlay');
     if (!cov.classList.contains('open')) { cov.classList.add('open', 'intro'); clearTimeout(cov._introT); cov._introT = setTimeout(function () { cov.classList.remove('intro'); }, 700); }
@@ -3100,6 +3104,7 @@
     if (cvRafId) { cancelAnimationFrame(cvRafId); cvRafId = null; }
     cvParticles = []; cvProjectiles = []; cvFloatingTexts = []; cvFlashes = [];
     cvOutcome = null; cvMonV = null;
+    if (window.S5MonFX) { try { S5MonFX.selesai(); } catch (e) { } }
     if (scene && !document.getElementById('scenePhoto').classList.contains('active')) scene.start();
   }
 
@@ -3114,6 +3119,7 @@
     document.getElementById('combatEnemyHpText').textContent = enemy.enemyHp + ' / ' + enemy.enemyMaxHp + ' HP';
     document.getElementById('combatEnemyBar').style.width = enemyPct + '%';
     cvHpPct.enemy = enemyPct;
+    if (cvMonV && window.S5MonFX) { try { S5MonFX.fase(enemyPct); } catch (e) { } }
 
     var conditionPct = ship.ConditionPct != null ? ship.ConditionPct : 100;
     document.getElementById('combatShipHpText').textContent = Math.round(ship.Condition || 0) + ' / ' + (ship.EffectiveMaxCondition || 100);
@@ -3174,7 +3180,7 @@
       from.lunge = 1; var hp0 = cvHullPoint_(to, toDir);
       setTimeout(function () {
         if (!combatSceneOpen) return;
-        if (hit) { cvSpawnImpactBurst_(hp0.x, hp0.y); cvSpawnSplash_(hp0.x - 20 * to.s, to.y + to.bob + 6 * to.s); } else { cvSpawnSplash_(hp0.x + 30 * to.s, to.y + to.bob + 8 * to.s); }
+        if (hit) { cvSpawnImpactBurst_(hp0.x, hp0.y); cvSpawnSplash_(hp0.x - 20 * to.s, to.y + to.bob + 6 * to.s); if (window.S5MonFX) S5MonFX.hantam(hp0.x, hp0.y); } else { cvSpawnSplash_(hp0.x + 30 * to.s, to.y + to.bob + 8 * to.s); }
         if (onFirstImpact) onFirstImpact(hp0.x, hp0.y);
       }, 260);
       return;
@@ -3245,6 +3251,7 @@
         var kind = result.result;
         setTimeout(function () {
           cvOutcome = { kind: kind, t: 0 };
+          if (kind === 'won' && cvMonV && window.S5MonFX) { try { S5MonFX.tumbang(); } catch (e) { } }
           if (kind === 'won') { cvHpPct.enemy = 0; for (var i = 0; i < 3; i++) setTimeout(function () { cvSpawnImpactBurst_(cvEnemyShip.x + (Math.random() - 0.5) * 60 * cvEnemyShip.s, cvEnemyShip.y - 20 * cvEnemyShip.s); }, i * 220); }
           if (kind === 'sunk') { cvHpPct.player = 0; shakeScreen_(16); }
         }, tactic === 'fire' ? 650 : 250);
@@ -3350,11 +3357,14 @@
 
     if (conditionDelta < 0) {
       setTimeout(function () {
+        var serang = function (f) { if (cvMonV && window.S5MonFX && combatSceneOpen) S5MonFX.ancang(f); else f(); };   // S5: monster memberi aba-aba sebelum menerkam
+        serang(function () { if (!combatSceneOpen) return;
         cvVolley_(cvEnemyShip, -1, cvPlayerShip, 1, true, function () {
           cvFloatText_(conditionDelta, cvPlayerShip.x, cvPlayerShip.y - 90 * cvPlayerShip.s, '#ff5a3c');
           spawnDamagePopup_('combatShipBarWrap', conditionDelta, 'player-side');
           flashBar_('combatShipBar');
           shakeScreen_(14);
+        });
         });
       }, tactic === 'fire' ? 700 : 250);
     } else if (conditionDelta > 0) {
