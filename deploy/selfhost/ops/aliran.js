@@ -52,6 +52,7 @@ case
   when m like 'Meminjamkan % kepada coco%' then 'Pinjaman ke coco epan|Quest|-1'
   when m like '%coco epan melunasi%' then 'Pelunasan coco epan|Quest|1'
   when m like 'Membayar jaminan%' or m like 'Menyetor %' then 'Setoran quest|Quest|-1'
+  when m like 'Hadiah kisah lama%' or m like 'Titipan Syahbandar%' then 'Hadiah side quest veteran|Quest|1'
   when m like 'Jejak Perantau%' then 'Hadiah Jejak Perantau|Quest|1'
   when m ~ '\\(-[0-9][0-9,]* gold' or m ~* '(seharga|membayar|dibayar|diambil|kehilangan|denda)' then 'Pengeluaran lain|Lain-lain|-1'
   when m ~ '\\+[0-9][0-9,]* gold' or m ~* '(hadiah|imbalan|menerima|menemukan|mendapat|dikembalikan|mengembalikan|menghadiahkan|untukmu|rampasan|kiriman|mengangkut)' then 'Hadiah quest dan lainnya|Quest|1'

@@ -9,7 +9,7 @@ language plpgsql security definer set search_path = game, public as $$
 declare
   v_me game.players := game.me();
   v_pid uuid := v_me.player_id;
-  v_city text; v_city_json jsonb; v_ver text; r jsonb; v_ps jsonb; v_s5 jsonb;
+  v_city text; v_city_json jsonb; v_ver text; r jsonb; v_ps jsonb; v_s5 jsonb; v_sv jsonb;
 begin
   if v_me.archetype = '' then
     return jsonb_build_object('needsCharacter', true, 'username', coalesce(v_me.username, game.auth_username()));
@@ -91,6 +91,14 @@ begin
   begin
     v_s5 := game.s5_view(v_pid);
     if v_s5 is not null then r := r || jsonb_build_object('s5', v_s5); end if;
+  exception when others then null;
+  end;
+
+  -- Side quest veteran (sv): titipan Syahbandar diserahkan malas bila ada; key 'sv' hanya untuk yang berhak (fungsi 0118)
+  begin
+    if exists (select 1 from game.sv_titip where player_id = v_pid) then perform game.sv_titip_cairkan(v_pid); end if;
+    v_sv := game.sv_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('sv', v_sv); end if;
   exception when others then null;
   end;
 
