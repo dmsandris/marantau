@@ -51,6 +51,7 @@ ensure OPS_SESSION_SECRET "$(openssl rand -hex 32)"
 ensure OPS_MCP_TOKEN "$(openssl rand -hex 32)"
 ensure OPS_TELEGRAM_TOKEN ""
 ensure OPS_TELEGRAM_CHAT_ID ""
+ensure MT_OPS_SANKSI_PASSWORD "$(openssl rand -hex 24)"
 
 chmod 600 .env
 [ -n "$added" ] && echo "Ditambahkan ke .env:$added"

@@ -59,7 +59,7 @@ function create(ctx) {
     [btn('💰 Ekonomi', 'e'), btn('🧭 Kapten', 'k'), btn('💸 Aliran dana', 'a:24')],
     [btn('🔎 Audit', 'au'), btn('🛡 Penjaga', 'p'), btn('👁 Iluminaty', 'i')],
     [btn('📦 Backup', 'b'), btn('🧯 Error', 'x:1'), btn('⚙️ Pengaturan', 'g')],
-    [btn('☀️ Laporan harian', 'h'), btn('🧾 Debug .txt', 'dbg')],
+    [btn('⚖️ Sanksi', 'sl'), btn('☀️ Laporan harian', 'h'), btn('🧾 Debug .txt', 'dbg')],
   ];
   async function vMenu() {
     const h = ctx.current();
@@ -176,7 +176,7 @@ function create(ctx) {
     }
     if (ai) L.push(`🤖 ${TK[ai.tingkat] || ''} ${hEsc(ai.judul)}${ai.saran ? '\nSaran: ' + hEsc(ai.saran) : ''}`);
     return [L.filter(x => x !== '').join('\n').replace(/\n<b>/g, '\n\n<b>'),
-      [[btn('💸 Aliran 7 hari', 'ak:' + username), btn('🔄', 'kd:' + username)], [btn('🛡 Tandai aman 7 hari', 'pa:' + username)], [btn('« Kapten', 'k'), ...BACK]]];
+      [[btn('💸 Aliran 7 hari', 'ak:' + username), btn('🔄', 'kd:' + username)], [btn('⚖️ Beri sanksi', 'sk:' + username), btn('🛡 Tandai aman 7 hari', 'pa:' + username)], [btn('« Kapten', 'k'), ...BACK]]];
   }
 
   async function vAliran(jam = 24) {
@@ -302,6 +302,45 @@ function create(ctx) {
     return [await ctx.textErrors(jam), [[btn('1 jam', 'x:1'), btn('6 jam', 'x:6'), btn('24 jam', 'x:24')], BACK]];
   }
 
+
+  // ---------- Sanksi (Guardian, 0132): jenis -> alasan -> durasi -> konfirmasi ----------
+  const SJ = { p: 'peringatan', b: 'bekukan', s: 'suspend', x: 'banned' };
+  const SJN = { peringatan: 'Peringatan', bekukan: 'Bekukan dagang', suspend: 'Suspend', banned: 'Banned' };
+  const SDUR = [['24', '24 jam'], ['72', '3 hari'], ['168', '7 hari'], ['720', '30 hari']];
+  let SAL = null;
+  async function alasanList() { if (!SAL) { const d = await ctx.sanksi({ aksi: 'daftar' }); SAL = d.alasan || []; } return SAL; }
+  function sanksiOff() { return [`⚖️ Sanksi belum aktif di server. Jalankan workflow <b>VPS deploy</b> supaya role mt_ops_sanksi terpasang.`, [BACK]]; }
+  async function vSanksiJenis(u) {
+    if (!ctx.sanksiOn()) return sanksiOff();
+    const nama = ctx.userKeNama(u) || u;
+    return [`<b>⚖️ Sanksi untuk ${hEsc(nama)}</b> (${hEsc(u)})\nPilih jenis:\n▫️ Peringatan: kartu sekali saat login\n▫️ Bekukan dagang: jual-beli, Bursa, transfer, PM, Kasino ditolak\n▫️ Suspend: akun tertutup sementara, kapal, bunga, Kongsi dibekukan\n▫️ Banned: akun ditutup permanen`,
+      [[btn('Peringatan', `sj:p:${u}`), btn('Bekukan dagang', `sj:b:${u}`)], [btn('Suspend', `sj:s:${u}`), btn('Banned', `sj:x:${u}`)], [btn('« ' + nama, 'kd:' + u), ...BACK]]];
+  }
+  async function vSanksiAlasan(j, u) {
+    const al = await alasanList();
+    return [`<b>⚖️ ${SJN[SJ[j]]} untuk ${hEsc(ctx.userKeNama(u) || u)}</b>\nPilih alasan (kalimat ini yang dibaca pemain):`,
+      [...al.map((a, i) => [btn(a.judul, `sa:${j}:${i}:${u}`)]), [btn('« Jenis', 'sk:' + u), ...BACK]]];
+  }
+  async function vSanksiDurasi(j, i, u) {
+    if (j === 'b' || j === 's') return [`<b>⚖️ ${SJN[SJ[j]]}</b> · berapa lama?`, [SDUR.map(d => btn(d[1], `sd:${j}:${i}:${d[0]}:${u}`)), [btn('« Alasan', `sj:${j}:${u}`), ...BACK]]];
+    return vSanksiKonfirm(j, i, '0', u);
+  }
+  async function vSanksiKonfirm(j, i, jam, u) {
+    const a = (await alasanList())[+i]; if (!a) return ['Alasan tidak ditemukan.', [BACK]];
+    const lama = jam !== '0' ? ' selama ' + (SDUR.find(d => d[0] === jam) || [0, jam + ' jam'])[1] : SJ[j] === 'banned' ? ' permanen' : '';
+    return [`<b>⚖️ Konfirmasi</b>\n${SJN[SJ[j]]}${lama} untuk <b>${hEsc(ctx.userKeNama(u) || u)}</b> (${hEsc(u)}).\n\nPemain membaca:\n<i>${hEsc(a.kalimat)}</i>`,
+      [[btn('✅ Ya, berikan', `sx:${j}:${i}:${jam}:${u}`), btn('Batal', 'kd:' + u)]]];
+  }
+  async function vSanksiList() {
+    if (!ctx.sanksiOn()) return sanksiOff();
+    const d = await ctx.sanksi({ aksi: 'daftar' }); SAL = d.alasan || SAL;
+    const L = (d.list || []).filter(x => x.aktif);
+    const T = ['<b>⚖️ Sanksi aktif</b>'];
+    if (!L.length) T.push('', 'Tidak ada sanksi aktif.');
+    for (const x of L.slice(0, 12)) T.push('', `<b>${hEsc(x.kapten)}</b> (${hEsc(x.username)}) · ${SJN[x.jenis]}${x.sampaiTx ? ' sampai ' + hEsc(x.sampaiTx) : x.jenis === 'banned' ? ' permanen' : ''}`, hEsc(x.alasan));
+    return [T.join('\n'), [...L.slice(0, 8).map(x => [btn(`Cabut ${SJN[x.jenis].toLowerCase()} ${x.username}`, 'sc:' + x.id)]), [btn('🔄 Muat ulang', 'sl'), ...BACK]]];
+  }
+
   // ---------- perintah teks ----------
   const COMMANDS = [
     ['menu', 'Menu utama bertombol'],
@@ -321,6 +360,7 @@ function create(ctx) {
     ['debug', 'Laporan debug lengkap (.txt) untuk Claude'],
     ['senyap', 'Senyapkan peringatan: /senyap 2 (jam), /senyap 0'],
     ['pengaturan', 'Pengaturan Penjaga & peringatan'],
+    ['sanksi', 'Sanksi aktif, atau /sanksi username untuk memberi'],
     ['backup_sekarang', 'Jalankan backup sekarang'],
     ['tes_restore', 'Backup + tes restore'],
     ['bantuan', 'Daftar perintah'],
@@ -372,6 +412,7 @@ function create(ctx) {
         return send(jam ? `🔕 Peringatan disenyapkan ${jam} jam (sampai ${wibTime(Date.now() + jam * 3600e3)} WIB). Layanan mati tetap dikirim.` : '🔔 Peringatan dibunyikan lagi.');
       }
       case 'pengaturan': return show(Promise.resolve(vPengaturan()));
+      case 'sanksi': return show(args[0] ? vSanksiJenis(args[0].toLowerCase()) : vSanksiList());
       case 'backup_sekarang': ctx.requestBackup('backup'); return send('📦 Backup dimulai. Hasilnya: /backup (±1-5 menit).', [[btn('📦 Status backup', 'b')]]);
       case 'tes_restore': ctx.requestBackup('restore-test'); return send('🧪 Backup + tes restore dimulai (±3-10 menit).', [[btn('📦 Status backup', 'b')]]);
       default: return send('Perintah tidak dikenal.', [[btn('Buka menu', 'm')]]);
@@ -416,6 +457,19 @@ function create(ctx) {
           await ans(); return go(Promise.resolve(vKonfirm(`Tandai <b>${hEsc(ctx.userKeNama(u) || u)}</b> (${hEsc(u)}) aman selama 7 hari? Penjaga tetap mencatat, tetapi tidak mengirim peringatan untuk kapten ini.`, 'pa!:' + u, 'kd:' + u)));
         }
         case 'pa!': { const u = data.slice(4); penjaga.tandaiAman(u, 7, 'dari Telegram'); await ans('Ditandai aman 7 hari.'); return go(vKaptenDetail(u)); }
+        case 'sl': await ans(); return go(vSanksiList());
+        case 'sk': await ans(); return go(vSanksiJenis(data.slice(3)));
+        case 'sj': await ans(); return go(vSanksiAlasan(b, data.split(':').slice(2).join(':')));
+        case 'sa': await ans(); return go(vSanksiDurasi(b, c, data.split(':').slice(3).join(':')));
+        case 'sd': { const q = data.split(':'); await ans(); return go(vSanksiKonfirm(q[1], q[2], q[3], q.slice(4).join(':'))); }
+        case 'sx': {
+          const q = data.split(':'), j = SJ[q[1]], a = (await alasanList())[+q[2]], u = q.slice(4).join(':');
+          const r = await ctx.sanksiBeri({ username: u, jenis: j, kode: a && a.kode, jam: q[3] === '0' ? null : +q[3], catatan: 'dari Telegram' });
+          await ans(SJN[j] + ' diberikan.');
+          return edit(msg, `⚖️ <b>${SJN[j]}</b> untuk <b>${hEsc(ctx.userKeNama(u) || u)}</b> berlaku${r.sampai ? ' sampai ' + hEsc(r.sampai) : ''}.\n<i>${hEsc(r.alasan)}</i>`, [[btn('⚖️ Sanksi aktif', 'sl'), btn('« ' + (ctx.userKeNama(u) || u), 'kd:' + u)], BACK]);
+        }
+        case 'sc': await ans(); return go(Promise.resolve(vKonfirm('Cabut sanksi ini? Pembekuan kapal, bunga, dan Kongsi dikembalikan.', 'sc!:' + b, 'sl')));
+        case 'sc!': await ctx.sanksi({ aksi: 'cabut', id: +b, oleh: 'Telegram' }); await ans('Sanksi dicabut.'); return go(vSanksiList());
         case 'i': await ans(); return go(vIluminaty());
         case 'b':
           if (b === 'run') { await ans(); return go(Promise.resolve(vKonfirm('Jalankan backup sekarang? (±1-5 menit, game tetap jalan)', 'b:run!', 'b'))); }
@@ -458,7 +512,7 @@ function create(ctx) {
       for (const t of f.tanda.slice(0, 3)) L.push(`▫️ ${hEsc(t.judul)}: ${hEsc(t.bukti)}`);
       const k = aiK.get(f.username); if (k) L.push(`🤖 ${hEsc(k.judul)}${k.saran ? ' · ' + hEsc(k.saran) : ''}`);
     }
-    const kb = baru.slice(0, 4).map(f => [btn('Detail ' + f.kapten, 'kd:' + f.username), btn('Tandai aman', 'pa:' + f.username)]);
+    const kb = baru.slice(0, 4).map(f => [btn('Detail ' + f.kapten, 'kd:' + f.username), btn('⚖️ Sanksi', 'sk:' + f.username), btn('Tandai aman', 'pa:' + f.username)]);
     await alert(L.join('\n'), { keyboard: [...kb, [btn('🛡 Penjaga', 'p'), btn('« Menu', 'm')]] });
   }
 

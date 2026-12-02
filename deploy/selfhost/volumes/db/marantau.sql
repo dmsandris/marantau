@@ -34,3 +34,20 @@ end $$;
 alter role mt_ops_ro bypassrls;
 alter role mt_ops_ro set statement_timeout = '5s';
 alter role mt_ops_ro set default_transaction_read_only = on;
+
+-- Role tulis sempit untuk Sanksi Kapten (Guardian, migrasi 0132): HANYA boleh memanggil game.ops_sanksi(jsonb).
+-- Tanpa akses tabel, tanpa BYPASSRLS. Sandi diatur post-deploy.sh (MT_OPS_SANKSI_PASSWORD).
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'mt_ops_sanksi') then
+    create role mt_ops_sanksi login nosuperuser nocreatedb nocreaterole noinherit;
+  end if;
+end $$;
+alter role mt_ops_sanksi set statement_timeout = '8s';
+do $$
+begin
+  if to_regprocedure('game.ops_sanksi(jsonb)') is not null then
+    execute 'grant usage on schema game to mt_ops_sanksi';
+    execute 'grant execute on function game.ops_sanksi(jsonb) to mt_ops_sanksi';
+  end if;
+end $$;

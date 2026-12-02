@@ -10,6 +10,7 @@ psql_admin() { docker exec -i supabase-db psql -U supabase_admin -d postgres -v 
 echo "--- Setelan role"
 psql_admin < volumes/db/marantau.sql
 printf "alter role mt_ops_ro password '%s';\n" "$MT_OPS_RO_PASSWORD" | psql_admin
+[ -n "${MT_OPS_SANKSI_PASSWORD:-}" ] && printf "alter role mt_ops_sanksi password '%s';\n" "$MT_OPS_SANKSI_PASSWORD" | psql_admin
 psql_admin -At -c "select 'Postgres ' || current_setting('server_version') || ' | shared_buffers ' || current_setting('shared_buffers') || ' | max_connections ' || current_setting('max_connections')"
 psql_admin -At -c "select 'timeout authenticated: ' || coalesce((select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'authenticated'), '-')"
 

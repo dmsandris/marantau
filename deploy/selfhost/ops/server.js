@@ -24,7 +24,7 @@ const DEV = ENV.OPS_DEV === '1';
 const BACKUP_REQ = ENV.OPS_BACKUP_REQ || '/backup-req';
 const MCP_TOKEN = ENV.OPS_MCP_TOKEN || '';
 const API_DOMAIN = ENV.OPS_API_DOMAIN || 'api.marantau.web.id';
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 const { Q: EKO, IKN_TARGET_DEFAULT } = require('./eko');
 const { Q: AUD, J: JEJAK } = require('./audit');
 const ILU = require('./iluminaty');
@@ -669,6 +669,31 @@ async function debugReport({ logLinesPer = 25 } = {}) {
   return redact(L.join('\n'));
 }
 
+// ---------- Sanksi kapten (Guardian, 0132) ----------
+// Satu-satunya jalur tulis Panel Ops ke database game: role mt_ops_sanksi yang hanya boleh
+// memanggil game.ops_sanksi(jsonb). Tanpa sandi di .env -> fitur nonaktif, panel tetap hanya-baca.
+const SANKSI_ON = !!ENV.OPS_PG_SANKSI_PASSWORD;
+const sanksiPool = SANKSI_ON ? new Pool({
+  host: ENV.OPS_PG_HOST || 'db', port: +(ENV.OPS_PG_PORT || 5432), database: 'postgres',
+  user: ENV.OPS_PG_SANKSI_USER || 'mt_ops_sanksi', password: ENV.OPS_PG_SANKSI_PASSWORD,
+  max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 4000, application_name: 'marantau-ops-sanksi',
+}) : null;
+if (sanksiPool) sanksiPool.on('error', e => console.error('pg sanksi pool:', e.message));
+async function opsSanksi(p) {
+  if (!sanksiPool) throw new Error('Sanksi belum aktif: sandi mt_ops_sanksi belum terpasang (jalankan VPS deploy).');
+  try {
+    const r = await sanksiPool.query('select game.ops_sanksi($1::jsonb) as r', [JSON.stringify(p)]);
+    return r.rows[0].r;
+  } catch (e) { throw new Error(String(e.message || e).replace(/^.*?ERROR:\s*/, '')); }
+}
+// Bukti dari pindaian Penjaga terakhir (tanda + angka) ikut disimpan di catatan sanksi.
+function buktiPenjaga(username) {
+  const run = penjaga.last(); const f = run && run.temuan.find(x => x.username === username);
+  return f ? { run: run.id, at: run.at, skor: f.skor, tingkat: f.tingkat, tanda: f.tanda.map(t => ({ judul: t.judul, bukti: t.bukti })) } : {};
+}
+const sanksiBeri = (b, oleh, sumber) => opsSanksi({ aksi: 'beri', username: String(b.username || ''), jenis: String(b.jenis || ''), kode: String(b.kode || ''),
+  jam: b.jam == null || b.jam === '' ? null : Number(b.jam), catatan: String(b.catatan || '').slice(0, 300), oleh, sumber, bukti: buktiPenjaga(String(b.username || '')) });
+
 // ---------- Connector Claude (MCP, hanya-baca) ----------
 const roPool = new Pool({
   host: ENV.OPS_PG_HOST || 'db', port: +(ENV.OPS_PG_PORT || 5432), database: 'postgres',
@@ -907,6 +932,7 @@ bot = BOT.create({
   textStatus, textDb, textBackup, textDaily, textErrors,
   ekonomi: () => ekonomi(false), kapten: () => kapten(false), audit: jam => auditData(String(jam), false), aliran: jam => aliranData(String(jam), false),
   iluminaty: () => iluData(false), kekayaanDelta, namaKeUser, userKeNama,
+  sanksi: p => opsSanksi(p), sanksiBeri: b => sanksiBeri(b, 'Telegram', 'telegram'), sanksiOn: () => SANKSI_ON,
 });
 if (TG_TOKEN && TG_CHAT) {
   bot.start();
@@ -933,7 +959,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFile(res, 'index.html', 'text/html; charset=utf-8');
     if (req.method === 'GET' && p === '/app.js') return sendFile(res, 'app.js', 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/(app|tokens|base)\.css$/.test(p)) return sendFile(res, p.slice(1), 'text/css; charset=utf-8');
-    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino|kedai)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino|kedai|sanksi)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/fonts\/[a-z0-9-]+\.woff2$/.test(p)) return sendFile(res, p.slice(1), 'font/woff2', 'public, max-age=31536000, immutable');
     if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, v: VERSION });
     if (MCP_TOKEN && p.startsWith('/mcp/')) {
@@ -1052,6 +1078,18 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/api/penjaga/aman') {
         const b = await readBody(req); audit(ip, `penjaga aman ${b.username} ${b.hari}`);
         return json(res, 200, { aman: penjaga.tandaiAman(b.username, b.hari, b.catatan) });
+      }
+      if (req.method === 'GET' && p === '/api/sanksi') {
+        if (!SANKSI_ON) return json(res, 200, { aktif: false, list: [], alasan: [] });
+        return json(res, 200, { aktif: true, ...(await opsSanksi({ aksi: 'daftar', semua: url.searchParams.get('semua') === '1' })) });
+      }
+      if (req.method === 'POST' && p === '/api/sanksi/beri') {
+        const b = await readBody(req); audit(ip, `sanksi beri ${b.username} ${b.jenis} ${b.kode} ${b.jam || ''}`);
+        return json(res, 200, await sanksiBeri(b, 'Panel Ops', 'panel'));
+      }
+      if (req.method === 'POST' && p === '/api/sanksi/cabut') {
+        const b = await readBody(req); audit(ip, `sanksi cabut ${b.id}`);
+        return json(res, 200, await opsSanksi({ aksi: 'cabut', id: Number(b.id), oleh: 'Panel Ops' }));
       }
       if (req.method === 'GET' && p === '/api/pengaturan') return json(res, 200, settings.publik());
       if (req.method === 'POST' && p === '/api/pengaturan') {

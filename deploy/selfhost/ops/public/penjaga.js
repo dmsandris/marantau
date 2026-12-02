@@ -43,7 +43,7 @@
           <div class="body"><ul>${f.tanda.map(x => `<li><b>${esc(x.judul)}</b> (${x.poin} poin): ${esc(x.bukti)}</li>`).join('')}</ul>
           ${angka ? `<p class="cap">${esc(angka)}${a.pola ? `. Catatan terbanyak: "${esc(a.pola)}" ${n0(a.pola_n)} kali` : ''}.</p>` : ''}
           ${ai ? `<div class="ai"><b>AI, ${esc(ai.tingkat)}:</b> ${esc(ai.judul)}${ai.saran ? `. Saran: ${esc(ai.saran)}` : ''}</div>` : ''}
-          <div class="actions"><a class="btn btn--small" href="${jejak(f.kapten)}">Buka jejak</a>
+          <div class="actions"><a class="btn btn--small" href="${jejak(f.kapten)}">Buka jejak</a><button type="button" class="btn btn--small btn--danger" data-sanksi="${esc(f.username)}" data-tanda="${esc(f.tanda[0] ? f.tanda[0].kode : '')}">Beri sanksi</button>
           ${f.aman ? `<button type="button" class="btn btn--small" data-aman="${esc(f.username)}" data-hari="0">Cabut tanda aman</button>` : `<button type="button" class="btn btn--small" data-aman="${esc(f.username)}" data-hari="7">Tandai aman 7 hari</button>`}</div></div></details>`;
       }).join('')}</div>` : '<div class="empty"><b>Tidak ada pola janggal</b> dalam jendela ini.</div>';
       $('#pjTemuan').removeAttribute('aria-busy');
