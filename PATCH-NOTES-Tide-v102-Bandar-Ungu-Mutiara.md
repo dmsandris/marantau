@@ -6,7 +6,7 @@ Set tamu tetap Kasino Mutiara, dibayar keping rantau. Migrasi `0131-bandar-ungu-
 - Syarat (server, `kd_req_ok` kunci `kasino`): >= 60 ronde `settled` di >= 3 meja berbeda, menang atau kalah, berapa pun taruhannya. Ambang dari config `KdKasinoRonde` (60) dan `KdKasinoMeja` (3).
 - Ronde `active` dan `expired` tidak dihitung.
 - Fungsi baru: `game.tj_kasino(pid)` -> `{ronde, meja}`, `game.tj_kasino_ok(pid)` (menggantikan stub dari 0126).
-- `ks_state` dibungkus (`ks_state_bu`): state kasino yang dikirim ke klien kini memuat `tamu`. Tidak menyentuh Edge, kuota, atau bayaran.
+- `ks_status` dibungkus (`ks_status_bu`): status panel kasino (api_kasino) kini memuat `tamu`; getGameState tetap hanya {on:true}. Tidak menyentuh Edge, kuota, atau bayaran.
 - Tanda Jasa klien `ks_tamu` (Kasino.html) hanya memajang progres dari angka server.
 
 ## Barang
@@ -28,7 +28,7 @@ Kesaktian "Kartu Terpilih" (set lengkap): kartu orbit melambat 0,6x, tiap 12 dtk
 - Meja Beludru: 12 bohlam berkejar; glowDot hanya saat malam.
 
 ## Uji
-test/0131-bandar-ungu-mutiara.test.js: atribut 6 item; hanya `settled` dihitung (expired/active tidak); 70 ronde di 2 meja belum lolos, 3 meja lolos; 59 ronde belum; menang dan kalah dihitung sama; set lengkap = sakti; `ks_state` memuat `tamu`; migrasi 2x.
+test/0131-bandar-ungu-mutiara.test.js: atribut 6 item; hanya `settled` dihitung (expired/active tidak); 70 ronde di 2 meja belum lolos, 3 meja lolos; 59 ronde belum; menang dan kalah dihitung sama; set lengkap = sakti; `ks_status` memuat `tamu`; migrasi 2x.
 Galeri: tanpa error konsol; sekitar 0,36-0,39 ms/kapal untuk satu barang, 0,60 ms/kapal set lengkap (seluruh adegan galeri).
 
 ## Deploy

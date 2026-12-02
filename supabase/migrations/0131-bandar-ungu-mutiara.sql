@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 0131 · Set "Bandar Ungu Mutiara" (Kedai Rantau Batch 5) + gerbang "Tamu Kasino Mutiara".
 --   Gerbang: >= 60 ronde SELESAI (settled) di >= 3 meja berbeda, menang atau kalah, berapa pun taruhannya.
---   Tidak menyentuh Edge, kuota harian, atau bayaran. State kasino (untuk klien) memuat `tamu` = {ronde, meja}. Idempoten.
+--   Tidak menyentuh Edge, kuota harian, atau bayaran. Status panel kasino (api_kasino) memuat `tamu` = {ronde, meja}. Idempoten.
 -- =====================================================================
 create or replace function game.tj_kasino(p_pid uuid) returns jsonb
 language sql stable as $$
@@ -15,22 +15,22 @@ language sql stable as $$
     from (select game.tj_kasino(p_pid) t) x
 $$;
 
+-- Status panel kasino (api_kasino) memuat `tamu`. Sengaja BUKAN ks_state: getGameState tetap hanya penanda {on:true} (tes 0104).
 do $$
 begin
-  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'game' and p.proname = 'ks_state_bu') then
-    alter function game.ks_state(uuid) rename to ks_state_bu;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'game' and p.proname = 'ks_status_bu') then
+    alter function game.ks_status(uuid) rename to ks_status_bu;
   end if;
 end $$;
-create or replace function game.ks_state(p_pid uuid) returns jsonb
+create or replace function game.ks_status(p_pid uuid) returns jsonb
 language plpgsql stable as $$
 declare v jsonb;
 begin
-  v := game.ks_state_bu(p_pid);
+  v := game.ks_status_bu(p_pid);
   if v is null then return null; end if;
   return v || jsonb_build_object('tamu', game.tj_kasino(p_pid));
-exception when others then return null;
 end $$;
-revoke all on function game.ks_state_bu(uuid) from public, anon, authenticated;
+revoke all on function game.ks_status_bu(uuid) from public, anon, authenticated;
 
 insert into game.kd_items(id, rak, slot, set_id, name, rarity, price, price_admin, info, tokoh, req, exclusive, active, sort) values
   ('layar_wajik_sekop', 'rupa', 'layar', 'bandar_ungu', 'Layar Wajik dan Sekop', 'agung', 1800, null,

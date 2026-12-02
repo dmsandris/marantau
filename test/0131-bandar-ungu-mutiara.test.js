@@ -40,7 +40,8 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   for (const id of ids) ok(await beli(id) === null && await punya(id), 'beli ' + id);
   for (const id of ids) await A.call('api_kedai', ['pasang', id]);
   const v = await one(`select game.kd_visual($1) v`, [A.id]); ok(v.v.sakti && v.v.sakti.includes('bandar_ungu'), 'set lengkap = sakti');
-  // state kasino memuat tamu bila kasino buka (null bila tertutup tetap null)
-  const s = await one(`select game.ks_state($1) s`, [A.id]); ok(s.s === null || (s.s.on === true && s.s.tamu && s.s.tamu.ronde >= 70), 'state kasino: ' + JSON.stringify(s.s));
+  // status panel kasino memuat tamu; getGameState tetap hanya {on:true}
+  await H.sql(`select game.cfg_set('KasinoOpen', '1')`);
+  const st = await one(`select game.ks_status($1) s`, [A.id]); ok(st.s && st.s.tamu && st.s.tamu.ronde >= 70 && st.s.tamu.meja === 3, 'status: ' + JSON.stringify(st.s && st.s.tamu));
   console.log('0131-bandar-ungu-mutiara: OK'); process.exit(0);
 })().catch(e => { console.error('GAGAL:', e.message); process.exit(1); });
