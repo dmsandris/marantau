@@ -48,7 +48,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await ke(G, 's5_t2');
   await G.call('api_s5', ['maju', 47, 'ok']);
   s = await st(G); ok(s.step === 47, 'langkah 47 tuntas');
-  await err(() => G.call('api_s5', ['maju', 48, 'ok']), /Bersambung/, 'setelah 47: bersambung (Bagian IV)');
+  await err(() => G.call('api_s5', ['maju', 48, 'ok']), /dibicarakan di sini/, 'langkah 48 menunggu di Palung');
   console.log('OK 0119 Q26: langkah 42-47, Akar, Folkbarakk, Kain Ramuan, Garis Selatan');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
