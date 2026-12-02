@@ -192,9 +192,12 @@
       if (r.error.code === 'MT_MAINT' && window.MTGM) { MTGM.blocked(r.error.details); return new Promise(function () {}); }
       // Tide v43: sandi direset GM -> wajib pasang sandi baru dulu (halaman dimuat ulang setelahnya)
       if (r.error.code === 'MT_PWCHANGE' && window.MTPW) { MTPW.require(); return new Promise(function () {}); }
+      // 0132 Guardian: akun disuspend / banned -> layar sanksi, panggilan dibiarkan menggantung
+      if (r.error.code === 'MT_SANKSI' && window.MTSK) { MTSK.block(r.error.details); return new Promise(function () {}); }
       throw mapError(r.error);
     }
     if (fn === 'api_mppulse' && r.data && window.MTGM) { try { MTGM.onPulse(r.data.gm); } catch (e) {} }
+    if (fn === 'api_mppulse' && r.data && window.MTSK) { try { MTSK.onPulse(r.data.sk); } catch (e) {} }
     if (fn === 'api_getgamestate' && r.data) { try { seenApply(r.data); } catch (e) { console.warn('[Marantau] Buku Adegan', e); } }
     return r.data;
   }

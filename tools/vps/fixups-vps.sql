@@ -51,3 +51,12 @@ select pg_notify('pgrst', 'reload schema');
 select 'Kebijakan Realtime: ' || count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages';
 select 'pre-request: ' || coalesce((select array_to_string(setconfig, ',') from pg_db_role_setting s
   join pg_roles r on r.oid = s.setrole where r.rolname = 'authenticator'), '-');
+
+-- 0132 Sanksi Kapten: role mt_ops_sanksi hanya boleh memanggil game.ops_sanksi
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'mt_ops_sanksi') and to_regprocedure('game.ops_sanksi(jsonb)') is not null then
+    grant usage on schema game to mt_ops_sanksi;
+    grant execute on function game.ops_sanksi(jsonb) to mt_ops_sanksi;
+  end if;
+end $$;
