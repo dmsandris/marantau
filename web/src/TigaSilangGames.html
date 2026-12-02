@@ -77,6 +77,7 @@ var MTGames3 = (function () {
 
   function shell(kicker, title) {
     if (cur) cur.close(true);
+    glyphOver = null;
     var root = document.createElement('div'); root.className = 'tsg';
     root.innerHTML = '<div class="tsg-top"><div class="sp"><div class="k">' + kicker + '</div><h2>' + title + '</h2></div><button class="tsg-x" type="button">Nanti dulu</button></div>' +
       '<div class="tsg-body" style="width:100%;display:flex;flex-direction:column;align-items:center"></div>';
@@ -245,8 +246,10 @@ var MTGames3 = (function () {
     var cfg = opts.cfg || JEJAK[opts.variant] || JEJAK.brankas, S = shell(cfg.kicker, cfg.title);   // Tide v41: opts.cfg & opts.sceneSvg
     S.cb = cb;
     var warm = opts.variant === 'bengkel' || !!opts.warm, N = cfg.clues.length;
+    // S5: opts.light = { nama, habis, nyala, gelap, ring, warna } — sumber cahaya yang cocok dengan dunianya (lentera, obor rune, ...)
+    var LT = opts.light || null;
     S.body.innerHTML = '<div class="tsg-row" style="justify-content:space-between;align-items:center;margin:0 0 6px"><span class="tsg-clue">Jejak <b class="jj-n">0</b> / ' + N + '</span>' +
-      '<span class="tsg-bat" title="' + (warm ? 'Minyak lentera' : 'Baterai senter') + '"><i></i></span></div>' +
+      '<span class="tsg-bat" title="' + (LT && LT.nama ? LT.nama : warm ? 'Minyak lentera' : 'Baterai senter') + '"><i></i></span></div>' +
       '<div class="tsg-stage">' + (opts.sceneSvg ? '<svg class="scene" viewBox="0 0 1000 600" role="img" aria-label="Dermaga">' + opts.sceneSvg + '</svg>' : warm ? sceneBengkel() : sceneBrankas()) + '<canvas class="dark"></canvas></div>' +
       '<div class="tsg-msg">' + cfg.intro + '</div><ul class="tsg-list"></ul>';
     var stage = S.body.querySelector('.tsg-stage'), svg = stage.querySelector('svg'), cv = stage.querySelector('canvas'), ctx = cv.getContext('2d');
@@ -269,7 +272,7 @@ var MTGames3 = (function () {
     function draw() {
       var r = stage.getBoundingClientRect(), K = k(), rad = radius();
       ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, r.width, r.height);
-      ctx.fillStyle = warm ? 'rgba(6,3,1,.995)' : 'rgba(3,4,8,.997)'; ctx.fillRect(0, 0, r.width, r.height);
+      ctx.fillStyle = LT && LT.gelap ? LT.gelap : warm ? 'rgba(6,3,1,.995)' : 'rgba(3,4,8,.997)'; ctx.fillRect(0, 0, r.width, r.height);
       ctx.globalCompositeOperation = 'destination-out';
       if (!out()) {
         var flick = bat < 15 ? 0.55 + 0.45 * Math.abs(Math.sin(Date.now() / 90)) : 1;
@@ -278,7 +281,12 @@ var MTGames3 = (function () {
       cfg.clues.forEach(function (c) { if (found[c.id]) hole(c.x * K, c.y * K, c.r * 1.5 * K, 0.7); });
       if (hint && !out()) { var hp = 0.18 + 0.18 * Math.abs(Math.sin(Date.now() / 300)); hole(hint.x * K, hint.y * K, hint.R * K, hp); }
       ctx.globalCompositeOperation = 'source-over';
-      if (!out()) { ctx.strokeStyle = warm ? 'rgba(255,190,110,.35)' : 'rgba(220,235,255,.25)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(lx * K, ly * K, (rad - 2) * K, 0, 6.3); ctx.stroke(); }
+      if (!out() && LT && LT.warna) {   // rona cahaya (api lentera hangat, rune keemasan, ...)
+        var fl2 = 0.85 + 0.15 * Math.sin(Date.now() / 140) * Math.sin(Date.now() / 230), lg = ctx.createRadialGradient(lx * K, ly * K, 0, lx * K, ly * K, rad * K);
+        lg.addColorStop(0, 'rgba(' + LT.warna + ',' + (0.16 * fl2).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(' + LT.warna + ',0)');
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx * K, ly * K, rad * K, 0, 6.3); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+      }
+      if (!out()) { ctx.strokeStyle = LT && LT.ring ? LT.ring : warm ? 'rgba(255,190,110,.35)' : 'rgba(220,235,255,.25)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(lx * K, ly * K, (rad - 2) * K, 0, 6.3); ctx.stroke(); }
       cfg.clues.forEach(function (c) { if (!found[c.id]) return; ctx.strokeStyle = 'rgba(150,230,170,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x * K, c.y * K, (c.r + 6) * K, 0, 6.3); ctx.stroke(); });
     }
     function drain(n) {
@@ -286,10 +294,10 @@ var MTGames3 = (function () {
       if (bat <= 0 && !out()) {
         bat = 0; outs++; outUntil = Date.now() + 6000; hint = null; au('page');
         msg.className = 'tsg-msg bad';
-        msg.innerHTML = warm ? '<b>Lentera padam.</b> Minyaknya habis. Kau meraba-raba dalam gelap mencari kaleng minyak&hellip;' : '<b>Senter padam.</b> Baterainya habis. Kau meraba-raba dalam gelap mencari baterai cadangan&hellip;';
+        msg.innerHTML = LT && LT.habis ? LT.habis : warm ? '<b>Lentera padam.</b> Minyaknya habis. Kau meraba-raba dalam gelap mencari kaleng minyak&hellip;' : '<b>Senter padam.</b> Baterainya habis. Kau meraba-raba dalam gelap mencari baterai cadangan&hellip;';
         S.timers.push(setTimeout(function () {
           bat = 55; drawBat(); lastFind = Date.now();
-          msg.className = 'tsg-msg'; msg.innerHTML = warm ? 'Lentera menyala lagi, tapi minyaknya tinggal setengah. Lebih hati-hati.' : 'Senter menyala lagi dengan baterai cadangan setengah penuh. Lebih hati-hati.';
+          msg.className = 'tsg-msg'; msg.innerHTML = LT && LT.nyala ? LT.nyala : warm ? 'Lentera menyala lagi, tapi minyaknya tinggal setengah. Lebih hati-hati.' : 'Senter menyala lagi dengan baterai cadangan setengah penuh. Lebih hati-hati.';
           draw();
         }, 6000));
       }
@@ -629,7 +637,9 @@ var MTGames3 = (function () {
   /* ============================ SANDI GAGAK ============================ */
   // Aksara pelikan (sama dengan Quest 6): tiap huruf = kombinasi 5 goresan. Ketuk aksara, pilih huruf.
   var STROKES = ['M5 7 Q12 2 19 7', 'M12 5 V19', 'M6 18 L18 8', 'M17 16.5 a1.6 1.6 0 1 0 0.01 0', 'M5 13 H14 Q18 13 18 17'];
+  var glyphOver = null;   // S5: opts.glyph (mis. aksara rune) selama satu permainan sandi
   function glyph(ch) {
+    if (glyphOver) { try { return glyphOver(ch); } catch (e) { } }
     if (window.CB && CB.glyph) return CB.glyph(ch);
     var i = ch.charCodeAt(0) - 64; if (i < 1 || i > 26) return '';
     var d = ''; for (var b = 0; b < 5; b++) if ((i >> b) & 1) d += '<path d="' + STROKES[b] + '"/>';
@@ -638,7 +648,8 @@ var MTGames3 = (function () {
   }
   function playSandi(opts, cb) {
     var S = shell(opts.kicker || 'Otoland &middot; puncak kincir tua', opts.title || 'Sandi Pelikan');
-    S.cb = cb;
+    glyphOver = typeof opts.glyph === 'function' ? opts.glyph : null;
+    S.cb = function (res) { glyphOver = null; if (cb) cb(res); };
     var PANELS = opts.panels || ['UNTUK G', 'PESTA BULAN MATI', 'RAJAMU AKAN PULANG'], known = {}, pi = 0, sel = null;
     (opts.known || 'ANU').split('').forEach(function (c) { known[c] = 1; });
     function solved(t) { for (var i = 0; i < t.length; i++) if (t[i] !== ' ' && !known[t[i]]) return false; return true; }
@@ -656,7 +667,7 @@ var MTGames3 = (function () {
       pool.sort();
       S.body.innerHTML = '<div class="tsg-row" style="justify-content:space-between;align-items:center"><span class="tsg-clue">Baris ' + (pi + 1) + ' dari ' + PANELS.length + '</span></div>' +
         '<div class="tsg-stage"><div class="tsg-ciph"><div class="ln">' + line + '</div>' + (need.length ? '<div class="tsg-keys">' + pool.map(function (c) { return '<button class="btn btn-sm" data-k="' + c + '"' + (sel ? '' : ' disabled') + '>' + c + '</button>'; }).join('') + '</div>' : '') + '</div></div>' +
-        '<div class="tsg-msg">Aksara yang sama dengan surat-surat pelikan Marlya. <b>Ketuk aksara yang belum terbaca</b>, lalu pilih hurufnya. Huruf yang benar terisi di semua tempat.</div>';
+        '<div class="tsg-msg">' + (opts.intro || 'Aksara yang sama dengan surat-surat pelikan Marlya. <b>Ketuk aksara yang belum terbaca</b>, lalu pilih hurufnya. Huruf yang benar terisi di semua tempat.') + '</div>';
       S.body.querySelectorAll('.tsg-cell:not(.known)').forEach(function (b) { b.onclick = function () { sel = b.getAttribute('data-c'); au('page'); render(); }; });
       S.body.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
