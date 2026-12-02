@@ -17,7 +17,7 @@
  * Mode ringan otomatis bila fps < 45 selama 3 detik. prefers-reduced-motion: tanpa paralaks & bintang jatuh.
  * ===================================================================== */
 var S5Peta = (function () {
-  var W0 = 1600, H0 = 1000, TAU = Math.PI * 2;
+  var W0 = 1600, H0 = 1000, TAU = Math.PI * 2, FIT_X = 805, FIT_W = 1420;
   var RAIN = ['255,90,90', '255,160,70', '255,225,90', '120,225,120', '90,180,255', '120,110,255', '200,120,255'];
 
   /* ---------- tata letak tetap (koordinat dunia 1600 x 1000) ---------- */
@@ -92,14 +92,12 @@ var S5Peta = (function () {
       var cw = Math.max(1, Math.round(r.width)), ch = Math.max(1, Math.round(r.height));
       if (cw === st.cw && ch === st.ch && dpr === st.dpr) return;
       st.cw = cw; st.ch = ch; st.dpr = dpr; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-      var s = Math.min(cw / W0, ch / H0); if (cw / ch < 1.05) s = cw / 1380;   // HP tegak: seluruh pulau harus terlihat (isi peta ada di x 120-1490); jangan terpotong
-      st.s = s; st.ox = (cw - W0 * s) / 2; st.oy = (ch - H0 * s) / 2; jepit();
+      // Peta TETAP (seperti peta Mare): seluruh isi (x 95-1515, y 0-1000) selalu pas di layar, tanpa geser. HP tegak pun utuh.
+      var s = Math.min(cw / FIT_W, ch / H0);
+      st.s = s; st.ox = cw / 2 - FIT_X * s; st.oy = (ch - H0 * s) / 2; jepit();
       jauh = null; auroraStatis = null;
     }
-    function jepit() {
-      var lebih = Math.max(0, W0 * st.s - st.cw) / 2, lebihY = Math.max(0, H0 * st.s - st.ch) / 2;
-      st.panX = Math.max(-lebih, Math.min(lebih, st.panX)); st.panY = Math.max(-lebihY, Math.min(lebihY, st.panY));
-    }
+    function jepit() { st.panX = 0; st.panY = 0; }   // peta tetap: tanpa geser
     function keDunia(px, py) { return { x: (px - st.ox - st.panX) / st.s, y: (py - st.oy - st.panY) / st.s }; }
     function pusatkan(id) { var g = GEO[id]; if (!g) return; st.panX = (W0 / 2 - g.x) * st.s; st.panY = 0; jepit(); }
 
@@ -529,12 +527,16 @@ var S5Peta = (function () {
       c.stroke();
     }
     function papanNama(c, g, nama, ly) {
-      c.save(); var kb = Math.max(1, Math.min(1.7, 0.55 / st.s)); if (kb > 1) { c.translate(g.x, ly); c.scale(kb, kb); c.translate(-g.x, -ly); }   // layar sempit: nama pulau diperbesar agar terbaca c.font = '700 17px Cinzel, "Trajan Pro", Georgia, serif'; c.textAlign = 'center';
-      var nm = String(nama).toUpperCase().split('').join(' '), w = c.measureText(nm).width + 48, h = 28, x0 = g.x - w / 2, y0 = ly - 20;
+      c.save(); c.font = '700 17px Cinzel, "Trajan Pro", Georgia, serif'; c.textAlign = 'center';
+      var nm = String(nama).toUpperCase().split('').join(' '), w = c.measureText(nm).width + 48, h = 28;
+      // layar sempit: nama pulau diperbesar agar terbaca, lalu digeser masuk agar papan tidak keluar dari bingkai peta
+      var kb = Math.max(1, Math.min(1.7, 0.55 / st.s)), sisi = (w / 2) * kb, gx = Math.max(FIT_X - FIT_W / 2 + 6 + sisi, Math.min(FIT_X + FIT_W / 2 - 6 - sisi, g.x));
+      if (kb > 1) { c.translate(gx, ly); c.scale(kb, kb); c.translate(-gx, -ly); }
+      var x0 = gx - w / 2, y0 = ly - 20;
       var pg = c.createLinearGradient(0, y0, 0, y0 + h); pg.addColorStop(0, 'rgba(34,24,12,.88)'); pg.addColorStop(1, 'rgba(12,8,4,.9)');
       c.fillStyle = pg; c.beginPath(); c.moveTo(x0 + 8, y0); c.lineTo(x0 + w - 8, y0); c.lineTo(x0 + w, y0 + h / 2); c.lineTo(x0 + w - 8, y0 + h); c.lineTo(x0 + 8, y0 + h); c.lineTo(x0, y0 + h / 2); c.closePath(); c.fill();
       c.strokeStyle = 'rgba(240,200,110,.8)'; c.lineWidth = 1.4; c.stroke(); c.strokeStyle = 'rgba(240,200,110,.3)'; c.lineWidth = 1; c.strokeRect(x0 + 11, y0 + 4, w - 22, h - 8);
-      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(nm, g.x + 1, ly + 1); c.fillStyle = '#f6e3ac'; c.fillText(nm, g.x, ly);
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillText(nm, gx + 1, ly + 1); c.fillStyle = '#f6e3ac'; c.fillText(nm, gx, ly);
       c.fillStyle = 'rgba(240,200,110,.9)'; [x0 + 6, x0 + w - 6].forEach(function (dx) { c.beginPath(); c.moveTo(dx, y0 + h / 2 - 3); c.lineTo(dx + 3, y0 + h / 2); c.lineTo(dx, y0 + h / 2 + 3); c.lineTo(dx - 3, y0 + h / 2); c.closePath(); c.fill(); });
       c.restore();
     }
@@ -846,7 +848,7 @@ var S5Peta = (function () {
       });
       return best;
     }
-    cv.style.touchAction = 'none';
+    cv.style.touchAction = 'pan-y';
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', function () { drag = null; });
 
