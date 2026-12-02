@@ -167,7 +167,10 @@ sidecat(qid, no, nama, pendek, akhir) as (values
  ('peregrin',90,'Mesin yang Hanyut (Lorang Peregrin)','Lorang Peregrin',game.pg_last()),
  ('duneks',91,'Knock-knock Gudang Door','Gudang Door',game.dn_last()),
  ('jtq',92,'Bunga yang Tak Pernah Dipetik','Rekening J.T.',game.jt_last()),
- ('surat',93,'Surat yang Selalu Tertinggal Satu Pelabuhan','Surat Pulang',game.sp_last()))`;
+ ('surat',93,'Surat yang Selalu Tertinggal Satu Pelabuhan','Surat Pulang',game.sp_last()),
+ ('sv1',94,'Kapal yang Tak Mau Dicuci','Kapal Putih',game.sv_ada(1)),
+ ('sv2',95,'Jalur Tikus Tiga Bocah','Jalur Tikus',game.sv_ada(2)),
+ ('sv3',96,'Tarian Kedelapan','Tarian Kedelapan',game.sv_ada(3)))`;
 
 Q.questPemain = `
 with ${QUEST_CAT},
