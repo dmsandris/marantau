@@ -58,6 +58,8 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const r = await G.call('api_s5', ['maju', 70, 'ok']);
   ok(r.gold === 600000 && (await gold(G)) === g0 + 600000, 'hadiah Q30 600.000');
   s = await st(G); ok(s.step === 70 && s.data.tamat === true, 'saga tamat');
+  const rp = await H.sql(`select item_id from game.kd_owned where player_id = $1 and item_id like '%jantung_emas'`, [G.id]);
+  ok(rp.length === 3, 'tiga rupa hadiah masuk inventori: ' + JSON.stringify(rp));
   await err(() => G.call('api_s5', ['maju', 71, 'ok']), /Bersambung/, 'setelah 70: bersambung');
   console.log('OK 0123 Q30: langkah 63-70, lonceng, pulang bebas hari, tamat');
   process.exit(0);
