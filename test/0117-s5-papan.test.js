@@ -8,7 +8,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   }
   const one = async (q, p) => (await H.sql(q, p || []))[0];
   const tugas = await H.sql(`select jenis, count(*)::int n from game.s5_tugas group by 1 order by 1`);
-  ok(tugas.length === 2 && tugas.find(x => x.jenis === 'antaran').n === 3 && tugas.find(x => x.jenis === 'bounty').n === 5, 'tabel tugas: 3 antaran + 5 bounty');
+  ok(tugas.length === 2 && tugas.find(x => x.jenis === 'antaran').n === 5 && tugas.find(x => x.jenis === 'bounty').n === 5, 'tabel tugas: 5 antaran (0130 menambah p5, p6) + 5 bounty');
   ok(await one(`select 1 x from game.item_catalog where item_id='s5_muatan' and type='quest'`), 'item s5_muatan');
   const cfg = await one(`select game.cfg_num('S5AntaranHarian',0)::int a, game.cfg_num('S5BountyHarian',0)::int b`);
   ok(cfg.a === 4 && cfg.b === 3, 'config harian');
@@ -44,19 +44,15 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await err(() => G.call('api_s5', ['papan_antar']), /Bukan di sini/, 'antar di tempat salah');
   await G.call('api_s5', ['papan_batal']);
   ok((await qty()) === 0 && (await gold()) === g0, 'batal: muatan hilang, gold tetap');
-  for (let i = 0; i < 4; i++) {
-    await ke('s5_p2'); await G.call('api_s5', ['papan_ambil', 'ant_p1']);
-    await ke('s5_p1'); await G.call('api_s5', ['papan_antar']);
-  }
-  ok((await gold()) === g0 + 4 * 90000 && (await qty()) === 0, 'empat antaran dibayar penerima');
+  await ke('s5_p2'); await G.call('api_s5', ['papan_ambil', 'ant_p3']);
+  await ke('s5_p3'); await G.call('api_s5', ['papan_antar']);
+  ok((await gold()) === g0 + 150000 && (await qty()) === 0, 'antaran dibayar penerima');
   await ke('s5_p2');
-  await err(() => G.call('api_s5', ['papan_ambil', 'ant_p1']), /sudah cukup/, 'batas harian antaran');
-  await clock(HARI + 1.5);
-  await G.call('api_s5', ['papan_ambil', 'ant_p3']); await G.call('api_s5', ['papan_batal']);
+  await err(() => G.call('api_s5', ['papan_ambil', 'ant_p3']), /sudah kauambil hari ini/, 'tugas yang sama sekali per hari nyata (jatah lengkap diuji di 0130)');
   // bounty
   await err(() => G.call('api_s5', ['papan_setor']), /tidak memegang/, 'setor tanpa tugas');
   await G.call('api_s5', ['papan_ambil', 'bnt_serpent']);
-  await err(() => G.call('api_s5', ['papan_ambil', 'bnt_kraken']), /masih memegang/, 'satu bounty sekali');
+  await err(() => G.call('api_s5', ['papan_ambil', 'bnt_megalodon']), /masih memegang/, 'satu bounty sekali');
   await err(() => G.call('api_s5', ['papan_setor']), /belum selesai/, 'setor sebelum selesai');
   const menang = async mon => {
     for (let i = 0; i < 40; i++) {
