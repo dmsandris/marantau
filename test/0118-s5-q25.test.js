@@ -70,7 +70,7 @@ function jalurAman(p) {
   s = await st(G);
   ok(s.step === 41 && s.data.item_lonceng_kecil === true && s.data.item_surat_titipan === true, 'Lonceng Kecil dan Surat Titipan tercatat');
   ok(s.buka.includes('s5_p4') && s.buka.includes('s5_t1'), 'Folkbarakk dan Akar Yggdrasil terbuka: ' + s.buka.join());
-  await err(() => G.call('api_s5', ['maju', 42, 'ok']), /Bersambung|tempat lain/, 'setelah 41: bersambung / lewat pelayaran');
+  await err(() => G.call('api_s5', ['maju', 42, 'ok']), /dibicarakan di sini/, 'langkah 42 menunggu di Akar Yggdrasil');
   console.log('OK 0118 Q25: langkah 36-41, hafgufa, titipan, Folkbarakk');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
