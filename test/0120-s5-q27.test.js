@@ -35,7 +35,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const r = await G.call('api_s5', ['maju', 52, 'ok']);
   ok(r.gold === 350000 && (await gold(G)) === g0 + 350000, 'hadiah Q27 350.000');
   s = await st(G); ok(s.step === 52 && s.buka.includes('s5_p5'), 'Valhalalo terbuka: ' + s.buka.join());
-  await err(() => G.call('api_s5', ['maju', 53, 'ok']), /Bersambung|dibicarakan/, 'setelah 52: bersambung / di Valhalalo');
+  await err(() => G.call('api_s5', ['maju', 53, 'ok']), /dibicarakan di sini/, 'langkah 53 di Valhalalo');
   console.log('OK 0120 Q27: langkah 48-52, Palung, buku harian, Valhalalo');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
