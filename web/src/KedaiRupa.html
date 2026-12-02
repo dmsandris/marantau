@@ -2096,17 +2096,37 @@
   /* =====================================================================
    * Tide v93 · Seri Tribun (5 layar klub, 1.500 keping, tanpa syarat)
    * Layar digambar dari kode. Emblem tengah = gambar ORISINAL Marantau (hewan/simbol bergaya),
-   * bukan salinan logo resmi. Bila pemilik menyediakan logo sendiri, isi
-   *   window.MTKD_LOGO = { layar_tribun_persib: 'data:image/png;base64,...', ... }
-   * (berkas terpisah, dimuat sebelum KedaiRupa); logo itu menggantikan emblem orisinal. Tanpa data = emblem orisinal.
+   * bukan salinan logo resmi. Pemilik memasang logo/warna sendiri lewat Panel Ops (tab Kedai Rantau);
+   * disimpan di VPS dan dibaca dari <api>/kedai/tribun.json. Saklar di Ops mematikannya. (window.MTKD_LOGO data URL tetap didukung sebagai cadangan.)
    * Bagian diam di-cache (texDraw); denyut cahaya dan kilau digambar langsung.
    * ===================================================================== */
-  var LOGO_IMG = {};
+  var LOGO_IMG = {}, TRIBUN_CFG = null, TRIBUN_CFG_REQ = false;
+  /* Rupa kustom dari Panel Ops (tab Kedai Rantau): {aktif, items:{id:{on,a,b,logo,size,dx,dy}}} di <api>/kedai/tribun.json.
+     Dibaca sekali saat game dibuka; gagal/kosong/nonaktif = emblem orisinal + warna bawaan. */
+  function tribunCfg() {
+    if (!TRIBUN_CFG_REQ) {
+      TRIBUN_CFG_REQ = true;
+      try {
+        var base = window.MT_CONFIG && MT_CONFIG.supabaseUrl;
+        if (base && typeof fetch === 'function') fetch(base + '/kedai/tribun.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.items) TRIBUN_CFG = j; }).catch(function () {});
+      } catch (e) {}
+    }
+    return TRIBUN_CFG;
+  }
+  function tribunOv(id) {
+    var c = tribunCfg(); if (!c) return null;
+    if (c.aktif === false) return { off: true };
+    var o = c.items && c.items[id]; if (!o) return null;
+    return o.on === false ? { off: true } : o;
+  }
   function logoOf(id) {
-    var src = window.MTKD_LOGO && window.MTKD_LOGO[id];
+    var ov = tribunOv(id), src = null;
+    if (ov && ov.logo) src = window.MT_CONFIG.supabaseUrl + '/kedai/' + ov.logo;
+    else if (!(ov && ov.off) && window.MTKD_LOGO) src = window.MTKD_LOGO[id];
     if (!src || typeof Image === 'undefined') return null;
-    var im = LOGO_IMG[id];
-    if (!im) { im = LOGO_IMG[id] = new Image(); im.src = src; }
+    var im = LOGO_IMG[src];
+    if (!im) { im = LOGO_IMG[src] = new Image(); im.src = src; }
     return im.complete && im.naturalWidth ? im : null;
   }
   function tribunBox(g) {
@@ -2174,15 +2194,18 @@
   Object.keys(TRIBUN).forEach(function (id) {
     var T = TRIBUN[id];
     SAIL[id] = function (ctx, g) {
-      var B = tribunBox(g), logo = logoOf(id);
-      texDraw(ctx, id + '|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + (logo ? 'L' : 'E') + '|' + tintKey(g),
+      var B = tribunBox(g), logo = logoOf(id), ov = tribunOv(id), ca = (ov && !ov.off && ov.a) || T.a, cb = (ov && !ov.off && ov.b) || T.b;
+      texDraw(ctx, id + '|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + (logo ? 'L' : 'E') + ca + cb + '|' + tintKey(g),
         g.mx - g.hl - 10, g.yt - 6, g.hl + g.hr + 20, B.h + 14, function (c) {
-          var bg = c.createLinearGradient(0, g.yt, 0, g.yb); bg.addColorStop(0, g.L(T.a, 0.97)); bg.addColorStop(1, g.L(T.b, 0.97));
+          var bg = c.createLinearGradient(0, g.yt, 0, g.yb); bg.addColorStop(0, g.L(ca, 0.97)); bg.addColorStop(1, g.L(cb, 0.97));
           c.fillStyle = bg; c.fillRect(B.x0 - 4, g.yt - 3, B.ww + 8, B.h + 8);
           T.deco(c, g, B);
           if (!logo) { c.save(); c.translate(B.cx, B.cy); c.scale(B.r / 10, B.r / 10); TRIBUN_EMBLEM[T.e](c, g); c.restore(); }
         });
-      if (logo) { var k = Math.min(B.r * 2 / logo.naturalWidth, B.r * 2 / logo.naturalHeight); ctx.drawImage(logo, B.cx - logo.naturalWidth * k / 2, B.cy - logo.naturalHeight * k / 2, logo.naturalWidth * k, logo.naturalHeight * k); }
+      if (logo) {
+        var pk = ((ov && ov.size) || 100) / 100, u = B.r / 10, k = Math.min(B.r * 2 / logo.naturalWidth, B.r * 2 / logo.naturalHeight) * pk, lx = B.cx + ((ov && ov.dx) || 0) * u, ly = B.cy + ((ov && ov.dy) || 0) * u;
+        ctx.drawImage(logo, lx - logo.naturalWidth * k / 2, ly - logo.naturalHeight * k / 2, logo.naturalWidth * k, logo.naturalHeight * k);
+      }
       // denyut cahaya di belakang emblem + kilau kain (dinamis, murah)
       var p = 0.5 + 0.5 * Math.sin(g.t * 2.1 + g.mx), gl = ctx.createRadialGradient(B.cx, B.cy, 0, B.cx, B.cy, B.r * 1.6);
       gl.addColorStop(0, 'rgba(' + T.glow + ',' + (0.10 + 0.12 * p).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(' + T.glow + ',0)');
