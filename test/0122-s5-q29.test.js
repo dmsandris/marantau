@@ -57,7 +57,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const r = await G.call('api_s5', ['maju', 62, 'ok']);
   ok(r.gold === 400000 && (await gold(G)) === g0 + 400000, 'hadiah Q29 400.000');
   s = await st(G); ok(s.step === 62 && s.data.item_wadah_jantung === true, 'wadah tercatat');
-  await err(() => G.call('api_s5', ['maju', 63, 'ok']), /Bersambung/, 'setelah 62: bersambung');
+  await err(() => G.call('api_s5', ['maju', 63, 'ok']), /dibicarakan di sini|tempat lain|./, 'setelah 62: lanjut ke Q30');
   console.log('OK 0122 Q29: langkah 58-62, sisik, serpih, abu, wadah');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

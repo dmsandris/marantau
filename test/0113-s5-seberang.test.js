@@ -54,7 +54,7 @@ function jalurAman(p) {
   await G.call('api_s5', ['gm_langkah', '20']);
   await ke(G, 'bjorneo');
   let s = await st(G);
-  ok(s.d && s.d.n === 20 && s.gerbangB === true && s.ada === 62, 'langkah 20 terlihat untuk GM uji: ' + JSON.stringify(s.d));
+  ok(s.d && s.d.n === 20 && s.gerbangB === true && s.ada === 70, 'langkah 20 terlihat untuk GM uji: ' + JSON.stringify(s.d));
   await err(() => G.call('api_s5', ['maju', 20, 'ok']), /lampu dinyalakan/, 'langkah 20 hanya malam');
   await MALAM();
   let g0 = await gold(G);
