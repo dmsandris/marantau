@@ -35,7 +35,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await G.call('api_s5', ['maju', 57, 'Waktu']);
   ok((await gold(G)) === g0 + 400000 || (await gold(G)) > g0, 'hadiah Q28 cair');
   s = await st(G); ok(s.step === 57, 'selesai 57');
-  await err(() => G.call('api_s5', ['maju', 58, 'ok']), /Bersambung|dibicarakan/, 'setelah 57: bersambung');
+  await err(() => G.call('api_s5', ['maju', 58, 'ok']), /tempat lain/, 'langkah 58 lewat pencegatan');
   console.log('OK 0121 Q28: langkah 53-57, sikap, Glamorheim, teka-teki waktu');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
