@@ -50,7 +50,7 @@
         const f = e.target.files[0]; if (!f) { pendingUrl = ''; go(); return; }
         if (f.type !== 'image/png') { toast('Hanya berkas PNG.'); e.target.value = ''; return; }
         if (f.size > T.maks.bytes) { toast('PNG terlalu besar (maks ' + kb(T.maks.bytes) + ').'); e.target.value = ''; return; }
-        pendingUrl = URL.createObjectURL(f); go();
+        const rd = new FileReader(); rd.onload = () => { pendingUrl = String(rd.result); go(); }; rd.readAsDataURL(f);   // data: diizinkan CSP (blob: tidak)
       });
       q1('.kd-reset', card).addEventListener('click', () => {
         const d = T.item.find(x => x.id === id); a.value = d.a; b.value = d.b; size.value = 100; dx.value = 0; dy.value = 0; go();
