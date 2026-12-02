@@ -9,6 +9,7 @@
  *   s5_papan   Langkah 28: lonceng raksasa, papan tugas menyala satu per satu
  *   s5_tanduk  Langkah 33: tanduk dibunyikan pelan, nadanya bergema di laut hitam
  *   s5_kabut   Langkah 35: peta menyala satu titik baru, pulau berkabut menyibak
+ *   s5_kabutheim Langkah 36: tiba di dermaga tali-tali · s5_tali Langkah 38: tali bergoyang serempak · s5_lonceng Langkah 41: lonceng kecil sekali
  * Perkakas bersama: S5CK (CinemaS5k.html). Prosedural, tanpa aset luar. Mode gerak berkurang: kamera diam, partikel dikurangi.
  * ===================================================================== */
 (function () {
@@ -255,6 +256,87 @@
       K.akhir(ctx, W, H, st); K.blackIn(ctx, W, H, t, 0.8);
     }
     return { draw: draw, intro: 4.5 };
+  });
+
+  /* ---------- Kabutheim: dermaga dari tali-tali kapal yang tak pernah pulang (langkah 36-41) ---------- */
+  function talis(ctx, x0, y0, n, gap, pj, t, a, ayun, seed) {   // deretan tali menggantung, simpul bergoyang
+    var r = U.rng(seed), m = ctx.canvas ? 1 : 1;
+    ctx.save(); ctx.lineCap = 'round';
+    for (var i = 0; i < n; i++) {
+      var x = x0 + i * gap, L = pj * (0.7 + r() * 0.6), ph = r() * TAU, sw = (REDUCE ? 0 : Math.sin(t * 1.3 + ph + i * 0.35 * (1 - ayun)) * gap * 0.35) * (0.4 + ayun * 0.6);
+      ctx.strokeStyle = 'rgba(120,96,64,' + (0.85 * a).toFixed(3) + ')'; ctx.lineWidth = Math.max(1, gap * 0.14);
+      ctx.beginPath(); ctx.moveTo(x, y0); ctx.quadraticCurveTo(x + sw * 0.4, y0 + L * 0.5, x + sw, y0 + L); ctx.stroke();
+      ctx.fillStyle = 'rgba(70,52,32,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x + sw, y0 + L, Math.max(1.4, gap * 0.2), 0, TAU); ctx.fill();
+      if (r() < 0.18) { ctx.fillStyle = 'rgba(255,214,140,' + (0.55 * a).toFixed(3) + ')'; ctx.fillRect(x + sw - 1, y0 + L - 1, 2.4, 2.4); }
+    }
+    ctx.restore();
+  }
+  function dermagaTali(ctx, W, hy, H, t, a, ayun) {
+    var m = Math.min(W, H), tinggi = H * 0.05;
+    ctx.fillStyle = 'rgba(20,16,12,' + a.toFixed(3) + ')'; ctx.fillRect(W * 0.38, hy - tinggi * 0.2, W * 0.64, tinggi * 0.4);
+    for (var i = 0; i < 9; i++) { var px = W * 0.4 + i * W * 0.07; ctx.fillRect(px, hy - tinggi * 0.2, W * 0.008, tinggi * 1.4); }
+    talis(ctx, W * 0.4, hy + tinggi * 0.2, 44, W * 0.0135, H * 0.14, t, a, ayun, 4101);
+    talis(ctx, W * 0.42, hy + tinggi * 0.2, 36, W * 0.0145, H * 0.08, t + 1, a * 0.7, ayun, 4102);
+  }
+  MTCine.register('s5_kabutheim', function () {
+    var st = K.baru(5361), me = K.KAPAL.me();
+    function draw(ctx, W, H, t, dt) {
+      var m = Math.min(W, H), hy = H * 0.5, buka = sm(0.8, 3.6, t), cam = C.camLayer(t, 1, { dur: 7, push: 0.07 });
+      ctx.save(); C.camAt(ctx, W / 2, H * 0.55, cam.k, cam.dx, cam.dy);
+      K.latar(ctx, W, H, t, dt, st, { hy: hy, bulan: { x: 0.18, y: 0.2, r: 0.04 }, aurora: 0.35, gugus: 0.3, kabut: 2 });
+      K.daratan(ctx, W * 1.1, hy + 2, H * 0.08 * buka, '#070912', 0, 61);
+      dermagaTali(ctx, W, hy, H, t, buka, sm(4.2, 5.6, t));
+      for (var i = 0; i < 7; i++) { var on = sm(2 + i * 0.3, 3 + i * 0.3, t); C.glow(ctx, W * (0.45 + i * 0.075), hy - H * 0.02, m * 0.05, '255,206,120', 0.45 * on); }
+      K.kilau(ctx, W * 0.7, hy, H, t, '255,206,130', 0.3 * buka, m * 0.02);
+      // lonceng berdentang: cincin cahaya menjalar di atas air
+      var d1 = sm(4.2, 5.6, t); if (d1 > 0 && d1 < 1) { ctx.save(); ctx.strokeStyle = 'rgba(255,224,160,' + (0.5 * (1 - d1)).toFixed(3) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(W * 0.72, hy + H * 0.03, W * 0.4 * d1, H * 0.05 * d1, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+      var s = K.skala(me, W, H, 0.34), x = U.lerp(W * 0.16, W * 0.3, C.ease(sm(0, 6.5, t))), y = H * 0.78;
+      K.kapal(ctx, me, x, y, s, 1, t, st.lit, { furl: 0.6, lanterns: 0.95, roll: Math.sin(t) * 0.012 }); K.buih(ctx, x, y, s, 1, t, 0.4);
+      kabutLapis(ctx, W, hy - H * 0.12, H * 0.3, t, 0.9 * (1 - buka * 0.75), 6); kabutLapis(ctx, W, hy + H * 0.02, H * 0.22, t + 3, 0.6 * (1 - buka * 0.65), -4);
+      ctx.restore();
+      K.akhir(ctx, W, H, st); K.blackIn(ctx, W, H, t, 0.8);
+    }
+    return { draw: draw, intro: 7 };
+  });
+  MTCine.register('s5_tali', function () {
+    var st = K.baru(5362);
+    function draw(ctx, W, H, t, dt) {
+      var m = Math.min(W, H), hy = H * 0.32, ayun = sm(0.4, 1.6, t), cam = C.camLayer(t, 1, { dur: 3, push: 0.05 });
+      ctx.save(); C.camAt(ctx, W / 2, H * 0.5, cam.k, cam.dx, cam.dy);
+      var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0d18'); g.addColorStop(1, '#161220'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      K.bintang(ctx, W, H * 0.4, 70, 5363, 0.6, t);
+      ctx.fillStyle = '#14100c'; ctx.fillRect(0, hy - H * 0.02, W, H * 0.04);
+      talis(ctx, 0, hy, 60, W / 59, H * 0.5, t, 1, 1, 4201); talis(ctx, W * 0.01, hy, 50, W / 49, H * 0.32, t + 0.5, 0.6, 1, 4202);
+      var pulsa = sm(1.4, 2.2, t) * (1 - sm(2.2, 3, t)); C.glow(ctx, W / 2, H * 0.55, m * 0.5, '255,206,130', 0.18 * pulsa);
+      kabutLapis(ctx, W, H * 0.6, H * 0.4, t, 0.5, 5);
+      ctx.restore();
+      K.akhir(ctx, W, H, st); K.blackIn(ctx, W, H, t, 0.4);
+    }
+    return { draw: draw, intro: 3 };
+  });
+  MTCine.register('s5_lonceng', function () {
+    var st = K.baru(5364);
+    function draw(ctx, W, H, t, dt) {
+      var m = Math.min(W, H) * 1.5, cam = C.camLayer(t, 1, { dur: 5, push: 0.06 }), cx = W / 2, cy = H * 0.42;
+      ctx.save(); C.camAt(ctx, W / 2, H * 0.5, cam.k, cam.dx, cam.dy);
+      var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#080b16'); g.addColorStop(1, '#171320'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      K.bintang(ctx, W, H * 0.6, 80, 5365, 0.55, t);
+      var dentang = sm(1.6, 1.75, t), ayun = (REDUCE ? 0 : Math.sin(Math.max(0, t - 1.6) * 7) * Math.exp(-(Math.max(0, t - 1.6)) * 1.3)) * 0.35 * dentang;
+      // gantungan dan lonceng kecil
+      ctx.fillStyle = '#1a1410'; ctx.fillRect(cx - m * 0.18, cy - m * 0.26, m * 0.36, m * 0.02);
+      ctx.save(); ctx.translate(cx, cy - m * 0.24); ctx.rotate(ayun);
+      ctx.strokeStyle = 'rgba(120,96,64,.9)'; ctx.lineWidth = Math.max(1.5, m * 0.004); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, m * 0.05); ctx.stroke();
+      var bg = ctx.createLinearGradient(-m * 0.05, 0, m * 0.05, 0); bg.addColorStop(0, '#8a6420'); bg.addColorStop(0.5, '#f0cf72'); bg.addColorStop(1, '#7a5418');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(-m * 0.014, m * 0.05); ctx.bezierCurveTo(-m * 0.014, m * 0.09, -m * 0.06, m * 0.13, -m * 0.06, m * 0.16); ctx.lineTo(m * 0.06, m * 0.16); ctx.bezierCurveTo(m * 0.06, m * 0.13, m * 0.014, m * 0.09, m * 0.014, m * 0.05); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#3a2810'; ctx.beginPath(); ctx.arc(0, m * 0.165, m * 0.012, 0, TAU); ctx.fill(); ctx.restore();
+      // gelombang suara + kabut menyibak radial
+      for (var i = 0; i < 3; i++) { var k = sm(1.65 + i * 0.35, 3.8 + i * 0.35, t); if (k > 0 && k < 1) { ctx.strokeStyle = 'rgba(255,224,160,' + (0.5 * (1 - k)).toFixed(3) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, m * (0.08 + 0.5 * k), 0, TAU); ctx.stroke(); } }
+      C.glow(ctx, cx, cy, m * 0.45, '255,206,130', 0.2 * sm(1.6, 2.4, t) * (1 - sm(3.5, 5, t)));
+      kabutLapis(ctx, W, H * 0.55, H * 0.45, t, 0.75 * (1 - sm(1.8, 3.6, t) * 0.8), 5); kabutLapis(ctx, W, H * 0.1, H * 0.35, t + 2, 0.5 * (1 - sm(1.8, 3.6, t) * 0.8), -4);
+      ctx.restore();
+      K.akhir(ctx, W, H, st); K.blackIn(ctx, W, H, t, 0.6); K.fadeOut(ctx, W, H, t, 4.3, 5);
+    }
+    return { draw: draw, intro: 5 };
   });
 })();
 </script>
