@@ -100,7 +100,7 @@ const TOM = new Function(nb('S5Tombak.html') + '; return S5TombakNilai;')();
   ok(r.gold === 350000 && (await gold(G)) === g1 + 350000, 'hadiah Q24 350.000');
   s = await st(G);
   ok(s.step === 35 && s.buka.includes('s5_p3'), 'Kabutheim terbuka: ' + s.buka.join());
-  await err(() => G.call('api_s5', ['maju', 36, 'ok']), /Bersambung/, 'setelah 35: bersambung');
+  await err(() => G.call('api_s5', ['maju', 36, 'ok']), /tempat lain/, 'langkah 36 diselesaikan lewat pencegatan, bukan tombol');
 
   // Lari juga menuntaskan 32 (jalur alternatif)
   await H.sql(`update game.player_quests set step = 31, data = data - 'mg32' - 's32' where player_id = $1 and quest_id = 's5'`, [G.id]);
