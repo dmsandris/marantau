@@ -94,6 +94,13 @@ begin
   exception when others then null;
   end;
 
+  -- Buku Miss Nansy (0133): key 'nansy' hanya bila mini quest sudah dimulai
+  begin
+    v_sv := game.lgn_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('nansy', v_sv); end if;
+  exception when others then null;
+  end;
+
   -- Side quest veteran (sv): titipan Syahbandar diserahkan malas bila ada; key 'sv' hanya untuk yang berhak (fungsi 0118)
   begin
     if exists (select 1 from game.sv_titip where player_id = v_pid) then perform game.sv_titip_cairkan(v_pid); end if;

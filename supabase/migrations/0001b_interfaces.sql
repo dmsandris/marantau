@@ -373,6 +373,9 @@ language plpgsql as $$ begin return null; end $$;
 -- [Quest rahasia Lorang Peregrin / 0064] langkah quest (null = belum terbuka untuk pemain ini)
 create or replace function game.pg_state(p_pid uuid) returns jsonb
 language plpgsql as $$ begin return null; end $$;
+-- [Buku Miss Nansy · Peti yang Menunggu / 0133] mini quest penutup Buku Pancing Legenda (null = belum dimulai)
+create or replace function game.lgn_view(p_pid uuid) returns jsonb
+language plpgsql as $$ begin return null; end $$;
 -- [Quest rahasia TheDuneks / 0065] langkah quest (null = belum terbuka untuk pemain ini)
 create or replace function game.dn_state(p_pid uuid) returns jsonb
 language plpgsql as $$ begin return null; end $$;

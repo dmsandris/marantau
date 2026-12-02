@@ -1,0 +1,293 @@
+<style>
+  /* ================= Buku Miss Nansy · Peti yang Menunggu ================= */
+  .np-wrap { margin-bottom: 10px; }
+  .np-kopi { display: grid; gap: 8px; margin-top: 8px; }
+  .np-kopi .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(120,80,40,.08); border: 1px solid rgba(160,110,50,.25); }
+  .np-kopi .row .t { flex: 1; min-width: 0; }
+  .np-kopi .row .t b { display: block; }
+  .np-kopi .row .t span { font-size: .82em; opacity: .75; }
+  .np-kopi .row .p { font-weight: 700; white-space: nowrap; }
+  .np-kopi .qty { display: flex; align-items: center; gap: 4px; }
+  .np-kopi .qty button { min-width: 34px; min-height: 34px; }
+  .np-kopi .qty output { min-width: 22px; text-align: center; font-weight: 700; }
+  .np-sisa { font-size: .85em; opacity: .8; margin-top: 6px; }
+  .np-peti { text-align: center; padding: 14px 10px 6px; }
+  .np-peti svg { width: 140px; height: 110px; display: block; margin: 0 auto 6px; }
+  .np-peti .g { font-family: "Pirata One", Georgia, serif; font-size: 1.9em; color: #8a5a10; }
+  .np-peti.buka svg .tutup { transform: translateY(-14px) rotate(-12deg); transform-origin: 20px 46px; transition: transform .9s cubic-bezier(.2,1.4,.4,1); }
+  .np-peti .kilau { opacity: 0; transition: opacity .6s .4s; }
+  .np-peti.buka .kilau { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .np-peti.buka svg .tutup, .np-peti .kilau { transition: none; } }
+</style>
+<script>
+/* =====================================================================
+ * Buku Miss Nansy · "Peti yang Menunggu" (server: 0133-nansy-peti.sql, api_legendBook)
+ *   Serah buku (tab Buku Legenda) -> felyx panik, Tanda Terima -> coco epan (Javasche Bank) tidak percaya ->
+ *   Paman Ocid (Arsip & Jam Agung) minta bantuan menyusun gudang arsip (MTGames5 susun) -> Bukti Verifikasi ->
+ *   coco epan menangis, minta 2 hari -> coco minta maaf, Dokumen -> felyx membuka peti (5.000.000 gold).
+ *   Sesudahnya: Stumpy lebih hidup, dan felyx menyisihkan kopi untuk kapten ini (maks 7 karung per hari game).
+ * Modul ini membungkus setModal_ (bank, pustaka, tugas) & openPanel ('stumpy'); memakai pembantu tampilan CB.H.
+ * ===================================================================== */
+var NP = (function () {
+  if (!window.CB || !CB.H || typeof wrap_ !== 'function') return {};
+  var H = CB.H;
+  function st() { return (window.state && state.nansy) || null; }
+  function step() { var s = st(); return s ? (s.step || 0) : 0; }
+  function cid() { return window.state && state.city ? state.city.CityId : ''; }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function fmt(n) { return typeof formatGold === 'function' ? formatGold(n) : String(n); }
+  var NN = null;
+  function N() {
+    if (NN) return NN;
+    var b = CB.N(), oc = null;
+    try { oc = { name: 'Paman Ocid', title: 'Arsip &amp; Jam Agung', ap: (function () { var a = MTFace.npc('ocid-kubah-arsip', 'pustakawan', 0); a.age = 0.9; return a; })() }; } catch (e) { oc = { name: 'Paman Ocid', title: 'Arsip &amp; Jam Agung', ap: {} }; }
+    oc.svg = (function () { try { return MTFace.svg(oc.ap, { bgColors: ['#3a3a4a', '#10101a'] }); } catch (e) { return null; } })();
+    NN = { felyx: b.felyx, coco: b.coco, cocoBare: b.cocoBare, ocid: oc };
+    return NN;
+  }
+  // Paman Ocid berwajah sama dengan penjaga pustaka em pe'er de pe'er yang tampil di panel yang sama
+  function ocid() {
+    var o = N().ocid;
+    try { if (cid() === 'empeer_depeer' && typeof npc_ === 'function') { var g = npc_('pustakawan'); if (g && g.ap) return { name: 'Paman Ocid', title: 'Arsip &amp; Jam Agung', ap: g.ap, svg: MTFace.svg(g.ap, { bgColors: ['#3a3a4a', '#10101a'] }) }; } } catch (e) { }
+    return o;
+  }
+  function ok(r) {
+    r = r || {};
+    if (r.nansy !== undefined && window.state) state.nansy = r.nansy;
+    if (r.newGold != null && typeof patchGold_ === 'function') { patchGold_(r.newGold); try { if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+  }
+  function call(args, done, btn) {
+    if (btn) btn.disabled = true;
+    var run = google.script.run.withSuccessHandler(function (r) { ok(r); try { done(r || {}); } catch (e) { console.warn('[NP]', e); } })
+      .withFailureHandler(function (e) { if (btn) btn.disabled = false; showToast((e && e.message) || String(e), 'error'); });
+    run.api_legendBook.apply(run, args);
+  }
+  function btn(id, icon, label) { return '<button class="btn btn-gold" data-np="' + id + '">' + ic(icon) + '&nbsp; ' + label + '</button>'; }
+  function on(w, id, fn) { H.on(w, '[data-np=' + id + ']', fn); }
+  function sel(id) { return '[data-np=' + id + ']'; }
+  function tutupBtn(lbl) { return '<button class="btn btn-ghost-ink" data-np="x">' + (lbl || 'Tutup') + '</button>'; }
+  function bindTutup(w) { on(w, 'x', function () { closeModal(); }); }
+  void sel;
+
+  // sisip kartu di panel yang sedang terbuka (paling atas, satu per panel)
+  function sisip(html) {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.np-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'np-wrap'; w.innerHTML = html;
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+
+  /* ---------- jurnal (samar, tanpa nama kota) ---------- */
+  function catatan() {
+    var s = st(); if (!s) return '';
+    var k = s.step, t = '';
+    if (k === 1) t = 'Tanda terima felyx harus sampai ke tangan <b>bankir bermonokel</b>, di tanah paling subur.';
+    else if (k === 2) t = 'Bankir itu meminta saksi: <b>penjaga arsip</b> di bawah jam yang tak pernah berhenti berdetak.';
+    else if (k === 3) t = 'Bukti Verifikasi ada di palkamu. Kembalilah ke <b>bankir bermonokel</b>.';
+    else if (k === 4) t = s.siap ? 'Pintu ruang kerja coco epan sudah terbuka lagi.' : 'coco epan meminta waktu. Kembalilah ' + (s.hariLagi > 1 ? s.hariLagi + ' hari lagi' : 'besok') + '.';
+    else if (k === 5) t = 'Dokumen bersegel untuk <b>penjaga kedai</b> yang kopinya manis tanpa gula.';
+    else return '';
+    return H.narr('Peti yang Menunggu', '<p>' + t + '</p>', '', 'scroll');
+  }
+
+  /* ---------- 1. Serah buku (dipanggil dari tab Buku Legenda) ---------- */
+  function serah() {
+    var n = N(), w = H.modalWrap('coffee', 'Kedai Stumpy', 'Buku Pancing Legenda');
+    if (!w) { showToast('felyx menerima Buku Pancing Legenda.', 'success'); return; }
+    H.pages(w, n.felyx, [
+      { narr: 'Kedai Stumpy', icon: 'book', t: '<p>felyx menerima buku itu dengan dua tangan. Ia membalik halaman pertama, lalu kedua, lalu semakin cepat. Di halaman kedua puluh, <b>cangkir di tangannya jatuh</b> dan pecah di lantai.</p>' },
+      '"Dua puluh satu&hellip; <b>semuanya?</b> Termasuk yang di halaman fajar itu?" Ia menatapmu, lalu bukunya, lalu menatapmu lagi. "Bertahun-tahun aku menunggu. Aku tidak pernah benar-benar percaya ada yang akan kembali membawanya."',
+      '"Tunggu, tunggu. Aku tidak boleh memutuskan ini sendiri." Ia mondar-mandir di balik meja. "Miss Nansy berpesan: <b>kalau bukunya selesai, coco epan harus tahu lebih dulu.</b> Itu wasiatnya. Aku cuma penjaga kedai."',
+      '<i>Ia merobek selembar kertas tagihan, menulis dengan tangan gemetar, lalu mencapnya dengan cap Stumpy dari kaleng kopi.</i> "Tanda terima. Bawa ke <b>Javasche Bank</b>. Cepat, sebelum aku menangis di depan pelangganku."'
+    ], btn('ok', 'scroll', 'Simpan tanda terima'), function (w2) {
+      on(w2, 'ok', function () { closeModal(); showToast('Tanda terima felyx tersimpan. Javasche Bank menunggu.', 'success'); try { au_('page'); } catch (e) { } });
+    }, 'Penjaga Kedai Stumpy');
+  }
+
+  /* ---------- 2. Javasche Bank (coco epan) ---------- */
+  function bank() {
+    var s = st(); if (!s || !docked() || cid() !== 'joungjava') return;
+    var k = s.step, n = N(), w;
+    if (k < 1 || k > 5) return;
+    var c = document.getElementById('modalContent'), cbw = c && c.querySelector('.cb-wrap'); if (cbw) cbw.remove();   // satu coco epan saja di panel
+    if (k === 1) {
+      w = sisip(H.speech(n.coco, 'Seorang pegawai menyerahkan tanda terima berlumur kopi itu. coco epan membacanya sekali, lalu sekali lagi. Monokelnya berembun.',
+        H.actions(btn('go', 'scroll', 'Ceritakan semuanya'))));
+      on(w, 'go', function (b) {
+        H.pages(w, n.coco, [
+          '"Dua puluh satu halaman." Suaranya datar, seperti membaca neraca. "<b>Termasuk halaman fajar yang hanya bisa ditulis empat puluh tahun lalu.</b>"',
+          '"Maafkan saya, Kapten. Saya bankir. Saya sudah melihat terlalu banyak keajaiban yang ternyata tidak ada stempelnya. Saya tidak bisa menangis untuk sesuatu yang belum terbukti."',
+          '"Satu-satunya orang yang menyimpan catatan waktu seperti itu adalah <b>Paman Ocid</b>, penjaga arsip di bawah jam yang tak pernah berhenti berdetak. Kalau ia bilang benar, saya percaya."'
+        ], btn('ocid', 'compass', 'Cari Paman Ocid'), function (w2) {
+          on(w2, 'ocid', function (b2) { call(['nansy', 'coco'], function () { w2.innerHTML = H.speech(n.coco, '"Bawa kembali buktinya ke sini. Saya&hellip; akan menunggu." Ia menunduk ke buku besarnya, tapi penanya tidak bergerak.') + H.next(); }, b2); });
+        }, 'Bankir Javasche Bank');
+      });
+      return;
+    }
+    if (k === 2) { sisip(H.speech(n.coco, '"Paman Ocid belum mengirim kabar, Kapten. Jam Agung itu tidak pernah terburu-buru, dan penjaganya juga tidak."') + catatan()); return; }
+    if (k === 3) {
+      w = sisip(H.speech(n.coco, 'coco epan melihat cap kuningan Jam Agung di amplop yang kau bawa. Tangannya berhenti di udara.', H.actions(btn('bukti', 'scroll', 'Serahkan Bukti Verifikasi'))));
+      on(w, 'bukti', function (b) {
+        call(['nansy', 'coco'], function () {
+          H.pages(w, n.cocoBare, [
+            { narr: 'Ruang kerja bankir', icon: 'eye', t: '<p>Ia membaca bukti itu tanpa monokel. Di baris terakhir ada dua nama di buku tamu dermaga, empat puluh tahun lalu: <b>Miss Nansy</b>, dan <b>namamu</b>.</p><p>Bahu lelaki tua itu bergetar. Ia menutup wajah dengan saputangan, lama sekali.</p>' },
+            '"Ia&hellip; tidak memancing sendirian pagi itu." Suaranya pecah. "Selama ini saya kira ia sendirian."',
+            '"Beri saya <b>dua hari</b>, Kapten. Ada yang harus saya siapkan dengan benar. Dan ada yang harus saya tangisi dulu, sendirian, tanpa pegawai melihat."'
+          ], tutupBtn('Tinggalkan ia sendiri'), function (w2) { bindTutup(w2); showToast('coco epan meminta waktu dua hari.', 'info'); }, 'Javasche Bank');
+        }, b);
+      });
+      return;
+    }
+    if (k === 4 && !s.siap) {
+      sisip(H.narr('Javasche Bank', '<p>Pintu ruang kerja coco epan tertutup. Seorang pegawai berbisik: "Tuan belum keluar sejak kemarin. Ia meminta kopi, tapi tak pernah meminumnya."</p>', '', 'eye') + catatan());
+      return;
+    }
+    if (k === 4) {
+      w = sisip(H.speech(n.coco, 'Pintu ruang kerja terbuka. coco epan berdiri merapikan dasinya; matanya masih sembab, tapi monokelnya sudah kembali di tempatnya.', H.actions(btn('masuk', 'eye', 'Masuk'))));
+      on(w, 'masuk', function () {
+        H.pages(w, n.coco, [
+          '"Maafkan saya, Kapten. <b>Saya membuatmu menunggu.</b> Orang tua ini terlalu lama berdamai dengan masa lalunya sendiri."',
+          { narr: 'Dokumen bersegel', icon: 'scroll', t: '<p>Ia menyerahkan sebuah map kulit bersegel lilin hijau. Di sampulnya tertulis dengan tinta yang sudah pudar: <i>"Untuk pemilik yang berhak. Buka di Stumpy. &mdash; N."</i></p>' },
+          '"Miss Nansy menitipkan ini pada saya, empat puluh tahun lalu. Katanya, suatu hari seseorang akan menyelesaikan bukunya, dan orang itu <b>pantas mendapat lebih dari ucapan terima kasih</b>."',
+          '"Bawa ke felyx. Ia memegang kuncinya; saya memegang izinnya. Begitulah kami berdua diatur oleh perempuan yang paling keras kepala di seluruh laut." Ia tersenyum, akhirnya. "<b>Terima kasih, Kapten.</b> Sungguh. Terima kasih."'
+        ], btn('dok', 'scroll', 'Terima dokumen'), function (w2) {
+          on(w2, 'dok', function (b2) { call(['nansy', 'coco'], function () { closeModal(); showToast('Dokumen bersegel untuk felyx ada di tanganmu.', 'success'); }, b2); });
+        }, 'Bankir Javasche Bank');
+      });
+      return;
+    }
+    if (k === 5) sisip(H.speech(n.coco, '"Kenapa masih di sini, Kapten? felyx sudah menunggu empat puluh tahun. Jangan tambah sehari lagi."') + catatan());
+  }
+
+  /* ---------- 3. Paman Ocid: gudang arsip di bawah Jam Agung ---------- */
+  function pustaka() {
+    var s = st(); if (!s || !docked() || cid() !== 'empeer_depeer') return;
+    var k = s.step, n = { ocid: ocid() }, w;
+    if (k === 2) {
+      w = sisip(H.speech(n.ocid, '<i>Gudang arsip di bawah Jam Agung berantakan. Roda gigi sebesar meja bersandar di rak, botol tinta berjajar di lantai.</i> "Verifikasi? Empat puluh tahun lalu?" Paman Ocid tidak menoleh dari obengnya.', H.actions(btn('dengar', 'scroll', 'Jelaskan maksudmu')), "Arsip &amp; Jam Agung"));
+      on(w, 'dengar', function () {
+        H.pages(w, n.ocid, [
+          '"Hm. Fajar, Gading Island, Matahari Penari. Catatannya ada. <b>Di suatu tempat.</b> Di bawah tumpukan itu." Ia menunjuk gudang dengan obengnya.',
+          '"Jam Agung sedang kuservis; separuh isinya kukeluarkan ke sini. Aku sibuk, Kapten, dan punggungku sudah tidak muda."',
+          '"Bantu aku menyusun gudang ini, dan kucarikan berkasmu. Yang ada jangkarnya <b>berat</b>, taruh di bawah. Tinta jangan di atas berkas kertas. Kaca jam jangan ditindih. Dan tiga peti bertanda harus <b>dekat pintu</b>: hari ini juga kubuka."'
+        ], btn('susun', 'crate', 'Bantu susun gudang arsip'), function (w2) { on(w2, 'susun', function (b) { mulaiGudang(w2, b); }); }, 'Arsip &amp; Jam Agung');
+      });
+      return;
+    }
+    if (k >= 3 && k <= 5) sisip(H.speech(n.ocid, '"Buktinya sudah kucap, Kapten. Jam Agung tidak pernah salah menghitung. Yang sering salah itu orang yang membacanya."', null, 'Arsip &amp; Jam Agung'));
+    else if (k >= 6) sisip(H.speech(n.ocid, '"Gudangku masih rapi sejak kau membantuku. Rekor, Kapten. Biasanya bertahan tiga hari."', null, 'Arsip &amp; Jam Agung'));
+  }
+  function mulaiGudang(w, b) {
+    if (!window.MTGames5) { showToast('Gudang belum siap, Kapten.', 'error'); return; }
+    call(['nansy', 'level'], function (r) {
+      if (b) b.disabled = false;
+      var n = { ocid: ocid() };
+      MTGames5.open('susun', {
+        level: r.level, theme: 'arsip', npc: { name: 'Paman Ocid', title: 'Arsip &amp; Jam Agung', svg: n.ocid.svg, ap: n.ocid.ap },
+        kicker: "Arsip &amp; Jam Agung &middot; em pe'er de pe'er", title: 'Gudang Arsip Paman Ocid',
+        intro: 'Roda gigi & bandul itu <b>berat</b>, di bawah. Tinta jangan di atas <b>berkas kertas</b>. Kaca jam jangan ditindih. Jam saku, catatan 40 tahun lalu, dan gulungan peta harus <b>dekat pintu</b>.',
+        newRules: ['berat', 'basah', 'rapuh', 'besok'],
+        placeLines: ['Hm. Lumayan.', 'Pelan-pelan, itu kaca jam abad lalu.', 'Tanganmu lebih rapi dari muridku.', 'Jam Agung menghargai ketelitian.'],
+        cardQuote: '"Rapi. Sekarang biar kucari berkasmu."'
+      }, function (res) {
+        if (!res || !res.win) return;
+        call(['nansy', 'gudang', res.layout], function () {
+          H.pages(w, n.ocid, [
+            { narr: 'Gudang arsip', icon: 'scroll', t: '<p>Paman Ocid membuka peti bertanda <b>40 TH</b> dan menarik sebuah buku tamu dermaga yang sampulnya mengelupas.</p>' },
+            '"Ini dia. Fajar, Gading Island, empat puluh tahun lalu. Satu Matahari Penari tercatat. Dua nama di bawahnya: <b>Miss Nansy</b>&hellip; dan namamu." Ia mengangkat alis. "Tintanya sama tuanya dengan halaman lain."',
+            '<i>Ia menempelkan cap kuningan Jam Agung di selembar kertas, lalu melipatnya ke dalam amplop.</i> "Bukti Verifikasi. Jangan tanya bagaimana kau bisa ada di sana. <b>Jam Agung tidak suka ditanya.</b>"'
+          ], btn('ok', 'check', 'Simpan Bukti Verifikasi'), function (w2) { on(w2, 'ok', function () { closeModal(); showToast('Bukti Verifikasi tersimpan. Kembali ke bankir bermonokel.', 'success'); }); }, 'Arsip &amp; Jam Agung');
+        });
+      });
+    }, b);
+  }
+
+  /* ---------- 4. Kedai Stumpy ---------- */
+  var PETI = '<svg viewBox="0 0 140 110" aria-hidden="true"><g class="kilau"><circle cx="70" cy="46" r="40" fill="rgba(255,214,120,.35)"/><path d="M70 6v14M40 16l8 12M100 16l-8 12M30 40h12M110 40H98" stroke="#e8b84a" stroke-width="3" stroke-linecap="round"/></g>' +
+    '<rect x="24" y="52" width="92" height="46" rx="6" fill="#6a3e1e" stroke="#3a2010" stroke-width="3"/><rect x="24" y="68" width="92" height="7" fill="#c8963a"/><rect x="62" y="62" width="16" height="20" rx="3" fill="#e8c060" stroke="#7a5216" stroke-width="2"/>' +
+    '<g class="tutup"><path d="M20 54 Q70 18 120 54 Z" fill="#7a4a24" stroke="#3a2010" stroke-width="3"/><path d="M44 42 Q70 26 96 42" stroke="#c8963a" stroke-width="5" fill="none"/></g></svg>';
+  function stumpy() {
+    var s = st(), n = N(), k = s.step;
+    var w = H.modalWrap('coffee', 'Kedai Stumpy', k >= 6 ? 'Buka setiap pagi &middot; empat cangkir di meja' : 'Buka setiap pagi');
+    if (!w) return;
+    if (s.tutup) { w.innerHTML = H.signHtml() + H.narr('Kedai Stumpy', '<p>Papan "TUTUP" tergantung lagi. Dari celah jendela, kau melihat felyx duduk sendirian memandangi rak yang kosong.</p>', '', 'coffee', 'gading'); return; }
+    if (k >= 1 && k <= 4) {
+      var tunggu = ['"Tanda terimanya sudah sampai? Jangan bilang belum. Aku sudah memecahkan dua cangkir hari ini."', '"Aku menyeduh empat cangkir lagi pagi ini. Kebiasaan lama yang tidak mau pergi."', '"Buku itu kusimpan di laci terkunci. Tiap jam kubuka, kupastikan masih ada, lalu kukunci lagi."'];
+      w.innerHTML = H.signHtml() + H.speech(n.felyx, pickLine_(tunggu, 'npfx'), null, 'Penjaga Kedai Stumpy') + catatan();
+      return;
+    }
+    if (k === 5) {
+      H.pages(w, n.felyx, [
+        '<i>felyx melihat segel lilin hijau di map yang kau bawa. Ia berhenti mengelap meja.</i> "Itu tulisan tangannya." Suaranya nyaris tak terdengar. "Itu <b>tulisan tangan Miss Nansy</b>."',
+        { narr: 'Di balik meja Stumpy', icon: 'key', cls: 'gading', t: '<p>Ia membaca dokumen itu, lalu menggeser karung-karung kopi di balik meja. Di bawah papan lantai yang selama ini ia injak setiap hari, ada <b>sebuah peti kayu bersabuk kuningan</b>. Debunya tebal, tapi kuncinya mengilap: felyx selalu membersihkannya.</p>' },
+        '"Ia menyuruhku menjaga peti ini tanpa boleh membukanya. Katanya: <i>\'Kau akan tahu siapa pemiliknya, karena ia akan datang membawa izinku.\'</i>" felyx tertawa kecil, matanya basah. "<b>Sudah bertahun-tahun peti ini menunggu pemiliknya yang berhak, Kapten.</b>"'
+      ], btn('buka', 'chest', 'Buka peti'), function (w2) {
+        on(w2, 'buka', function (b) {
+          call(['nansy', 'felyx'], function (r) {
+            try { metaMax_('legendtutup', 1); } catch (e) { }
+            w2.innerHTML = '<div class="np-peti">' + PETI + '<div class="g">+' + fmt(r.gold) + ' gold</div></div>' +
+              H.speech(n.felyx, '"Ia selalu bilang yang besar itu ceritanya. Tapi ia juga selalu bilang: <b>cerita yang baik layak dibayar penuh.</b>"', null, 'Penjaga Kedai Stumpy') +
+              H.narr('Halaman terakhir', '<p>Di dalam peti, di atas tumpukan emas, ada selembar kertas dengan tulisan yang sama: <i>"Selesai. Terima kasih, Kapten. &mdash; N."</i> Di bawahnya, tulisan lain yang lebih baru, bertinta biru: <i>"&mdash; dan E."</i></p>', '', 'star', 'gading') +
+              '<div class="muted small" style="margin:8px 0">Tanda Jasa <b>Penyelesai Buku Miss Nansy</b> &middot; mulai hari ini felyx menyisihkan kopi Gading untukmu.</div>' +
+              H.actions(btn('lanjut', 'coffee', 'Duduk sebentar di Stumpy'));
+            var pt = w2.querySelector('.np-peti'); requestAnimationFrame(function () { setTimeout(function () { if (pt) pt.classList.add('buka'); }, 60); });
+            try { au_('victory'); } catch (e) { }
+            on(w2, 'lanjut', function () { stumpy(); });
+          }, b);
+        });
+      }, 'Penjaga Kedai Stumpy');
+      return;
+    }
+    // k >= 6: Stumpy yang hidup lagi + rak kopi
+    var kini = ['"Kopi apa hari ini, Kapten? Untukmu aku selalu menyisihkan karung terbaik."', '"Pelanggan bertanya kenapa ada topi pantai di dinding. Kubilang: itu milik pemilik kedai yang sebenarnya."', '"coco epan datang kemarin. Pertama kali dalam empat puluh tahun ia duduk di kursi itu. Ia memesan kopi tanpa gula, dan menghabiskannya."', '"Empat cangkir setiap pagi. Satu untukku, satu untuk coco epan, satu untuknya. Satu lagi untukmu, kalau kau mampir."'];
+    w.innerHTML = H.signHtml() + H.narr('Kedai Stumpy', '<p>Stumpy tidak lagi sepi. <b>Topi pantai Miss Nansy</b> tergantung di dinding di samping Buku Pancing Legenda dalam kotak kaca. Antrean mengular sampai ke depan klenteng, dan di meja dekat jendela selalu ada <b>empat cangkir</b>.</p>', '', 'coffee', 'gading') +
+      H.speech(n.felyx, pickLine_(kini, 'npfx6'), kopiHtml(s), 'Penjaga Kedai Stumpy');
+    bindKopi(w);
+  }
+  function kopiHtml(s) {
+    var list = s.kopi || [], sisa = s.kopiSisa || 0;
+    if (!list.length) return '';
+    return '<div class="np-kopi">' + list.map(function (c) {
+      return '<div class="row" data-id="' + esc_(c.id) + '"><div class="t"><b>' + esc_(c.name) + '</b><span>' + esc_(c.desc || '') + '</span></div><div class="p">' + fmt(c.price) + ' g</div>' +
+        '<div class="qty"><button class="btn btn-sm" data-q="-1" type="button">&minus;</button><output>1</output><button class="btn btn-sm" data-q="1" type="button">+</button></div>' +
+        '<button class="btn btn-gold btn-sm" data-beli type="button"' + (sisa > 0 ? '' : ' disabled') + '>Beli</button></div>';
+    }).join('') + '</div><div class="np-sisa">Disisihkan untukmu hari ini: <b>' + sisa + '</b> / ' + (s.kopiMaks || 7) + ' karung &middot; harga Stumpy, tanpa tawar.</div>';
+  }
+  function bindKopi(w) {
+    var s = st();
+    w.querySelectorAll('.np-kopi .row').forEach(function (row) {
+      var out = row.querySelector('output'), q = 1;
+      row.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { q = Math.max(1, Math.min(Math.max(1, s.kopiSisa || 1), q + Number(b.getAttribute('data-q')))); out.textContent = q; }; });
+      row.querySelector('[data-beli]').onclick = function () {
+        var bb = this;
+        call(['kopi', row.getAttribute('data-id'), q], function (r) {
+          showToast('felyx menimbang ' + r.qty + ' karung ' + esc_(r.name) + ' untukmu.', 'success');
+          try { au_('coin'); } catch (e) { }
+          try { if (typeof loadState === 'function') loadState(); else if (typeof refreshState_ === 'function') refreshState_(); } catch (e) { }
+          stumpy();
+        }, bb);
+      };
+    });
+  }
+
+  /* ---------- kait ---------- */
+  wrap_('setModal_', function () {
+    try {
+      if (!st()) return;
+      if (currentPanel === 'bank') bank();
+      else if (currentPanel === 'library') pustaka();
+      else if (currentPanel === 'tasks') { var j = catatan(); if (j && !(cid() === 'joungjava' && (step() === 1 || step() === 3 || step() === 4))) sisip(j); }
+    } catch (e) { console.warn('[NP]', e); }
+  });
+  var origOpen = window.openPanel;
+  if (typeof origOpen === 'function') {
+    window.openPanel = function (panel) {
+      if (panel === 'stumpy' && st() && cid() === 'gading_island' && docked() && CB.stumpyOpen && CB.stumpyOpen()) { stumpy(); return; }
+      return origOpen.apply(this, arguments);
+    };
+  }
+
+  return { serah: serah, stumpy: stumpy, jaya: function () { return step() >= 6; }, catatan: catatan };
+})();
+</script>

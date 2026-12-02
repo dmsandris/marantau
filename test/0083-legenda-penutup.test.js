@@ -137,8 +137,9 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await go(pid, 'gading_island');
   const g0 = Number((await one(`select gold from game.players where player_id = $1`, [pid])).gold);
   const t = await u.call('api_legendBook', ['stumpy']);
-  assert(t.ok && t.gold === 300000 && Number((await one(`select gold from game.players where player_id = $1`, [pid])).gold) === g0 + 300000, 'penutup: 300.000 gold');
-  await H.expectError(() => u.call('api_legendBook', ['stumpy']), /sudah selesai/);
+  // 0133: penyerahan buku memulai mini quest "Peti yang Menunggu" (hadiah gold di akhir, tes 0133)
+  assert(t.ok && t.nansy && t.nansy.step === 1 && Number((await one(`select gold from game.players where player_id = $1`, [pid])).gold) === g0, 'penutup: buku diserahkan, quest dimulai');
+  await H.expectError(() => u.call('api_legendBook', ['stumpy']), /sudah di tangan felyx/);
   b = await u.call('api_legendBook', []);
   assert(b.found === 21 && b.complete && b.closed, 'buku selesai');
 
