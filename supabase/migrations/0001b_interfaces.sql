@@ -378,6 +378,9 @@ create or replace function game.premium_henti(p_id text) returns boolean
 language plpgsql as $$ begin return false; end $$;
 create or replace function game.premium_henti_list() returns jsonb
 language plpgsql as $$ begin return '[]'::jsonb; end $$;
+-- [Event Natal Mr. Klaas / 0137] state event musiman (null = di luar musim)
+create or replace function game.klaas_view(p_pid uuid) returns jsonb
+language plpgsql as $$ begin return null; end $$;
 -- [Buku Miss Nansy · Peti yang Menunggu / 0133] mini quest penutup Buku Pancing Legenda (null = belum dimulai)
 create or replace function game.lgn_view(p_pid uuid) returns jsonb
 language plpgsql as $$ begin return null; end $$;

@@ -1,0 +1,270 @@
+<style>
+  /* ================= Event Natal · Tamu Berjubah Merah dari Balik Kabut (0137) ================= */
+  .kl-wrap { margin: 0 0 6px; }
+  .kl-tanya { display: flex; justify-content: flex-end; margin: 2px 0 8px; }
+  .kl-tanya button { font: 400 13px Georgia, serif; opacity: .8; }
+  .kl-hadiah { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, rgba(122,15,28,.08), rgba(207,155,52,.12));
+    border: 1px solid rgba(207,155,52,.55); }
+  .kl-hadiah b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #7d5512; margin-bottom: 4px; }
+  .kl-hadiah span { display: inline-block; margin: 2px 6px 2px 0; padding: 3px 9px; border-radius: 999px; font-size: 13px; color: #fff4cc;
+    background: linear-gradient(180deg, #a01a2c, #5e0a14); border: 1px solid #cf9b34; }
+</style>
+<script>
+/* =====================================================================
+ * Event Natal 2026 · "Tamu Berjubah Merah dari Balik Kabut" (server: 0137-event-klaas.sql, api_klaas)
+ *   Standar Saga 5: kartu S5Kartu (10.2) + sinematik MTCine layar penuh sekali tayang dengan keterangan (10.1/10.2 C).
+ *   Tanpa jurnal & tanpa Tanda Jasa. Peti hanya muncul bila pemain bertanya di lapau ("Tanya soal barang aneh").
+ *   Sinematik: kl_temu (kedatangan pertama di Rumah Mahjong), kl_emas (Peti Emas dari pancingan), kl_pulang (penutup).
+ *   Gosip lapau berganti mengikuti tanggal server (state.klaas.gosip).
+ * ===================================================================== */
+var KLAAS = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+  function st() { return (window.state && state.klaas) || null; }
+  function aktif() { var s = st(); return !!(s && s.boleh && s.fase === 'aktif'); }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function punya(w) { var s = st(); return !!(s && ((s.punya || []).indexOf(w) >= 0 || (s.serah || []).indexOf(w) >= 0)); }
+  var cineOn = false;
+
+  /* ---------- tokoh ---------- */
+  var AP_KLAAS = { fem: 0, skin: 6, hair: 7, hairStyle: 4, facial: 3, eyes: 0, iris: 4, head: 'kupluk', outfit: 'mantel', cloth: 2, eye: 'halfmoon', neck: 'scarf', ear: 'none', item: 'none', seed: 251225, age: 0.9 };
+  function wajah(ap, bg) { try { return MTFace.svg(ap, { bgColors: bg || ['#4a1018', '#14060a'] }); } catch (e) { return ''; } }
+  function lapau() { try { var n = npc_('lapau'); return { nama: n.name, gelar: String(n.title || '').replace(/&amp;/g, '&'), wajah: wajah(n.ap, ['#3a2a1a', '#140e08']) }; } catch (e) { return { nama: 'Penjaga lapau', gelar: '' }; } }
+  var T = {
+    klaas: function () { return { nama: 'Mr. Klaas', gelar: 'Tamu dari balik kabut · Rumah Mahjong', wajah: wajah(AP_KLAAS, ['#6a1420', '#1a0508']) }; },
+    lili: function () { var l = lapau(); l.nama = 'Cik Lili'; l.gelar = 'Pemilik Rumah Mahjong · Gading'; return l; },
+    nenek: function () { return { nama: 'Nenek Ulin', gelar: 'Penjaga Mercusuar Bjorneo', wajah: wajah({ fem: 1, skin: 3, hair: 4, hairStyle: 0, facial: 0, head: 'arch', eyes: 2, seed: 2929, role: 'pustakawan', age: 0.95 }, ['#2a3a4a', '#0c1218']) }; },
+    anak: function () { var a = MTFace.npc('anak-kamp-ikn', 'lapau', 1); a.age = 0.08; a.head = 'none'; return { nama: 'Anak Kamp Pemulung', gelar: 'Di bawah sayap Garuda', wajah: wajah(a, ['#3a3a30', '#121210']) }; }
+  };
+
+  /* ---------- panel & server ---------- */
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.kl-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'kl-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function bukaModal(title, sub) {
+    currentPanel = null; setModal_(panelHeader_('star', title, sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function wadah(title, sub) { return modalTerbuka() && document.querySelector('#modalContent .kl-wrap') ? host() : bukaModal(title, sub); }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) closeModal(); } catch (e) { } }
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {};
+      if (r.klaas !== undefined && window.state) state.klaas = r.klaas;
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[KLAAS]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) fail(m); else showToast(m, 'error');
+    }).api_klaas.apply(null, args);
+  }
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+
+  /* ---------- sinematik (standar S5: layar penuh, Lewati setelah 1 dtk, sekali per kapten via Buku Adegan) ---------- */
+  function pengguna() { try { return (window.MTNet && MTNet.user && MTNet.user()) || (state && state.username) || (state && state.player && state.player.characterName) || 'x'; } catch (e) { return 'x'; } }
+  function ck(k) { return 'mt_seen_klaas_' + k + ':' + pengguna(); }
+  function sudah(k) { try { return localStorage.getItem(ck(k)) === '1'; } catch (e) { return false; } }
+  function cine(kind, slides, cb, intro) {
+    if (!window.MTCine || sudah(kind)) { if (cb) cb(); return; }
+    try { localStorage.setItem(ck(kind), '1'); } catch (e) { }
+    cineOn = true;
+    var finished = false, ov = document.createElement('div'); ov.className = 'qt-cine cb-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
+      '<div class="qt-cap"><div class="qt-captext"></div><div class="qt-capbtn"><button class="btn btn-gold"></button></div></div>';
+    document.body.appendChild(ov);
+    var stop = function () { };
+    window.S5CS = { i: -1, ms: performance.now() };
+    try { stop = MTCine.play(ov.querySelector('canvas'), kind) || stop; } catch (e) { console.warn('[KLAAS] cine', e); }
+    var i = 0, txt = ov.querySelector('.qt-captext'), b = ov.querySelector('.qt-capbtn .btn'), skip = ov.querySelector('.cb-skip');
+    function show() { window.S5CS = { i: i, ms: performance.now() }; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || ''; txt.classList.add('in'); b.innerHTML = i < slides.length - 1 ? 'Lanjut &nbsp;&#8250;' : 'Lanjut'; }
+    function finish() {
+      if (finished) return; finished = true; cineOn = false;
+      document.removeEventListener('keydown', onKey);
+      try { stop(); } catch (e) { }
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      if (cb) setTimeout(cb, 300);
+    }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); finish(); } }
+    document.addEventListener('keydown', onKey);
+    b.onclick = function () { au('page'); if (++i < slides.length) show(); else finish(); };
+    skip.onclick = finish;
+    setTimeout(function () { skip.classList.add('on'); }, 1000);
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    setTimeout(function () { if (!finished) show(); }, intro || 2200);
+  }
+
+  /* ---------- hadiah ---------- */
+  var NAMA = { lambung_pita_kado: 'Lambung Pita Kado', aura_salju_pertama: 'Aura Salju Pertama', jejak_kristal_es: 'Jejak Kristal Es',
+    lambang_cemara_lampu: 'Lambang Cemara Berlampu', layar_bintang_natal: 'Layar Bintang Natal', penghuni_pak_salju: 'Pak Salju' };
+  function hadiahHtml(ids, judul) {
+    if (!ids || !ids.length) return '';
+    return '<div class="kl-hadiah"><b>' + (judul || 'Christmas Set · milikmu') + '</b>' + ids.map(function (k) { return '<span>' + (NAMA[k] || k) + '</span>'; }).join('') + '</div>';
+  }
+
+  /* ---------- Rumah Mahjong, Gading ---------- */
+  var SERAH = {
+    merah: '"Peti merah! Kalau yang ini sampai, satu kampung di duniaku tetap punya Natal."',
+    biru: '"Tutupnya baru, dan harum sekali. Siapa yang membuatkannya? Sampaikan terima kasihku."',
+    hitam: '"Ini jatuh di menara cahaya, bukan? Aku bisa mencium garam dan minyak lampu."',
+    hijau: '"Hijau&hellip; anak-anak yang menemukannya?" Ia diam sebentar. "Semoga mereka memakai tukarannya dengan bijak."',
+    emas: '"Emas. Kau menemukannya." Tangannya gemetar. "Ini bukan kiriman, Kapten. Ini <b>bintang penunjuk</b> Rudooff."'
+  };
+  function mahjong() {
+    var s = st(); if (!s) return;
+    var w = host(); if (!w) return;
+    if ((s.n || 0) >= 5) {
+      S5Kartu.buka({ id: 'kl-kosong', host: w, tokoh: T.lili(), halaman: ['<p>Pojok Rumah Mahjong sepi sekarang. Cik Lili mengangkat sebuah cangkir dari meja itu dan menunjukkannya padamu: <b>kosong</b>.</p><p>"Akhirnya ia minum teh jahenya juga, Kapten."</p>'], tutup: true });
+      return;
+    }
+    if (!s.temu) {
+      cine('kl_temu', ['Malam di Gading. Dermaga Lampion ramai bisik-bisik.',
+        'Di ujung dermaga, seekor rusa bertanduk cabang tertambat di samping kereta kayu berpelari besi. Lentera di tanduknya padam.',
+        'Dan di atas kereta itu, hanya di atas kereta itu, <b>salju turun</b>.'], function () { temu(wadah('Rumah Mahjong', 'Gading Island')); }, 2600);
+      return;
+    }
+    var p = s.punya || [];
+    if (p.length) {
+      S5Kartu.buka({ id: 'kl-serah-' + p.join(''), host: w, tokoh: T.klaas(),
+        halaman: ['<p>Mr. Klaas melihat peti di tanganmu dan berdiri terlalu cepat; bangku mahjong di belakangnya terguling. "Itu&hellip; petiku!"</p>'],
+        tutup: true, aksi: { label: 'Serahkan ' + p.length + ' peti', fn: function () { serah(p); } } });
+      return;
+    }
+    var n = s.n || 0, hal = [n === 0 ? '<p>"Belum ada kabar, Kapten? Tak apa. Laut kalian luas, dan petiku kecil-kecil."</p>'
+      : n === 4 ? '<p>"Tinggal satu. Yang emas." Ia menatap ke dermaga, ke rusa yang tertunduk. "Tanpanya, lentera Rudooff tetap padam."</p>'
+      : '<p>"Sudah ' + n + ' peti kembali. Masih ada ' + (5 - n) + ' lagi entah di mana." Ia mencoret gulungannya dengan hati-hati, seolah tintanya bisa luntur lagi.</p>'];
+    if (s.akhir) hal.push('<p>Cik Lili berbisik saat menuang teh: "Tamu itu bilang ia pergi setelah malam Natal, Kapten. Peti yang belum sampai padanya akan ikut hilang."</p>');
+    S5Kartu.buka({ id: 'kl-idle-' + n + (s.akhir ? 'a' : ''), host: w, tokoh: T.klaas(), halaman: hal, tutup: true });
+  }
+  function temu(w) {
+    if (!w) return;
+    S5Kartu.buka({ id: 'kl-temu-lili', host: w, tokoh: T.lili(), halaman: [
+      '<p>Meja-meja mahjong riuh, tapi semua mata sesekali melirik ke pojok ruangan.</p><p>Cik Lili menuang teh jahe ke cangkir yang sudah penuh. "Sudah seminggu tamu itu di situ, Kapten. Teh jahenya tak pernah habis. Ia lupa meminumnya."</p>',
+      '<p>"Bahasanya aneh, tapi sopan sekali. Dari tadi ia menatap kapalmu di dermaga. Mungkin ia menunggu seorang kapten."</p>'],
+      tutup: true, aksi: { label: 'Hampiri tamu itu', fn: function () { cerita(wadah('Rumah Mahjong', 'Gading Island')); } } });
+  }
+  function cerita(w) {
+    S5Kartu.buka({ id: 'kl-temu-klaas', host: w, tokoh: T.klaas(), halaman: [
+      '<p>Lelaki itu besar sekali; bangku mahjong tampak seperti bangku anak di bawahnya. Mantel merahnya berpinggir bulu putih, janggutnya putih lebat, dan di tangannya ada gulungan daftar yang basah.</p><p>"Ah. Seorang kapten. Duduklah, kumohon."</p>',
+      '<p>"Namaku Klaas. Aku bukan dari laut ini, bukan pula dari dunia ini. Di duniaku turun badai salju yang begitu lebat sampai mata tak bisa melihat tangan sendiri. Lentera di tanduk <b>Rudooff</b> padam. Ia panik, kehilangan arah, dan ketika aku sadar, kami sudah jatuh ke langit kalian."</p>',
+      '<p>"Masuk ke langit ini rasanya seperti menabrak dinding angin. Karungku robek, dan <b>lima peti kiriman</b> tercecer entah ke pulau mana. Seminggu aku mencari sendiri, tapi bintang dan petaku tak mengenali satu pun tempat di sini."</p>',
+      '<p>"Merah, biru, hitam, hijau, dan satu yang paling berharga: <b>emas</b>. Aku tak tahu di mana mereka jatuh. Tolong carikan, Kapten. Rudooff dan aku harus pulang sebelum hari raya."</p>'],
+      tutup: true, aksi: { label: 'Aku akan mencarinya', fn: function () {
+        call(['temu'], function () {
+          var w2 = wadah('Rumah Mahjong', 'Gading Island');
+          S5Kartu.buka({ id: 'kl-temu-ok', host: w2, tokoh: T.klaas(), halaman: ['<p>"Terima kasih, Kapten. Bawa ke sini satu per satu atau sekaligus; aku tak akan ke mana-mana."</p><p>Ia kembali menatap gulungan basahnya, dan untuk pertama kalinya minggu ini, ia tersenyum.</p>'],
+            tutup: true, onTutup: function () { segar(); tutupKosong(); } });
+        }, function (m) { showToast(m, 'error'); });
+      } } });
+  }
+  function serah(p) {
+    call(['serah'], function (r) {
+      au('achieve');
+      var lanjut = function () {
+        var w = wadah('Rumah Mahjong', 'Gading Island'); if (!w) return;
+        var hal = p.map(function (k) { return '<p>' + (SERAH[k] || '') + '</p>'; }).slice(0, 3);
+        if (r.selesai) hal = ['<p>Mr. Klaas menunduk dalam-dalam di dermaga yang kini bersalju tipis. "Kau mengembalikan Natal ke banyak rumah yang tak akan pernah tahu namamu, Kapten."</p><p>Di dek kapalmu, sebuah tamu kecil yang dingin melambaikan tangan ranting.</p>'];
+        hal[hal.length - 1] += hadiahHtml(r.baru, r.selesai ? 'Christmas Set lengkap · Holly Night' : 'Hadiah Mr. Klaas · milikmu');
+        S5Kartu.buka({ id: 'kl-hadiah-' + r.serah, host: w, tokoh: T.klaas(), halaman: hal, tutup: true, onTutup: function () { segar(); tutupKosong(); } });
+        showToast(r.selesai ? 'Christmas Set lengkap. Holly Night menyala di kapalmu.' : 'Hadiah Mr. Klaas masuk ke Kedai Rantau-mu.', 'success');
+      };
+      if (r.selesai) cine('kl_pulang', [
+        'Mr. Klaas membuka Peti Emas. Di dalamnya hanya ada sebuah bintang perak kecil. Ia memasangnya di lentera tanduk Rudooff, dan lentera itu <b>menyala biru</b>.',
+        '"Di duniaku, tiap rumah yang menolong kami mendapat tamu kecil yang dingin. Jagalah ia baik-baik, Kapten. Di sini ia akan sedikit meleleh di siang hari."',
+        'Kereta itu melaju di atas ombak, lalu terangkat. Lonceng berdenting makin jauh. Untuk pertama kalinya, <b>salju turun di atas Gading</b>.'], lanjut, 2400);
+      else lanjut();
+    }, function (m) { showToast(m, 'error'); });
+  }
+
+  /* ---------- lapau lain: "Tanya soal barang aneh" ---------- */
+  var PETI = {
+    sunda_empire: { w: 'merah', b: 'Serahkan 6 JackDaniels', tk: lapau, hal: [
+      '<p>Mas Bhims berhenti mengelap gelas. "Barang aneh? Lucu kau bertanya, Kapten."</p>',
+      '<p>"Tidak tahu. Tiba-tiba jatuh dari langit, menembus atap gudang. Kusimpan saja, siapa tahu ada yang mencari. Peti merah, berat, ada bunyi lonceng kecil kalau digoyang."</p>',
+      '<p>"Ambillah kalau memang milik temanmu. Tapi atap gudangku perlu diganti, dan tukangnya minta dibayar <b>6 JackDaniels</b>. Jangan tanya kenapa."</p>'] },
+    skitraw: { w: 'biru', b: 'Serahkan 11 Gaharu', tk: lapau, hal: [
+      '<p>Uni Ros mengangkat alis. "Barang aneh? Ado, Kapten."</p>',
+      '<p>"Tiga malam lalu sebuah peti biru jatuh tepat ke dapurku. Rendangku selamat, tapi tutup petinya pecah. Isinya bisa tumpah."</p>',
+      '<p>"Dibuatkan saja tutup baru, biar isinya tak tumpah. Tukang kayu di sini mau, asal dibayar <b>11 gaharu</b>. Kayu harum, katanya, supaya petinya tak bau rendang."</p>'] },
+    bjorneo: { w: 'hitam', b: 'Serahkan 12 Sarang Walet', tk: T.nenek, hal: [
+      '<p>Nenek Ulin duduk di dekat jendela kedai, seperti biasa. "Barang aneh, Nak? Mataku memang sudah tua, tapi belum buta."</p>',
+      '<p>"Seminggu lalu sesuatu jatuh ke puncak mercusuarku. Peti hitam, tersangkut di antara kaca lampu. Lampunya jadi redup separuh malam."</p>',
+      '<p>"Akan kuturunkan, tapi tanganku perlu bantuan anak-anak pemanjat sarang. Upah mereka <b>12 sarang walet</b>. Adil, bukan?"</p>'] },
+    ikn: { w: 'hijau', b: 'Serahkan 77 Senjata', tk: T.anak, hal: [
+      '<p>Seorang anak menarik ujung bajumu sebelum kau sempat bertanya. "Kapten cari peti hijau, ya? Kami tahu! Kami yang menemukannya duluan."</p>',
+      '<p>"Sekarang jadi markas kami. Tapi boleh ditukar." Anak-anak lain berkumpul, wajah mereka terlalu serius untuk usia sekecil itu.</p>',
+      '<p>"Kami minta <b>77 senjata</b>. Kakak-kakak di kamp bilang, musim depan kami harus bisa menjaga diri sendiri."</p>'] }
+  };
+  var SESUDAH = {
+    merah: 'Mas Bhims menunjuk atap gudang yang sudah ditambal. "Sekarang kalau hujan, cuma gosip yang bocor."',
+    biru: 'Uni Ros tertawa. "Tutup gaharu itu harumnya masih tertinggal di dapurku, Kapten."',
+    hitam: '"Lampuku terang lagi, Nak," kata Nenek Ulin. "Semoga pemilik peti itu juga menemukan jalan pulang."',
+    hijau: 'Anak-anak itu sedang menghitung sesuatu di sudut kamp. Saat melihatmu, mereka berhenti dan tersenyum terlalu cepat.'
+  };
+  var BIASA = ['"Barang aneh? Di sini yang aneh cuma harga gula, Kapten."', '"Tak ada yang jatuh dari langit di sini, kecuali hujan. Coba tanya di tempat lain."',
+    '"Peti? Kalau ada peti nyasar, sudah habis dibuka orang pasar, Kapten. Untungnya belum ada."', '"Yang aneh-aneh biasanya di lapau lain. Di sini cuma kopi dan kabar angin."'];
+  function tombolTanya(w) {
+    var d = document.createElement('div'); d.className = 'kl-tanya';
+    d.innerHTML = '<button class="btn btn-ghost-ink btn-sm" type="button">Tanya soal barang aneh</button>';
+    w.appendChild(d);
+    d.querySelector('button').onclick = function () { d.remove(); tanya(w); };
+  }
+  function tanya(w) {
+    var k = PETI[cid()];
+    if (!k) { S5Kartu.buka({ id: 'kl-tanya-x', host: w, tokoh: lapau(), halaman: ['<p>' + BIASA[(MTUtil.hashStr(cid()) >>> 0) % BIASA.length] + '</p>'], tutup: true }); return; }
+    if (punya(k.w)) { S5Kartu.buka({ id: 'kl-tanya-' + k.w + '-ok', host: w, tokoh: k.tk(), halaman: ['<p>' + SESUDAH[k.w] + '</p>'], tutup: true }); return; }
+    S5Kartu.buka({ id: 'kl-tanya-' + k.w, host: w, tokoh: k.tk(), halaman: k.hal, tutup: true, aksi: { label: k.b, fn: function () {
+      call(['ambil', k.w], function () {
+        au('success');
+        var w2 = wadah(state && state.city ? state.city.Name : 'Lapau', 'Lapau');
+        var hal = ['<p>Peti <b>' + k.w + '</b> berpindah ke palkamu. Dari dalamnya terdengar bunyi lonceng kecil, samar sekali.</p>'];
+        if (k.w === 'hijau') hal = ['<p>Anak-anak menggotong peti hijau ke dermaga. Tak satu pun dari mereka tersenyum saat menghitung senjata itu.</p>'];
+        S5Kartu.buka({ id: 'kl-dapat-' + k.w, host: w2, tokoh: k.tk(), halaman: hal, tutup: true, onTutup: function () { segar(); tutupKosong(); } });
+      }, function (m) { showToast(m, 'error'); var w3 = wadah('Lapau', ''); S5Kartu.lupa('kl-tanya-' + k.w); tanya(w3); });
+    } } });
+  }
+
+  /* ---------- Peti Emas dari pancingan ---------- */
+  function emas(r) {
+    if (r && r.klaas && window.state) state.klaas = r.klaas;
+    au('achieve');
+    cine('kl_emas', ['Kailmu menegang. Terlalu berat untuk seekor ikan.', 'Sebuah peti kecil berlapis emas naik dari air, bersinar sendiri. Dinginnya seperti salju, padahal laut ini hangat.'], function () {
+      showToast('Peti Klaas Emas kini di palkamu.', 'success');
+    }, 1600);
+  }
+
+  /* ---------- gosip lapau ---------- */
+  var GOSIP = [null,
+    'Katanya semalam ada pria berbadan besar, berbaju merah menyala, dan berjanggut putih tebal berkeliaran di atas langit. Entah jin angin atau nakhoda salah baca arah.',
+    'Kabar dari perahu nelayan makin aneh: pria berbadan besar berbaju merah dan berjanggut putih itu terlihat menaiki semacam gerobak tanpa layar tepat di atas permukaan laut. Orang-orang pelabuhan sampai melongo.',
+    'Pria berbadan besar berbaju merah itu ternyata bukan hantu laut. Ia terdampar di Kepulauan Gading, sekarang duduk termenung di sudut Rumah Mahjong sambil memegangi daftar gulungan basah.',
+    'Semalam langit putih sebentar. Ada yang bilang mendengar lonceng di atas awan, makin lama makin jauh.'];
+  function pasangGosip() {
+    if (!window.MTGosip || MTGosip.__kl) return;
+    var orig = MTGosip.lines; MTGosip.__kl = true;
+    MTGosip.lines = function (c) {
+      var out = orig.apply(this, arguments) || [], s = st(), g = s && GOSIP[s.gosip];
+      return g ? [g].concat(out.slice(0, 2)) : out;
+    };
+  }
+  pasangGosip();
+
+  /* ---------- kait panel lapau ---------- */
+  wrap_('setModal_', function () {
+    try {
+      if (currentPanel !== 'tavern' || cineOn || !aktif() || !docked()) return;
+      if (cid() === 'gading_island') { mahjong(); return; }
+      var w = host(); if (w) tombolTanya(w);
+    } catch (e) { console.warn('[KLAAS]', e); }
+  });
+
+  return { emas: emas, aktif: aktif };
+})();
+</script>

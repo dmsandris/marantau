@@ -101,6 +101,13 @@ begin
   exception when others then null;
   end;
 
+  -- Event Natal Mr. Klaas (0137): key 'klaas' hanya selama musim event
+  begin
+    v_sv := game.klaas_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('klaas', v_sv); end if;
+  exception when others then null;
+  end;
+
   -- Buku Miss Nansy (0133): key 'nansy' hanya bila mini quest sudah dimulai
   begin
     v_sv := game.lgn_view(v_pid);
