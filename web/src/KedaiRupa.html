@@ -3286,6 +3286,338 @@
   SAKTI.bandar_ungu = function () { };   // "Kartu Terpilih": efeknya hidup di Kartu Mengorbit (bmOrbit) bila set lengkap
 
   /* =====================================================================
+   * Tide v104 · Christmas Set (migrasi 0136). Konsep: KONSEP-Set-Natal-Kedai-Rantau.md bagian 2.
+   * Salju dari negeri di balik kabut. Bagian diam di-cache (texDraw/hullSplit/sprDrawQ); animasi dari g.t; partikel lewat NP().
+   * Aura Salju: sepertiga butir di AURA_U (di belakang lambung) supaya salju terasa berlapis. Kesaktian "Holly Night".
+   * ===================================================================== */
+  var XMC = { merah: '#c4232f', merahTua: '#8f1620', merahMuda: '#e85a5a', holly: '#1f5a3a', hollyTerang: '#2f7a52', hollyGelap: '#123826', emas: '#e7b84a', emasMuda: '#ffe7a3',
+    krem: '#f4ead2', salju: '#f7fbff', bayang: '#c9d9e6', es: '#bfe3f5', esTua: '#8fc3de', kayu: '#8a5a2b', ranting: '#5e3b1f', arang: '#1c1a1f', wortel: '#e8742a', rajut: '#2f7a52' };
+  function xmNight(o) { return Math.max(0, Math.min(1, o.lanterns || 0)); }
+  function xmBintang(c, R, r, n, ca, cb, rim) {   // bintang kertas berlipat: tiap sudut separuh terang, separuh gelap
+    var i, k = n * 2, P = [];
+    for (i = 0; i < k; i++) { var a = -Math.PI / 2 + i * Math.PI / n, rr = i % 2 ? r : R; P.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+    for (i = 0; i < k; i++) { var A = P[i], B = P[(i + 1) % k]; c.fillStyle = i % 2 ? ca : cb; c.beginPath(); c.moveTo(0, 0); c.lineTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.closePath(); c.fill(); }
+    if (rim) { c.strokeStyle = rim; c.lineWidth = Math.max(0.35, R * 0.04); c.lineJoin = 'round'; c.beginPath(); for (i = 0; i < k; i++) c.lineTo(P[i][0], P[i][1]); c.closePath(); c.stroke(); }
+  }
+  function xmFlake(c, x, y, r) {   // kristal salju 6 lengan bercabang (stroke memakai strokeStyle yang sudah diset)
+    c.beginPath();
+    for (var i = 0; i < 6; i++) {
+      var a = i * Math.PI / 3, ex = Math.cos(a) * r, ey = Math.sin(a) * r, mx = Math.cos(a) * r * 0.55, my = Math.sin(a) * r * 0.55;
+      c.moveTo(x, y); c.lineTo(x + ex, y + ey);
+      c.moveTo(x + mx, y + my); c.lineTo(x + mx + Math.cos(a + 0.7) * r * 0.3, y + my + Math.sin(a + 0.7) * r * 0.3);
+      c.moveTo(x + mx, y + my); c.lineTo(x + mx + Math.cos(a - 0.7) * r * 0.3, y + my + Math.sin(a - 0.7) * r * 0.3);
+    }
+    c.stroke();
+  }
+  function xmHolly(c, x, y, s, a, col, vein) {
+    var P = [[-3.6, -1.6], [-2.4, -0.9], [-1.2, -2.2], [0, -1.2], [1.2, -2.2], [2.4, -0.9], [3.6, -1.6], [5, 0], [3.6, 1.6], [2.4, 0.9], [1.2, 2.2], [0, 1.2], [-1.2, 2.2], [-2.4, 0.9], [-3.6, 1.6]];
+    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(-5 * s, 0);
+    for (var i = 0; i < P.length; i++) c.lineTo(P[i][0] * s, P[i][1] * s);
+    c.closePath(); c.fill(); c.strokeStyle = vein; c.lineWidth = 0.3 * s; c.beginPath(); c.moveTo(-4.4 * s, 0); c.lineTo(4.4 * s, 0); c.stroke(); c.restore();
+  }
+  function xmKilau(ctx, x, y, s, al) {
+    if (s <= 0.05 || al <= 0.02) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,250,230,' + Math.min(1, al).toFixed(3) + ')'; ctx.lineWidth = 0.45;
+    ctx.beginPath(); ctx.moveTo(x - 2.6 * s, y); ctx.lineTo(x + 2.6 * s, y); ctx.moveTo(x, y - 2.6 * s); ctx.lineTo(x, y + 2.6 * s); ctx.stroke();
+    glowDot(ctx, x, y, 2.4 * s, '255,240,200', al * 0.6); ctx.restore();
+  }
+
+  /* ---- Layar Bintang Natal ---- */
+  SAIL.layar_bintang_natal = function (ctx, g) {
+    var h = g.yb - g.yt, x0 = g.mx - g.hl - 6, w = g.hl + g.hr + 12, cx = x0 + w / 2, cy = g.yt + 0.52 * h, R = 0.27 * Math.min(w, h * 1.1);
+    texDraw(ctx, 'xm_layar|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + tintKey(g), x0 - 4, g.yt - 6, w + 8, h + 14, function (c) {
+      var i;
+      c.fillStyle = g.L(XMC.krem, 0.98); c.fillRect(x0, g.yt - 3, w, h + 8);
+      c.fillStyle = g.L('#e2d3b0', 0.55); for (i = 1; i < 5; i++) c.fillRect(x0 + i * w / 5 - 0.3, g.yt - 3, 0.6, h + 8);   // lipatan kain
+      c.strokeStyle = g.L('#ffffff', 0.7); c.lineWidth = 0.35;   // butir salju tercetak samar
+      for (i = 0; i < 16; i++) { var fx = x0 + 4 + seeded(i + 40) * (w - 8), fy = g.yt + 6 + seeded(i + 70) * (h - 8); if (Math.hypot(fx - cx, fy - cy) < R * 1.2) continue; xmFlake(c, fx, fy, 1.1 + seeded(i + 90) * 1.3); }
+      c.fillStyle = g.L(XMC.merah); c.fillRect(x0, g.yb + 1.2, w, 2.4); c.fillStyle = g.L(XMC.emas); c.fillRect(x0, g.yb + 0.6, w, 0.6); c.fillRect(x0, g.yb + 3.6, w, 0.4);   // pita bawah
+      c.strokeStyle = g.L(XMC.hollyGelap); c.lineWidth = 0.6; c.beginPath(); c.moveTo(x0, g.yt - 1);   // untaian holly tepi atas
+      for (i = 1; i <= 8; i++) c.quadraticCurveTo(x0 + (i - 0.5) * w / 8, g.yt + 3, x0 + i * w / 8, g.yt - 1);
+      c.stroke();
+      for (i = 0; i < 8; i++) {
+        var lx = x0 + (i + 0.5) * w / 8, ly = g.yt + 1.6;
+        xmHolly(c, lx - 1.7, ly, 0.42, 0.45, g.L(XMC.holly), g.L(XMC.hollyTerang)); xmHolly(c, lx + 1.7, ly, 0.42, -0.45 + Math.PI, g.L(XMC.hollyTerang), g.L(XMC.holly));
+        c.fillStyle = g.L(XMC.merah); c.beginPath(); c.arc(lx - 0.6, ly + 1, 0.65, 0, 6.3); c.arc(lx + 0.6, ly + 1.1, 0.65, 0, 6.3); c.fill(); c.beginPath(); c.arc(lx, ly + 0.1, 0.65, 0, 6.3); c.fill();
+        c.fillStyle = g.L('#ffd0c8', 0.8); c.fillRect(lx - 0.8, ly + 0.7, 0.3, 0.3);
+      }
+      c.save(); c.translate(cx, cy);   // bintang kertas 8 sudut
+      c.save(); c.translate(R * 0.04, R * 0.06); xmBintang(c, R, R * 0.46, 8, 'rgba(60,30,10,0.14)', 'rgba(60,30,10,0.14)', null); c.restore();
+      xmBintang(c, R, R * 0.46, 8, g.L(XMC.merah), g.L(XMC.merahTua), g.L(XMC.emas));
+      c.rotate(Math.PI / 8); xmBintang(c, R * 0.44, R * 0.22, 8, g.L(XMC.emasMuda), g.L(XMC.emas), null); c.rotate(-Math.PI / 8);
+      c.fillStyle = g.L(XMC.krem); c.beginPath(); c.arc(0, 0, R * 0.08, 0, 6.3); c.fill();
+      c.restore();
+    });
+    var pul = 0.5 + 0.5 * Math.sin(g.t * 1.6), tip = Math.floor(g.t / 0.45) % 8, f = (g.t % 0.45) / 0.45, a = -Math.PI / 2 + tip * Math.PI / 4, s = Math.sin(f * Math.PI);
+    if (R > 5) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowDot(ctx, cx, cy, R * 1.1, '255,190,110', 0.1 + 0.1 * pul); ctx.restore(); }
+    xmKilau(ctx, cx + Math.cos(a) * R, cy + Math.sin(a) * R, 1.1 * s, 0.9 * s);
+  };
+  SAIL_BASE.layar_bintang_natal = '#f4ead2';
+  SAIL_MINI.layar_bintang_natal = function (ctx, g, x, y, s) { ctx.translate(x, y); ctx.scale(s, s); xmBintang(ctx, 5, 2.3, 8, g.L(XMC.merah), g.L(XMC.merahTua), g.L(XMC.emas)); };
+
+  /* ---- Lambung Pita Kado ---- */
+  var XM_BOHLAM = [], XM_WARNA = ['255,70,70', '90,225,120', '255,205,90', '110,170,255'];
+  (function () { for (var i = 0; i < 14; i++) { var bx = -60 + i * 120 / 13, sg = ((bx + 60) / 20) % 1; XM_BOHLAM.push([bx, -24 + Math.sin(sg * Math.PI) * 3.2]); } })();
+  HULL.lambung_pita_kado = function (ctx, o, g) { hullSplit(ctx, o, g, 'lambung_pita_kado'); };
+  HULL_S.lambung_pita_kado = function (ctx, o, g) {
+    var bg = ctx.createLinearGradient(0, -30, 0, 22), i, x;
+    bg.addColorStop(0, g.L(XMC.hollyTerang, 0.98)); bg.addColorStop(0.45, g.L(XMC.holly, 0.98)); bg.addColorStop(1, g.L(XMC.hollyGelap, 0.98));
+    ctx.fillStyle = bg; ctx.fillRect(-64, -30, 128, 52);
+    ctx.fillStyle = g.L('#0c2a1a', 0.35); for (var pl = -21; pl < 10; pl += 4.6) ctx.fillRect(-64, pl, 128, 0.45);   // papan
+    ctx.strokeStyle = g.L(XMC.emas, 0.4); ctx.lineWidth = 0.3;   // motif salju emas kecil
+    for (i = 0; i < 18; i++) { x = -58 + (i % 9) * 14 + (i > 8 ? 7 : 0); var y = i > 8 ? -3 : -20; if (Math.abs(x + 26) < 6 || Math.abs(x - 30) < 6) continue; xmFlake(ctx, x, y, 1.5); }
+    function pita(x0, y0, w, hh, vert) {
+      ctx.fillStyle = g.L(XMC.merah); ctx.fillRect(x0, y0, w, hh);
+      ctx.fillStyle = g.L(XMC.merahTua); if (vert) { ctx.fillRect(x0, y0, 0.9, hh); ctx.fillRect(x0 + w - 0.9, y0, 0.9, hh); } else { ctx.fillRect(x0, y0, w, 0.9); ctx.fillRect(x0, y0 + hh - 0.9, w, 0.9); }
+      ctx.fillStyle = g.L(XMC.merahMuda, 0.6); if (vert) ctx.fillRect(x0 + w * 0.35, y0, 0.6, hh); else ctx.fillRect(x0, y0 + hh * 0.35, w, 0.6);
+      ctx.fillStyle = g.L(XMC.emas, 0.85); if (vert) { ctx.fillRect(x0 + 1.2, y0, 0.35, hh); ctx.fillRect(x0 + w - 1.55, y0, 0.35, hh); } else { ctx.fillRect(x0, y0 + 1.2, w, 0.35); ctx.fillRect(x0, y0 + hh - 1.55, w, 0.35); }
+    }
+    pita(-64, -15, 128, 6, false); pita(-29.5, -30, 7, 40, true); pita(26.5, -30, 7, 40, true);
+    ctx.fillStyle = g.L(XMC.merahTua, 0.5); ctx.fillRect(-29.5, -15, 7, 6); ctx.fillRect(26.5, -15, 7, 6);   // simpul silang
+    ctx.save(); ctx.translate(-46, -19);   // pita simpul besar dekat buritan
+    ctx.fillStyle = g.L(XMC.merah);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-3, 9); ctx.lineTo(-1.4, 8); ctx.lineTo(-0.2, 10); ctx.lineTo(1.2, 1); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0.6, 0); ctx.lineTo(4.6, 8.6); ctx.lineTo(3, 8); ctx.lineTo(2.2, 9.8); ctx.lineTo(-0.4, 1); ctx.closePath(); ctx.fill();
+    [-1, 1].forEach(function (sd) {
+      ctx.save(); ctx.rotate(sd * 0.55); ctx.fillStyle = g.L(XMC.merah); ctx.beginPath(); ctx.ellipse(sd * 5, 0, 5.4, 3, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = g.L(XMC.merahTua); ctx.beginPath(); ctx.ellipse(sd * 4.6, 0.4, 3, 1.4, 0, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = g.L(XMC.merahMuda, 0.7); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.ellipse(sd * 5, -0.4, 4.8, 2.4, 0, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); ctx.restore();
+    });
+    ctx.fillStyle = g.L(XMC.merahTua); ctx.beginPath(); ctx.ellipse(0, 0, 2, 2.4, 0, 0, 6.3); ctx.fill(); ctx.fillStyle = g.L(XMC.merah); ctx.beginPath(); ctx.ellipse(-0.3, -0.3, 1.4, 1.8, 0, 0, 6.3); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = g.L('#0b2418', 0.95); ctx.fillRect(-64, 10, 128, 12);   // garis air
+    ctx.fillStyle = g.L(XMC.emas); ctx.fillRect(-64, 9.4, 128, 0.6);
+    ctx.strokeStyle = g.L('#1b1a14'); ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(-60, -24);   // kabel lampu melengkung antar kait
+    for (x = -40; x <= 60; x += 20) ctx.quadraticCurveTo(x - 10, -24 + 6.4, x, -24);
+    ctx.stroke();
+    ctx.fillStyle = g.L(XMC.emas); for (x = -60; x <= 60; x += 20) { ctx.beginPath(); ctx.arc(x, -24, 0.7, 0, 6.3); ctx.fill(); }
+    ctx.fillStyle = g.L('#2a2a22'); for (i = 0; i < 14; i++) ctx.fillRect(XM_BOHLAM[i][0] - 0.45, XM_BOHLAM[i][1] - 0.2, 0.9, 0.9);
+  };
+  HULL_D.lambung_pita_kado = function (ctx, o, g) {
+    var night = xmNight(o), all = hasSakti(o, 'christmas') && (g.t % 12) < 0.6, i;
+    for (i = 0; i < 14; i++) {   // badan bohlam redup
+      var b = XM_BOHLAM[i], col = XM_WARNA[i % 4];
+      ctx.fillStyle = 'rgba(' + col + ',0.5)'; ctx.beginPath(); ctx.ellipse(b[0], b[1] + 1.6, 0.85, 1.15, 0, 0, 6.3); ctx.fill();
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < 14; i++) {
+      var bb = XM_BOHLAM[i], cc = XM_WARNA[i % 4], s = Math.sin(g.t * 3.2 - i * 0.9), v = all ? 1 : Math.max(0, s) * Math.max(0, s);
+      if (v < 0.03) continue;
+      ctx.fillStyle = 'rgba(' + cc + ',' + (0.75 * v).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(bb[0], bb[1] + 1.6, 0.85, 1.15, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.6 * v).toFixed(3) + ')'; ctx.fillRect(bb[0] - 0.25, bb[1] + 1, 0.4, 0.5);
+      if (night > 0.1 && v > 0.4) glowDot(ctx, bb[0], bb[1] + 1.6, 3.8, cc, 0.45 * v * night);
+    }
+    ctx.restore();
+  };
+
+  /* ---- Aura Salju Pertama ---- */
+  function xmSalju(ctx, o, g, back) {
+    var M = g.M, top = 0, i, night = xmNight(o), q = pxQ(ctx);
+    for (i = 0; i < M.length; i++) top = Math.min(top, M[i].top);
+    var y0 = top - 34, H = 10 - y0, n = NP(22) + (hasSakti(o, 'christmas') ? NP(8) : 0), rgb = night > 0.4 ? '228,240,255' : '250,252,255';
+    for (i = 0; i < n; i++) {
+      if ((i % 3 === 0) !== back) continue;
+      var sp = 9 + seeded(i) * 8, d = (g.t * sp + seeded(i + 11) * H) % H, y = y0 + d, x = -92 + seeded(i + 23) * 184 + Math.sin(g.t * 0.9 + i * 1.7) * 4;
+      var fade = Math.min(1, (H - d) / 12) * Math.min(1, d / 10), a = (back ? 0.4 : 0.9) * fade * (0.65 + 0.35 * night);
+      if (a < 0.03) continue;
+      if (!back && i % 7 === 4) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(g.t * 0.7 + i); ctx.globalAlpha = a;
+        sprDrawQ(ctx, q, 'xm_kristal|' + tintKey(g), 8, 8, function (c) { c.strokeStyle = g.L(XMC.salju); c.lineWidth = 0.55; c.lineCap = 'round'; xmFlake(c, 0, 0, 3.2); });
+        ctx.restore(); continue;
+      }
+      ctx.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, (back ? 0.55 : 0.8) + seeded(i + 5) * 0.75, 0, 6.3); ctx.fill();
+    }
+  }
+  AURA_U.aura_salju_pertama = function (ctx, o, g) { xmSalju(ctx, o, g, true); };
+  AURA.aura_salju_pertama = function (ctx, o, g) {
+    if (o.reflect) return;
+    var M = g.M, i;
+    for (i = 0; i < M.length; i++) {   // salju menumpuk di pucuk tiang
+      var m = M[i]; ctx.fillStyle = g.L(XMC.salju, 0.95); ctx.beginPath(); ctx.ellipse(m.x, m.top + 0.4, 2.6, 1.3, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = g.L(XMC.bayang, 0.8); ctx.beginPath(); ctx.ellipse(m.x + 0.6, m.top + 0.5, 1.8, 0.5, 0, 0, Math.PI); ctx.fill();
+    }
+    xmSalju(ctx, o, g, false);
+  };
+
+  /* ---- Jejak Kristal Es ---- */
+  function xmEs(c, g, v) {   // keping es: poligon tak beraturan, sisi terang di atas, retakan
+    var P = [], k, n = 6;
+    for (k = 0; k < n; k++) { var a = k / n * 6.2832 + seeded(v * 13 + k) * 0.5, r = 3.4 + seeded(v * 7 + k + 30) * 2; P.push([Math.cos(a) * r * 1.2, Math.sin(a) * r * 0.8]); }
+    var gr = c.createLinearGradient(-5, -4, 5, 4); gr.addColorStop(0, g.L('#ffffff', 0.95)); gr.addColorStop(0.5, g.L(XMC.es, 0.9)); gr.addColorStop(1, g.L(XMC.esTua, 0.85));
+    c.fillStyle = gr; c.beginPath(); for (k = 0; k < n; k++) c.lineTo(P[k][0], P[k][1]); c.closePath(); c.fill();
+    c.strokeStyle = g.L('#ffffff', 0.9); c.lineWidth = 0.4; c.beginPath(); c.moveTo(P[3][0], P[3][1]); c.lineTo(P[4][0], P[4][1]); c.lineTo(P[5][0], P[5][1]); c.stroke();
+    c.strokeStyle = g.L(XMC.esTua, 0.9); c.lineWidth = 0.3; c.beginPath(); c.moveTo(P[v % n][0] * 0.8, P[v % n][1] * 0.8); c.lineTo(0.4, -0.2); c.lineTo(P[(v + 3) % n][0] * 0.7, P[(v + 3) % n][1] * 0.7); c.moveTo(0.4, -0.2); c.lineTo(P[(v + 1) % n][0] * 0.5, P[(v + 1) % n][1] * 0.5); c.stroke();
+  }
+  JEJAK.jejak_kristal_es = function (ctx, o, g) {
+    if (o.reflect) return;
+    var mv = moving(o), len = 50 + 70 * mv, n = NP(9), i, q = pxQ(ctx);
+    ctx.save();
+    var gr = ctx.createLinearGradient(-60, 0, -60 - len, 0); gr.addColorStop(0, g.L(XMC.es, 0.45)); gr.addColorStop(1, g.L(XMC.es, 0));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-58, 3); ctx.quadraticCurveTo(-60 - len * 0.5, 0, -60 - len, 5); ctx.quadraticCurveTo(-60 - len * 0.5, 11, -58, 8); ctx.closePath(); ctx.fill();   // lapisan beku tipis
+    for (i = 0; i < n; i++) {
+      var ph = (g.t * (0.22 + 0.3 * mv) + i / n) % 1, x = -62 - ph * len, y = 5.5 + (seeded(i) - 0.5) * 7 * (0.3 + ph), s = (1.05 - 0.55 * ph) * (0.75 + seeded(i + 3) * 0.5), v = i % 4;
+      ctx.save(); ctx.translate(x, y); ctx.rotate((seeded(i + 7) - 0.5) * 0.8); ctx.scale(s, s * 0.6); ctx.globalAlpha = Math.min(1, (1 - ph) * 1.5) * 0.92;
+      sprDrawQ(ctx, q, 'xm_es|' + v + '|' + tintKey(g), 13, 10, function (c) { xmEs(c, g, v); });
+      ctx.restore();
+      if (v === 0) { var tw = Math.abs(Math.sin(g.t * 3 + i)) * (1 - ph); xmKilau(ctx, x + 1, y - 1.2, 1.2 * tw, 0.85 * tw); }
+    }
+    ctx.restore();
+  };
+
+  /* ---- Lambang Cemara Berlampu ---- */
+  var XM_LAMPU = [[-7.5, 6], [-3, 7.4], [2, 6.8], [7, 5.4], [-5.5, -0.4], [0, 0.8], [5, -0.6], [-3, -6.6], [2.4, -7.2], [0, -11]];
+  function xmCemara(c, g) {   // sprite 26x32 berpusat (0,0), dasar bak di y=16
+    var i;
+    c.fillStyle = g.L(XMC.kayu); c.beginPath(); c.moveTo(-5.5, 10.6); c.lineTo(5.5, 10.6); c.lineTo(4.4, 16); c.lineTo(-4.4, 16); c.closePath(); c.fill();   // bak kayu
+    c.fillStyle = g.L('#6b4423'); c.fillRect(-5.2, 12.4, 10.4, 0.6); c.fillRect(-4.8, 14.4, 9.6, 0.6);
+    c.fillStyle = g.L(XMC.emas); c.fillRect(-5.6, 10.4, 11.2, 0.8);
+    c.fillStyle = g.L('#4a2e18'); c.fillRect(-1, 8, 2, 3);   // batang
+    var T = [[9, -1.5, 11.5], [2.4, -8, 9], [-4.4, -14.4, 6.2]];   // [bawah, puncak, setengah lebar]
+    for (i = 0; i < 3; i++) {
+      var yb = T[i][0], yt = T[i][1], hw = T[i][2], k;
+      c.fillStyle = g.L(XMC.hollyGelap); c.beginPath(); c.moveTo(0, yt);
+      for (k = 0; k <= 6; k++) { var xx = hw - k * hw / 3; c.lineTo(xx, yb + (k % 2 ? -1.6 : 0)); }
+      c.closePath(); c.fill();
+      c.fillStyle = g.L(XMC.hollyTerang); c.beginPath(); c.moveTo(0, yt); for (k = 3; k <= 6; k++) c.lineTo(hw - k * hw / 3, yb + (k % 2 ? -1.6 : 0)); c.lineTo(-hw * 0.15, yb - 1); c.closePath(); c.fill();
+      c.fillStyle = g.L(XMC.salju, 0.85); for (k = 0; k < 3; k++) { c.beginPath(); c.ellipse(-hw + 1.6 + k * hw * 0.72, yb - 0.6 - (k % 2) * 1.2, 1.4, 0.55, 0, 0, 6.3); c.fill(); }
+      c.strokeStyle = g.L(XMC.emas, 0.95); c.lineWidth = 0.55; c.beginPath(); c.moveTo(-hw * 0.82, yb - 2.2); c.quadraticCurveTo(0, yb + 0.6 - (yb - yt) * 0.18, hw * 0.8, yb - (yb - yt) * 0.55); c.stroke();   // rumbai emas
+    }
+    var B = [[-6, 3.6, XMC.merah], [4.6, 2.6, '#2e5fa8'], [-2.4, -3.6, XMC.emas], [3.4, -4.4, XMC.merah], [-1, 6, XMC.emas], [7.6, 7.2, XMC.merah], [-8.6, 7.6, '#2e5fa8'], [1, -10, XMC.merah]];
+    for (i = 0; i < B.length; i++) { c.fillStyle = g.L(B[i][2]); c.beginPath(); c.arc(B[i][0], B[i][1], 1.05, 0, 6.3); c.fill(); c.fillStyle = g.L('#ffffff', 0.75); c.beginPath(); c.arc(B[i][0] - 0.35, B[i][1] - 0.35, 0.32, 0, 6.3); c.fill(); }
+  }
+  function xmKado(ctx, g, x, y, w, hh, col, pita, rot) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = g.L(col); ctx.fillRect(-w / 2, -hh, w, hh);
+    ctx.fillStyle = g.L('#000000', 0.18); ctx.fillRect(w / 2 - w * 0.28, -hh, w * 0.28, hh);
+    ctx.fillStyle = g.L(pita); ctx.fillRect(-0.5, -hh, 1, hh); ctx.fillRect(-w / 2, -hh * 0.55, w, 0.9);
+    ctx.beginPath(); ctx.ellipse(-1.2, -hh - 0.6, 1.3, 0.8, -0.4, 0, 6.3); ctx.ellipse(1.2, -hh - 0.6, 1.3, 0.8, 0.4, 0, 6.3); ctx.fill();
+    ctx.restore();
+  }
+  LAMBANG.lambang_cemara_lampu = function (ctx, o, g) {
+    var x = -8, y = g.deckY != null ? g.deckY : -24, q = pxQ(ctx), mv = moving(o), night = xmNight(o), all = hasSakti(o, 'christmas') && (g.t % 12) < 0.6, i;
+    ctx.save(); ctx.translate(x, y - 16); sprDrawQ(ctx, q, 'xm_cemara|' + tintKey(g), 26, 32, function (c) { xmCemara(c, g); }); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < XM_LAMPU.length; i++) {
+      var p = XM_LAMPU[i], s = Math.sin(g.t * 2.6 - i * 1.3), v = all ? 1 : 0.15 + 0.85 * Math.max(0, s), col = XM_WARNA[(i + 1) % 4];
+      ctx.fillStyle = 'rgba(' + col + ',' + (0.85 * v).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x + p[0], y - 16 + p[1], 0.65, 0, 6.3); ctx.fill();
+      if (v > 0.5 && night > 0.15) glowDot(ctx, x + p[0], y - 16 + p[1], 2.2 + 1.8 * night, col, (0.25 + 0.35 * night) * v);
+    }
+    var pl = 0.5 + 0.5 * Math.sin(g.t * 2.2);
+    glowDot(ctx, x, y - 31, 6 + 3 * night, '255,220,130', 0.3 + 0.25 * pl + 0.2 * night);
+    ctx.restore();
+    ctx.save(); ctx.translate(x, y - 31); ctx.rotate(Math.sin(g.t * 0.8) * 0.06);
+    sprDrawQ(ctx, q, 'xm_bintang5', 9, 9, function (c) { xmBintang(c, 3.8, 1.6, 5, XMC.emasMuda, XMC.emas, '#a8792a'); });   // bintang bercahaya: warna mentah, tidak digelapkan malam
+    ctx.restore();
+    var wob = 0.07 * mv;
+    xmKado(ctx, g, x - 9.5, y, 5.2, 4.4, XMC.merah, XMC.emas, Math.sin(g.t * 6) * wob);
+    xmKado(ctx, g, x + 8.6, y, 4.4, 3.6, '#2e5fa8', XMC.salju, Math.sin(g.t * 6 + 1.3) * wob);
+  };
+
+  /* ---- Penghuni Pak Salju ---- */
+  function xmBola(c, g, x, y, rx, ry) {
+    var gr = c.createRadialGradient(x - rx * 0.35, y - ry * 0.4, rx * 0.1, x, y, Math.max(rx, ry));
+    gr.addColorStop(0, g.L('#ffffff')); gr.addColorStop(0.7, g.L(XMC.salju)); gr.addColorStop(1, g.L(XMC.bayang));
+    c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 6.3); c.fill();
+  }
+  function xmSaljuBadan(c, g, leleh) {   // sprite 24x32 berpusat (0,0); kaki di y=+15
+    var d = leleh ? 1 : 0, i;
+    c.fillStyle = 'rgba(20,30,50,0.22)'; c.beginPath(); c.ellipse(0, 15, 8.5 + d * 1.5, 1.3, 0, 0, 6.3); c.fill();
+    if (leleh) { c.fillStyle = g.L(XMC.es, 0.55); c.beginPath(); c.ellipse(1.2, 15.1, 9.5, 1.3, 0, 0, 6.3); c.fill(); }
+    xmBola(c, g, 0, 9.4 + d * 0.9, 6.2 + d * 0.9, 5.8 - d * 0.7);
+    xmBola(c, g, 0.2 * d, 0.6 + d * 1.1, 4.6, 4.4 - d * 0.3);
+    xmBola(c, g, 0.5 * d, -6.6 + d * 1.4, 3.5, 3.4);
+    if (leleh) { c.fillStyle = g.L(XMC.salju); [[-5, 12.6], [4.6, 13], [-2, 14]].forEach(function (p) { c.beginPath(); c.moveTo(p[0] - 0.7, p[1] - 1); c.quadraticCurveTo(p[0], p[1] + 1.6, p[0] + 0.7, p[1] - 1); c.fill(); }); }
+    else { c.fillStyle = g.L(XMC.es, 0.7); c.beginPath(); c.arc(-3.2, 6.6, 0.4, 0, 6.3); c.arc(2.4, -1.6, 0.35, 0, 6.3); c.arc(-1.6, -8, 0.3, 0, 6.3); c.fill(); }
+    var hy = -6.6 + d * 1.4, hx = 0.5 * d;
+    c.fillStyle = g.L(XMC.arang); [[-1.2, -0.7], [1.3, -0.7]].forEach(function (p) { c.beginPath(); c.arc(hx + p[0], hy + p[1], 0.45, 0, 6.3); c.fill(); });   // mata
+    for (i = 0; i < 5; i++) { var a = 0.35 + i * 0.6; c.beginPath(); c.arc(hx + Math.cos(a) * 1.8 * (i % 4 ? 1 : 0.95) - 0.4 + 0.4, hy + 0.5 + Math.sin(a) * 0.9 + 0.6, 0.25, 0, 6.3); c.fill(); }   // senyum
+    c.fillStyle = g.L(XMC.wortel); c.beginPath(); c.moveTo(hx + 0.4, hy - 0.2); c.lineTo(hx + 4.6, hy + 0.5 + d * 0.8); c.lineTo(hx + 0.4, hy + 0.7); c.closePath(); c.fill();   // hidung wortel
+    c.strokeStyle = g.L('#b5531a'); c.lineWidth = 0.25; c.beginPath(); c.moveTo(hx + 1.6, hy - 0.05); c.lineTo(hx + 1.7, hy + 0.6); c.moveTo(hx + 2.8, hy + 0.15); c.lineTo(hx + 2.9, hy + 0.7); c.stroke();
+    c.fillStyle = g.L(XMC.arang); [[0, 0], [0.1, 2.4], [0.2, 7.6], [0.3, 10.4]].forEach(function (p) { c.beginPath(); c.arc(0.2 * d + p[0], p[1] + d * 1.1, 0.5, 0, 6.3); c.fill(); });   // kancing
+    c.save(); c.translate(hx, hy); c.rotate(leleh ? 0.22 : 0.08);   // topi rajut hijau
+    c.fillStyle = g.L(XMC.rajut); c.beginPath(); c.moveTo(-3.6, -1.8); c.quadraticCurveTo(-3, -6.8, 0.6, -6.4); c.quadraticCurveTo(3.6, -5.6, 3.6, -1.8); c.closePath(); c.fill();
+    c.strokeStyle = g.L(XMC.hollyGelap, 0.6); c.lineWidth = 0.3; for (i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 1.2, -2); c.lineTo(i * 0.9, -5.6); c.stroke(); }
+    c.fillStyle = g.L(XMC.merah); c.fillRect(-3.9, -2.6, 7.8, 1.5);
+    c.fillStyle = g.L(XMC.salju); for (i = 0; i < 6; i++) c.fillRect(-3.6 + i * 1.3, -2.2, 0.6, 0.6);
+    c.fillStyle = g.L('#ffffff'); c.beginPath(); c.arc(0.8, -6.8, 1.35, 0, 6.3); c.fill(); c.fillStyle = g.L(XMC.bayang); c.beginPath(); c.arc(1.1, -6.5, 0.7, 0, 6.3); c.fill();
+    c.restore();
+    var ny = -3 + d * 1.2;   // syal di leher
+    c.fillStyle = g.L(XMC.merah); c.beginPath(); c.ellipse(0.3 * d, ny, 3.9, 1.3, 0, 0, 6.3); c.fill();
+    c.fillStyle = g.L(XMC.salju, 0.9); c.fillRect(-2.6, ny - 0.9, 0.7, 1.8); c.fillRect(-0.4, ny - 1.1, 0.7, 2.2); c.fillRect(1.8, ny - 0.9, 0.7, 1.8);
+    c.strokeStyle = g.L(XMC.ranting); c.lineWidth = 0.7; c.lineCap = 'round';   // lengan kiri (diam)
+    c.beginPath(); c.moveTo(-4.2, 0 + d); c.lineTo(-9, -3.6 + d); c.moveTo(-7.6, -2.6 + d); c.lineTo(-8.4, -5 + d); c.moveTo(-9, -3.6 + d); c.lineTo(-10.4, -3.2 + d); c.stroke();
+  }
+  PENGHUNI.penghuni_pak_salju = function (ctx, o, g) {
+    var x = 30, y = g.deckY != null ? g.deckY : -24, night = xmNight(o), mv = moving(o), q = pxQ(ctx), beku = Math.max(0, Math.min(1, (night - 0.25) / 0.35)), d = 1 - beku, i;
+    ctx.save(); ctx.translate(x, y - 15);
+    if (beku < 1) sprDrawQ(ctx, q, 'xm_salju|1|' + tintKey(g), 24, 32, function (c) { xmSaljuBadan(c, g, true); });
+    if (beku > 0) { ctx.globalAlpha = beku; sprDrawQ(ctx, q, 'xm_salju|0|' + tintKey(g), 24, 32, function (c) { xmSaljuBadan(c, g, false); }); ctx.globalAlpha = 1; }
+    var w = g.t % 6, ang = -0.75 + (w < 1.8 ? Math.sin(w * 11) * 0.38 * Math.sin(w / 1.8 * Math.PI) : 0), sx = 4.2, sy = d;   // lengan kanan melambai
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang); ctx.strokeStyle = g.L(XMC.ranting); ctx.lineWidth = 0.7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(6, 0); ctx.moveTo(4.4, 0); ctx.lineTo(5.6, -1.6); ctx.moveTo(6, 0); ctx.lineTo(7.4, 0.6); ctx.moveTo(6, 0); ctx.lineTo(7.2, -1); ctx.stroke(); ctx.restore();
+    var ny = -3 + d * 1.2, fl = 0.4 + 1.6 * mv;   // ekor syal berkibar
+    ctx.fillStyle = g.L(XMC.merah); ctx.beginPath(); ctx.moveTo(1.4, ny + 0.4);
+    var P = [];
+    for (i = 1; i <= 4; i++) { var u = i / 4; P.push([1.8 + u * 1.2 - mv * u * 4 + Math.sin(g.t * 7 - i) * fl * u * 0.6, ny + 0.4 + u * 6.4 * (1 - 0.45 * mv)]); }
+    for (i = 0; i < 4; i++) ctx.lineTo(P[i][0], P[i][1]);
+    for (i = 3; i >= 0; i--) ctx.lineTo(P[i][0] + 1.6, P[i][1] - 0.2);
+    ctx.lineTo(3.2, ny + 0.2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = g.L(XMC.salju, 0.9); ctx.fillRect(P[1][0] + 0.2, P[1][1] - 0.3, 1.2, 0.6); ctx.fillRect(P[3][0] + 0.2, P[3][1] - 0.3, 1.2, 0.6);
+    if (beku < 0.5) { var dr = (g.t % 3) / 3; ctx.fillStyle = g.L(XMC.es, 0.85 * (1 - dr)); ctx.beginPath(); ctx.ellipse(4.6, 12.4 + dr * 3, 0.45, 0.65, 0, 0, 6.3); ctx.fill(); }   // tetes leleh
+    else { var gk = Math.floor(g.t / 1.8) % 4, gf = (g.t % 1.8) / 1.8, GP = [[-3, 7], [2.6, -1], [-1.6, -8.6], [4, 10]]; xmKilau(ctx, GP[gk][0], GP[gk][1], 0.9 * Math.sin(gf * Math.PI), 0.8 * beku * Math.sin(gf * Math.PI)); }
+    if (hasSakti(o, 'christmas') && night > 0.3) {   // Holly Night: lentera kecil di tangan kiri
+      var lx = -10.2, ly = -2.4 + d;
+      ctx.strokeStyle = g.L(XMC.emas); ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(lx + 0.4, ly - 1.4); ctx.lineTo(lx, ly); ctx.stroke();
+      ctx.fillStyle = g.L('#7a5a20'); ctx.fillRect(lx - 1.1, ly, 2.2, 0.5); ctx.fillRect(lx - 1.1, ly + 2.9, 2.2, 0.5);
+      ctx.fillStyle = 'rgba(255,214,120,0.95)'; ctx.fillRect(lx - 0.8, ly + 0.5, 1.6, 2.4);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowDot(ctx, lx, ly + 1.7, 7, '255,200,110', 0.45 * night); ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  /* ---- Kesaktian "Holly Night" ---- */
+  SAKTI.christmas = function (ctx, o, g) {
+    if (o.reflect) return;
+    var m = tkTinggi(g), q = pxQ(ctx), night = xmNight(o), p = 0.5 + 0.5 * Math.sin(g.t * 1.4);
+    ctx.save(); ctx.translate(m.x, m.top - 20);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowDot(ctx, 0, 0, 15 + 7 * night, '255,215,140', 0.22 + 0.2 * p + 0.25 * night); ctx.restore();
+    ctx.rotate(Math.sin(g.t * 0.5) * 0.1);
+    sprDrawQ(ctx, q, 'xm_bintangbesar', 18, 18, function (c) { xmBintang(c, 8, 3.2, 8, XMC.emasMuda, XMC.emas, '#fff4d0'); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, 1, 0, 6.3); c.fill(); });
+    ctx.restore();
+    if (night > 0.6) {   // lonceng malam: tiap 45 dtk saat malam berayun, gelombang cahaya emas
+      var b = g.t % 45;
+      if (b < 3) {
+        var k = 1 - b / 3, bx = m.x + 5, by = m.top + 12;
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(b * 7) * 0.5 * k);
+        ctx.strokeStyle = g.L(XMC.emas); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.fillStyle = g.L(XMC.emas); ctx.beginPath(); ctx.moveTo(-1.8, 3.4); ctx.quadraticCurveTo(-1.8, 0, 0, 0); ctx.quadraticCurveTo(1.8, 0, 1.8, 3.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = g.L('#a8792a'); ctx.beginPath(); ctx.arc(0, 3.6, 0.55, 0, 6.3); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.strokeStyle = 'rgba(255,215,130,' + (0.45 * k).toFixed(3) + ')'; ctx.lineWidth = 1; var rr = 20 + (1 - k) * 60;
+        ctx.beginPath(); ctx.ellipse(0, -20, rr, rr * 0.45, 0, 0, 6.3); ctx.stroke(); ctx.restore();
+      }
+    }
+  };
+  function xmKereta(c, g) {   // siluet kereta + Rudooff (bergerak ke kiri), sprite 34x14 berpusat (0,0)
+    c.fillStyle = 'rgba(22,32,58,1)'; c.strokeStyle = 'rgba(22,32,58,1)'; c.lineCap = 'round';
+    c.beginPath(); c.ellipse(-10, 0, 4.4, 1.8, 0, 0, 6.3); c.fill();   // Rudooff
+    c.lineWidth = 0.7; c.beginPath(); c.moveTo(-13, 1.4); c.lineTo(-14.4, 4.6); c.moveTo(-12, 1.4); c.lineTo(-11.6, 4.4); c.moveTo(-8, 1.4); c.lineTo(-9, 4.6); c.moveTo(-7, 1.4); c.lineTo(-6.2, 4.4); c.stroke();
+    c.beginPath(); c.moveTo(-13.6, -0.6); c.lineTo(-15.6, -3.4); c.stroke(); c.beginPath(); c.ellipse(-16.4, -3.8, 1.6, 1.1, -0.3, 0, 6.3); c.fill();
+    c.lineWidth = 0.5; c.beginPath(); c.moveTo(-16.4, -4.6); c.lineTo(-16, -7.6); c.lineTo(-17.4, -9); c.moveTo(-16.1, -6.4); c.lineTo(-14.6, -7.8); c.moveTo(-16.8, -4.6); c.lineTo(-18, -7); c.lineTo(-19.4, -7.4); c.stroke();
+    c.lineWidth = 0.35; c.beginPath(); c.moveTo(-6, 0); c.lineTo(3, -0.4); c.stroke();   // tali kekang
+    c.beginPath(); c.moveTo(3, -2); c.lineTo(13, -2); c.lineTo(14, -5.4); c.lineTo(12, -4); c.lineTo(11, 2.4); c.lineTo(4, 2.4); c.closePath(); c.fill();   // kereta
+    c.lineWidth = 0.6; c.beginPath(); c.moveTo(2, 4.2); c.lineTo(14, 4.2); c.quadraticCurveTo(16.4, 4, 16, 1.8); c.stroke(); c.beginPath(); c.moveTo(5, 2.4); c.lineTo(5, 4.2); c.moveTo(10, 2.4); c.lineTo(10, 4.2); c.stroke();
+    c.beginPath(); c.arc(7.4, -4.4, 2.4, 0, 6.3); c.fill(); c.beginPath(); c.ellipse(10, -3.6, 2.2, 2.6, 0, 0, 6.3); c.fill();   // Mr. Klaas & karung
+  }
+  SAKTI_U.christmas = function (ctx, o, g) {
+    var night = xmNight(o); if (night < 0.3) return;
+    var u = (g.t % 40) / 40; if (u > 0.3) return;
+    var M = g.M, top = 0, i; for (i = 0; i < M.length; i++) top = Math.min(top, M[i].top);
+    var p = u / 0.3, x = 150 - 300 * p, y = top - 46 - Math.sin(p * Math.PI) * 14, al = Math.sin(p * Math.PI) * night, q = pxQ(ctx);
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.55 * al; sprDrawQ(ctx, q, 'xm_kereta', 34, 14, function (c) { xmKereta(c, g); }); ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'lighter'; glowDot(ctx, -16.4, -6.4, 4, '190,220,255', 0.7 * al); ctx.restore();
+  };
+
+  /* =====================================================================
    * Tide v93 · Seri Tribun (5 layar klub, 1.500 keping, tanpa syarat)
    * Layar digambar dari kode. Emblem tengah = gambar ORISINAL Marantau (hewan/simbol bergaya),
    * bukan salinan logo resmi. Pemilik memasang logo/warna sendiri lewat Panel Ops (tab Kedai Rantau);
