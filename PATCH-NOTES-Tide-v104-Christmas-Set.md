@@ -29,7 +29,7 @@ Palet: beludru merah anggur, emas berfaset (gradien 5 titik), zamrud berpernis, 
 
 ## Uji
 test/0136-christmas-set.test.js: 6 item eksklusif, tidak bisa dibeli, 5 item belum sakti, 6 item = sakti `christmas`, migrasi 2x. Regresi 0131, 0126 hijau.
-Galeri (seluruh adegan, 5 kapal): satu barang 0,46-0,64 ms/kapal; set lengkap + Holly Night 0,81-0,94 ms/kapal siang/malam (batas 1,2); `?low=1` sekitar 1,05 (angka galeri berfluktuasi). Tanpa error konsol.
+Galeri (seluruh adegan, 5 kapal): satu barang 0,46-0,64 ms/kapal; set lengkap + Holly Night 0,78-1,1 ms/kapal (batas 1,2; Bandar Ungu di putaran yang sama sekitar 0,72). Angka galeri berfluktuasi ±0,3 ms antar putaran; diukur selang-seling dengan set lain. Tanpa error konsol.
 
 ## Deploy
 deploy-db (0136) lalu deploy-web. Aman dipasang sekarang: tidak ada pemain yang memiliki barang ini sampai event berjalan.
