@@ -759,28 +759,44 @@ var S5Pulau = (function () {
     s5_t0: ['Kaki Titian', 'Tempat pelangi menyentuh laut'], s5_t1: ['Pohon Dunia', 'Akar yang mendengar sampai jauh'],
     s5_t2: ['Batas yang Dijaga', 'Dua ratus tahun tak seorang pun lewat'], s5_t3: ['Laut yang Diam', 'Di bawah sana sesuatu masih berdenyut']
   };
-  var lastJudul = '', jT = 0;
+  var lastJudul = '', jT = 0, jEl = null;
+  // judul tiba hanya tampil SEKALI per pulau per pemain (varian baru setelah 56 / 65 juga sekali), tak pernah di atas panel/tempur
+  function pemain() { try { return (window.MTNet && MTNet.user && MTNet.user()) || (state && state.username) || (state && state.player && state.player.characterName) || 'x'; } catch (e) { return 'x'; } }
+  function kunciJudul(id) { return 'mt_seen_s5x_tiba_' + id + ((id === 's5_t3' && step() >= 65) || (id === 's5_t2' && step() >= 56) ? 'b' : '') + ':' + pemain(); }
+  function sudahJudul(id) { try { return localStorage.getItem(kunciJudul(id)) === '1'; } catch (e) { return false; } }
+  function tertutup() {   // ada panel, ringkasan tempur, atau layar tempur yang sedang terbuka
+    var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return true;   // masih di layar judul / login
+    if (document.hidden) return true;
+    var m = document.getElementById('modalOverlay'), c = document.getElementById('combatOverlay'), s = document.getElementById('combatSummaryBackdrop');
+    return !!((m && m.classList.contains('open')) || (c && (c.classList.contains('open') || c.classList.contains('active'))) || (s && s.classList.contains('open')) || document.querySelector('.qt-cine, .s5s-cegat, .mt-cine, .mtc-wrap'));
+  }
   function judul(id, nama) {
     var e = EPI[id]; if (!e) return;
     if (id === 's5_t3' && step() >= 65) e = ['Laut yang Bernapas', 'Ombak kecil pertama setelah dua ratus tahun'];
     if (id === 's5_t2' && step() >= 56) e = ['Batas yang Dibuka', 'Tombak-tombak kini menghadap ke bawah'];
-    var el = document.createElement('div'); el.className = 's5j';
+    if (jEl) { jEl.remove(); jEl = null; }
+    var kunci = kunciJudul(id);
+    var el = document.createElement('div'); el.className = 's5j'; jEl = el;
     el.innerHTML = '<div class="k">' + e[0] + '</div><div class="n"></div><div class="g"></div><div class="e"></div>';
     el.querySelector('.n').textContent = nama || ''; el.querySelector('.e').textContent = e[1];
     try { var sc = document.getElementById('scene'), rc = sc && sc.getBoundingClientRect(); if (rc && rc.width > 0) { el.style.left = (rc.left + rc.width / 2) + 'px'; el.style.bottom = Math.max(8, window.innerHeight - rc.bottom + rc.height * 0.2) + 'px'; el.style.width = Math.min(rc.width * 0.92, 620) + 'px'; } } catch (e) { }   // tepat di tengah adegan, bukan di tengah jendela
     document.body.appendChild(el);
     requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
+    // baru dihitung "sudah dilihat" bila judul sempat tampil 1,8 dtk tanpa tertutup panel/tempur
+    setTimeout(function () { if (jEl === el) { try { localStorage.setItem(kunci, '1'); } catch (er) { } } }, 1800);
     setTimeout(function () { el.classList.remove('on'); }, 3800);
-    setTimeout(function () { el.remove(); }, 4900);
+    setTimeout(function () { el.remove(); if (jEl === el) jEl = null; }, 4900);
   }
   function cekJudul() {
     try {
       var c = window.state && state.city, v = state.voyage;
       if (!c || !/^s5_/.test(c.CityId || '') || (v && v.inTransit)) { if (!c || !/^s5_/.test(c.CityId || '')) lastJudul = ''; return; }
+      if (jEl && tertutup()) { jEl.remove(); jEl = null; if (!sudahJudul(lastJudul)) lastJudul = ''; }   // panel dibuka saat judul tampil: judul pergi, tampil lagi nanti bila belum sempat terlihat
       if (lastJudul === c.CityId) return;
-      lastJudul = c.CityId;
-      if (document.querySelector('.qt-cine, .s5s-cegat')) { lastJudul = ''; return; }   // tunggu sinematik selesai
+      if (sudahJudul(c.CityId)) { lastJudul = c.CityId; return; }
+      if (tertutup()) return;   // tunggu sampai layar kota bersih
       if (Date.now() - jT < 1500) return; jT = Date.now();
+      lastJudul = c.CityId;
       judul(c.CityId, c.Name);
     } catch (e) { }
   }

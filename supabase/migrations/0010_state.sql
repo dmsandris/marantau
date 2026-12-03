@@ -94,6 +94,13 @@ begin
   exception when others then null;
   end;
 
+  -- Kelangkaan premium (0135): key 'langka' = daftar komoditas premium yang pasokannya dihentikan GM
+  begin
+    v_sv := game.premium_henti_list();
+    if v_sv is not null and jsonb_array_length(v_sv) > 0 then r := r || jsonb_build_object('langka', v_sv); end if;
+  exception when others then null;
+  end;
+
   -- Buku Miss Nansy (0133): key 'nansy' hanya bila mini quest sudah dimulai
   begin
     v_sv := game.lgn_view(v_pid);

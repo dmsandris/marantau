@@ -44,7 +44,7 @@ language sql immutable as $LV$ select '{"w":6,"h":4,"rules":["berat","basah","ra
 -- Kopi yang dijual felyx: harga Stumpy = harga dasar komoditas (tanpa pengaruh stok pasar)
 create or replace function game.lgn_kopi_list() returns jsonb
 language sql stable as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'price', c.base::bigint, 'desc', c.flavor) order by c.base desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'price', c.base::bigint, 'desc', c.flavor, 'henti', game.premium_henti(c.id)) order by c.base desc), '[]'::jsonb)
     from game.commodities c where c.id in ('kopi_bourbon_chiroso', 'kopi_flores_bajawa', 'kopi_sumatera_gayo') and c.active
 $$;
 
@@ -127,6 +127,7 @@ begin
     if v_qty is null or v_qty <= 0 then raise exception 'Jumlah tidak valid.'; end if;
     select * into c from game.commodities where id = game.arg(a, 1) and id in ('kopi_bourbon_chiroso', 'kopi_flores_bajawa', 'kopi_sumatera_gayo') and active;
     if not found then raise exception 'felyx tidak menjual itu.'; end if;
+    if game.premium_henti(c.id) then raise exception 'Karung itu sedang kosong, Kapten. Pasokannya terhenti; felyx pun tak kebagian.'; end if;
     select data into d from game.player_quests where player_id = v_pid and quest_id = 'nansy' for update;
     v_sisa := game.lgn_kopi_maks() - coalesce(game.lgn_kopi_used(v_pid), 0);
     if v_sisa <= 0 then raise exception 'Karung hari ini sudah habis, Kapten. felyx menyimpan lagi untukmu besok.'; end if;
