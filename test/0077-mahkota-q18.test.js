@@ -16,6 +16,7 @@ const { D, human, SKILL } = require('./trek-sim');
   await H.sql(`update game.ships set cargo_capacity = 900 where player_id = $1`, [a.id]).catch(() => { });
   await H.sql(`update game.config set value = '1' where key = 'MahkotaOpen'`);
   await H.sql(`update game.config set value = '0' where key = 'PirateEncounterBaseChance'`);
+  await H.sql(`insert into game.config(key, value) values ('MkBatasHari', '0') on conflict (key) do update set value = '0'`);   // batas harian diuji di 0094; tanpa ini final acak bisa kena 'Mesin sudah terlalu panas'
   await H.sql(`update game.config set value = '6' where key = 'MhZonaN'`);   // semua pulau jadi zona supaya tiga Banjir muat di satu hari game
   await malam(true);
   await H.sql(`insert into game.player_quests(player_id, quest_id, step, data, done_at) values ($1, 'ps14', 6, '{}', now() - interval '2 hours')
