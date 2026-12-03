@@ -373,6 +373,11 @@ language plpgsql as $$ begin return null; end $$;
 -- [Quest rahasia Lorang Peregrin / 0064] langkah quest (null = belum terbuka untuk pemain ini)
 create or replace function game.pg_state(p_pid uuid) returns jsonb
 language plpgsql as $$ begin return null; end $$;
+-- [Kelangkaan premium / 0135] komoditas premium yang peredarannya dihentikan GM
+create or replace function game.premium_henti(p_id text) returns boolean
+language plpgsql as $$ begin return false; end $$;
+create or replace function game.premium_henti_list() returns jsonb
+language plpgsql as $$ begin return '[]'::jsonb; end $$;
 -- [Buku Miss Nansy · Peti yang Menunggu / 0133] mini quest penutup Buku Pancing Legenda (null = belum dimulai)
 create or replace function game.lgn_view(p_pid uuid) returns jsonb
 language plpgsql as $$ begin return null; end $$;
