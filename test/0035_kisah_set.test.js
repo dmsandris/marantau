@@ -31,7 +31,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const sum = s => items.filter(i => i.set_id === s).reduce((a, i) => a + i.price, 0);
   ok(items.filter(i => i.set_id === 'kapal_hantu').length === 5 && items.filter(i => i.set_id === 'badai_petir').length === 5 && items.filter(i => i.set_id === 'mutiara_paradiso').length === 5, '3 set baru x 5 barang');
   ok(sum('kapal_hantu') === 8000 && sum('badai_petir') === 9000 && sum('mutiara_paradiso') === 7000, 'total harga set 8.000 / 9.000 / 7.000');
-  ok(items.filter(i => i.slot === 'bentuk').length === 3 && items.filter(i => /^penghuni_/.test(i.id)).length === 5, '3 bentuk kapal, 4 hewan baru');
+  ok(items.filter(i => i.slot === 'bentuk').length === 3 && items.filter(i => /^penghuni_/.test(i.id) && i.set_id !== 'christmas').length === 5, '3 bentuk kapal, 4 hewan baru');
 
   // --- Kapal Hantu terkunci untuk yang belum tamat ------------------------------------------
   await H.sql(`update game.players set keping = 30000 where player_id in ($1, $2)`, [A.id, B.id]);
