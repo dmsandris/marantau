@@ -44,6 +44,8 @@ if (UJI) {
     fs.readFileSync(path.join(ROOT, 'web', 'config.js'), 'utf8').replace('window.MT_CONFIG =', 'window.MT_CONFIG_CLOUD ='));
 }
 fs.copyFileSync(path.join(ROOT, 'web', 'vendor', 'supabase.js'), path.join(OUT, 'vendor', 'supabase.js'));
+// Tide v103: font di-host sendiri (tanpa Google Fonts)
+fs.cpSync(path.join(ROOT, 'web', 'fonts'), path.join(OUT, 'fonts'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 // Tide v38: klien membandingkan MT_BUILD miliknya dengan file ini -> tahu ada versi baru
 fs.writeFileSync(path.join(OUT, 'version.json'), JSON.stringify({ v: version, at: new Date().toISOString() }));

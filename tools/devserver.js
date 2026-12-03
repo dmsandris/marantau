@@ -88,7 +88,7 @@ const DIST = path.join(__dirname, '..', 'dist');
       if (p === '/config.js') return send(res, 200, `window.MT_CONFIG={supabaseUrl:'http://localhost:${PORT}',supabaseKey:'sb_publishable_local',emailDomain:'marantau.game'};`, 'application/javascript');
       const f = path.join(DIST, path.normalize(p));
       if (!f.startsWith(DIST) || !fs.existsSync(f)) return send(res, 404, 'not found', 'text/plain');
-      const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : 'application/octet-stream';
+      const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : f.endsWith('.woff2') ? 'font/woff2' : 'application/octet-stream';
       return send(res, 200, fs.readFileSync(f), type);
     } catch (e) { console.error(e); return send(res, 500, { message: e.message }); }
   }).listen(PORT, () => console.log('devserver http://localhost:' + PORT));
