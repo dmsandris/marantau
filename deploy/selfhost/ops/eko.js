@@ -209,4 +209,37 @@ select case when s.no < 90 then 'Q' || s.no || ' ' || s.nama else s.nama end as 
 from semua s left join q on q.quest_id = s.qid
 group by s.no, s.nama, s.saga order by s.no`;
 
+
+// Saga 5 (Jantung Bjorneo, 70 langkah; game.s5_ada() tidak bisa dipanggil role ops): progres per kapten dari game.player_quests quest_id = 's5' (step = langkah selesai, 0..70).
+const S5_BAB = `
+bab(no, dari, sampai, nama) as (values
+ (1, 1, 19, 'Bagian I · Mare'), (2, 20, 28, 'Bagian II · Seberang'), (3, 29, 35, 'Q24 Yang Berjerih'), (4, 36, 41, 'Q25 Dermaga yang Menunggu'),
+ (5, 42, 47, 'Q26 Pohon Dunia dan Garis Selatan'), (6, 48, 52, 'Q27 Laut yang Berhenti Bernapas'), (7, 53, 57, 'Q28 Ayah yang Menunggu'),
+ (8, 58, 62, 'Q29 Tiga Syarat Sang Penyihir'), (9, 63, 70, 'Q30 Janji yang Sampai'))`;
+
+Q.saga5 = `
+with ${S5_BAB}
+select p.character_name as pemain, p.username, q.step::int as langkah, 70::int as langkah_akhir,
+ coalesce((q.data ->> 'tamat')::boolean, false) as tamat,
+ coalesce(b.no, 0)::int as bab_no,
+ case when coalesce((q.data ->> 'tamat')::boolean, false) then 'Tamat' when q.step = 0 then 'Baru dimulai' else coalesce(b.nama, 'Bagian ' || q.step) end as bab,
+ coalesce(s.dunia, 'mare') as dunia, coalesce(s.cross_n, 0)::int as seberang_n,
+ coalesce(q.data ->> 'lonceng', '') as lonceng, coalesce(q.data ->> 'sikap', '') as sikap,
+ to_char(q.updated_at at time zone 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') as gerak_terakhir,
+ round((extract(epoch from now() - q.updated_at) / 3600)::numeric, 1)::float8 as jam_sejak_gerak,
+ round((extract(epoch from now() - p.last_active) / 3600)::numeric, 1)::float8 as jam_sejak_aktif
+from game.player_quests q join game.players p on p.player_id = q.player_id
+left join game.s5_state s on s.player_id = q.player_id
+left join bab b on q.step + 1 between b.dari and b.sampai
+where q.quest_id = 's5' and p.archetype <> ''
+order by coalesce((q.data ->> 'tamat')::boolean, false) desc, q.step desc, q.updated_at desc`;
+
+Q.saga5Bab = `
+with ${S5_BAB},
+q as (select q.step, coalesce((q.data ->> 'tamat')::boolean, false) as tamat from game.player_quests q join game.players p on p.player_id = q.player_id where q.quest_id = 's5' and p.archetype <> '')
+select b.no::int as no, b.nama as bab, b.dari::int as dari, b.sampai::int as sampai,
+ (select count(*) from q where q.step >= b.sampai)::int as lewat,
+ (select count(*) from q where not q.tamat and q.step + 1 between b.dari and b.sampai)::int as di_sini
+from bab b order by b.no`;
+
 module.exports = { Q, IKN_TARGET_DEFAULT };

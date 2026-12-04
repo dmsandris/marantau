@@ -361,7 +361,7 @@ function ekonomi(force) {
 }
 function kapten(force) {
   return cached('kapten', 60e3, async () => {
-    const { out, errors } = await parts({ pemain: EKO.pemain, questPemain: EKO.questPemain, questRingkas: EKO.questRingkas });
+    const { out, errors } = await parts({ pemain: EKO.pemain, questPemain: EKO.questPemain, questRingkas: EKO.questRingkas, saga5: EKO.saga5, saga5Bab: EKO.saga5Bab });
     if (out.pemain) petaNama(out.pemain.map(r => ({ kapten: r.pemain, username: r.username })));
     const kd = kekayaanDelta(24);
     for (const r of out.pemain || []) { const d = kd.get(r.username); r.naik_24j = d ? d.delta : null; }
