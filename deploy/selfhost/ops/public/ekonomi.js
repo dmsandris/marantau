@@ -261,6 +261,27 @@
     setVars(el);
   }
 
+  function renderS5Tabel() {
+    const el = $('#kapS5'); if (!kapData || !kapData.saga5) return;
+    const q = ($('#cariS5').value || '').trim().toLowerCase();
+    const rows = kapData.saga5.filter(r => !q || [r.pemain, r.bab].some(v => String(v || '').toLowerCase().includes(q)));
+    if (!kapData.saga5.length) { empty(el, '<b>Belum ada kapten</b> yang memulai Saga 5.'); return; }
+    if (!rows.length) { empty(el, `<b>Tidak ada hasil</b> untuk "${esc($('#cariS5').value)}".`); return; }
+    const pil = { letakkan: 'Diletakkan', bawa: 'Dibawa' };
+    el.innerHTML = table([
+      { h: 'Kapten', k: 'pemain', cls: () => 'name' },
+      { h: 'Bab', k: 'bab', html: 1, f: r => r.tamat ? st('ok', 'Tamat') : esc(r.bab), cls: r => r.langkah === 0 ? 'dim' : '' },
+      { h: 'Langkah', k: 'langkah', html: 1, f: r => `<span class="steps"><i><b data-p="${Math.min(100, Math.round(100 * r.langkah / r.langkah_akhir))}"></b></i><span>${n0(r.langkah)} dari ${n0(r.langkah_akhir)}</span></span>` },
+      { h: 'Dunia', k: 'dunia', f: r => r.dunia === 'seberang' ? 'Seberang' : 'Mare' },
+      { h: 'Penyeberangan', k: 'seberang_n', num: 1, f: r => n0(r.seberang_n), cls: r => r.seberang_n === 0 ? 'dim' : '' },
+      { h: 'Lonceng', k: 'lonceng', f: r => pil[r.lonceng] || (r.lonceng || ''), cls: () => 'dim' },
+      { h: 'Sikap', k: 'sikap', f: r => r.sikap || '', cls: () => 'dim' },
+      { h: 'Gerak terakhir', k: 'gerak_terakhir' },
+      { h: 'Aktif (jam lalu)', k: 'jam_sejak_aktif', num: 1, html: 1, f: r => st(levelOf(r.jam_sejak_aktif), NF1.format(r.jam_sejak_aktif)) },
+    ], rows, { tall: true });
+    setVars(el);
+  }
+
   async function loadKap(force) {
     const [d, pj] = await Promise.all([api('/api/kapten' + (force ? '?fresh=1' : '')), api('/api/penjaga').catch(() => null)]);
     const pm = new Map(((pj && pj.run && pj.run.temuan) || []).filter(f => !f.aman).map(f => [f.username, f]));
@@ -269,14 +290,15 @@
     $('#kapStamp').textContent = 'Diambil ' + new Date(d.at).toLocaleTimeString('id-ID');
     part($('#kapBoard'), d, 'pemain', rows => {
       const aktif1 = rows.filter(r => r.jam_sejak_aktif < 1).length, aktif24 = rows.filter(r => r.jam_sejak_aktif < 24).length, laut = rows.filter(r => /^laut/.test(r.lokasi)).length;
-      const qp = d.questPemain || [], s4 = qp.filter(r => r.saga === 'Saga 4').length;
+      const s5 = d.saga5 || [], qp = d.questPemain || [], s4 = qp.filter(r => r.saga === 'Saga 4').length;
       const s4b2 = qp.filter(r => r.quest_no === 16).length, s4tamat = qp.filter(r => r.quest_kini === 'Tamat Saga 4').length;
       $('#kapBoard').innerHTML = board([
         { k: 'Kapten', v: n0(rows.length), s: 'terdaftar dan sudah membuat karakter' }, { k: 'Aktif kurang dari 1 jam', v: n0(aktif1), s: 'sedang atau baru saja main' },
         { k: 'Aktif 24 jam', v: n0(aktif24), s: `${n0(rows.length - aktif24)} lebih lama` }, { k: 'Sedang berlayar', v: n0(laut), s: 'di tengah laut sekarang' },
         { k: 'Sudah di Saga 4', v: n0(s4), s: 'Monopoli dan Mahkota' },
         { k: 'Saga 4 Bagian II', v: n0(s4b2), s: `Takhta Tanpa Mahkota · ${n0(s4tamat)} tamat` },
-      ], 6);
+        { k: 'Saga 5 berjalan', v: n0(s5.filter(r => !r.tamat).length), s: `${n0(s5.length)} sudah mulai` }, { k: 'Saga 5 tamat', v: n0(s5.filter(r => r.tamat).length), s: 'sudah sampai kredit penutup' },
+      ], 4);
     });
     part($('#kapTabel'), d, 'pemain', () => { renderKapTabel(); });
     part($('#kapSebaran'), d, 'questRingkas', rows => {
@@ -286,12 +308,21 @@
         value: r.berjalan ? `${r.tamat} + ${r.berjalan}` : String(r.tamat) })));
       setVars(el);
     });
+    part($('#kapS5Bab'), d, 'saga5Bab', rows => {
+      const el = $('#kapS5Bab'), mx = Math.max(1, ...rows.map(r => r.lewat + r.di_sini));
+      el.innerHTML = `<p class="legend legend--keys"><span><i class="key-bank"></i>sudah melewati</span><span><i class="key-gold"></i>sedang di bab ini</span></p>` + hbars(rows.map(r => ({
+        label: r.bab, sub: `langkah ${r.dari} sampai ${r.sampai}`, segs: [{ w: 100 * r.lewat / mx, cls: 'seg-bank' }, { w: 100 * r.di_sini / mx, cls: 'seg-gold' }],
+        value: r.di_sini ? `${r.lewat} + ${r.di_sini}` : String(r.lewat) })));
+      setVars(el);
+    });
+    part($('#kapS5'), d, 'saga5', () => { renderS5Tabel(); });
     part($('#kapQuest'), d, 'questPemain', () => { renderQuestTabel(); });
   }
-  const KAP_IDS = ['#kapBoard', '#kapTabel', '#kapSebaran', '#kapQuest'];
+  const KAP_IDS = ['#kapBoard', '#kapTabel', '#kapSebaran', '#kapS5Bab', '#kapS5', '#kapQuest'];
   loaders.kapten = () => { readParams(); $('#cariKapten').value = P.q; $('#cariQuest').value = P.cq; return load(KAP_IDS, () => loadKap(false)); };
   $('#kapRefresh').addEventListener('click', async () => { const b = $('#kapRefresh'); b.disabled = true; try { await loadKap(true); toast('Kapten dimuat ulang.'); } catch (e) { toast(e.message); } b.disabled = false; });
   $('#cariKapten').addEventListener('input', e => { P.q = e.target.value; writeParams(); renderKapTabel(); });
+  $('#cariS5').addEventListener('input', renderS5Tabel);
   $('#cariQuest').addEventListener('input', e => { P.cq = e.target.value; writeParams(); renderQuestTabel(); });
   $('#kapTabel').addEventListener('click', e => {
     const b = e.target.closest('th button'); if (!b) return;
