@@ -4,7 +4,8 @@
 --   monster biasa TIDAK memakai Tombak Laut; ia memakai alur pertempuran yang sama dengan bajak laut
 --   (tembak, isi ulang, kabur), hanya dengan tokoh dan gambar baru.
 --
--- Lima monster, HP 600-6000. Makin besar HP, makin kecil kekuatan serangannya:
+-- Lima monster, HP 600-6000. Makin tinggi level, makin sakit serangannya (keputusan 8 Des 2026:
+-- 3,0 / 4,8 / 6,4 / 9,0 / 12,0 persen; bobot muncul 33 / 25 / 16 / 11 / 15):
 --   - Damage meriam pemain = nilai MUTLAK (dasar x pengali meriam), bukan persen HP. Jadi HP besar
 --     benar-benar butuh lebih banyak tembakan; pengali Meriam Warlord (x5) paling terasa.
 --   - Serangan monster = persen kondisi maksimum kapal pemain (bukan angka mutlak), supaya lambung
@@ -41,31 +42,31 @@ create table if not exists game.s5_monsters (
 alter table game.s5_monsters enable row level security;
 
 insert into game.s5_monsters(id, nama, visual, hp, lvl, atk, dbase, bobot, greet, no_talk, no_ram, won_msg, sink_msg, sort) values
- ('mn_serpent', 'Sea Serpent', 'serpent', 600, 2, 6.0, 140, 36,
+ ('mn_serpent', 'Sea Serpent', 'serpent', 600, 2, 3.0, 140, 33,
   'Sesuatu yang panjang dan licin melingkar naik dari laut hitam.',
   'Ular laut itu tak mengenal kata, hanya lapar.',
   'Menabrak tubuh licin yang melengkung? Haluanmu hanya akan tergelincir.',
   'Tubuh panjang itu menggeliat sekali, lalu tenggelam ke kedalaman tanpa suara.',
   'Lambungmu jebol di bawah belitan sang ular! Arus menyeretmu kembali ke pelabuhan asal. Muatan dan gold aman; perbaiki kapal, lalu coba lagi.', 10),
- ('mn_megalodon', 'Megalodon', 'megalodon', 1500, 3, 4.5, 140, 28,
+ ('mn_megalodon', 'Megalodon', 'megalodon', 1500, 3, 4.8, 140, 25,
   'Sirip setinggi tiang membelah air, lalu rahang selebar dermaga menganga.',
   'Hiu purba itu tidak berunding. Ia hanya menghitung gigi.',
   'Menabrak megalodon sama saja menabrak karang yang hidup.',
   'Rahang raksasa itu mengatup untuk terakhir kali, lalu bayangannya larut ke dasar.',
   'Rahang megalodon merobek lambungmu! Kapalmu terseret mundur ke pelabuhan asal. Muatan dan gold aman; perbaiki kapal, lalu coba lagi.', 20),
- ('mn_kraken', 'Kraken', 'kraken', 3000, 4, 3.2, 140, 18,
+ ('mn_kraken', 'Kraken', 'kraken', 3000, 4, 6.4, 140, 16,
   'Lengan-lengan hitam naik dari dasar dan merayap di sepanjang lambung.',
   'Kraken tidak punya telinga, hanya lengan.',
   'Lengan-lengannya melilit lambungmu sebelum haluan sempat menyentuh kepalanya.',
   'Lengan-lengan itu mengendur satu per satu, lalu sang raksasa tenggelam dalam awan tinta.',
   'Lilitan kraken meremukkan lambungmu! Kapalmu ditarik mundur ke pelabuhan asal. Muatan dan gold aman; perbaiki kapal, lalu coba lagi.', 30),
- ('mn_scylla', 'Scylla & Charybdis', 'scylla', 4500, 5, 2.4, 140, 12,
+ ('mn_scylla', 'Scylla & Charybdis', 'scylla', 4500, 5, 9.0, 140, 11,
   'Di satu sisi kepala-kepala buas berebut turun; di sisi lain laut berputar menganga.',
   'Satu menggigit, satu menelan. Tak ada yang mau mendengar.',
   'Menabrak salah satunya berarti menyerahkan dirimu pada yang lain.',
   'Kepala-kepala itu terkulai, dan pusaran di sampingnya perlahan menutup seperti luka.',
   'Gigitan Scylla dan tarikan Charybdis mengoyak kapalmu! Kau terlempar kembali ke pelabuhan asal. Muatan dan gold aman; perbaiki kapal, lalu coba lagi.', 40),
- ('mn_leviathan', 'Leviathan', 'leviathan', 6000, 6, 1.5, 140, 6,
+ ('mn_leviathan', 'Leviathan', 'leviathan', 6000, 6, 12.0, 140, 15,
   'Laut hitam terangkat. Sesuatu setua dunia membuka matanya yang menyala.',
   'Leviathan tidak berbicara. Dunia yang berbicara melaluinya.',
   'Kau tak menabrak Leviathan. Leviathan membiarkanmu lewat.',

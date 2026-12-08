@@ -19,22 +19,25 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const loc = async u => one(`select city_id, destination_city_id, pending_encounter from game.player_location where player_id = $1`, [u.id]);
   const stat = async u => (await u.call('api_getShipState', [])).ship;
 
-  // ================= 1. Data: lima monster, HP 600-6000, makin besar HP makin kecil serangan =================
+  // ================= 1. Data: lima monster, HP 600-6000, makin tinggi level makin sakit serangan =================
   const mon = await H.sql(`select * from game.s5_monsters order by hp`);
   ok(mon.length === 5, 'lima monster');
   ok(Number(mon[0].hp) === 600 && Number(mon[4].hp) === 6000, 'rentang HP 600-6000');
   ok(mon.map(m => m.nama).join('|') === 'Sea Serpent|Megalodon|Kraken|Scylla & Charybdis|Leviathan', 'urutan nama menurut HP: ' + mon.map(m => m.nama));
   for (let i = 1; i < mon.length; i++) {
     ok(Number(mon[i].hp) > Number(mon[i - 1].hp), 'HP naik');
-    ok(Number(mon[i].atk) < Number(mon[i - 1].atk), 'serangan turun saat HP naik: ' + mon[i].id);
-    ok(Number(mon[i].lvl) >= Number(mon[i - 1].lvl), 'level tidak turun');
+    ok(Number(mon[i].atk) > Number(mon[i - 1].atk), 'serangan naik saat HP naik: ' + mon[i].id);
+    ok(Number(mon[i].lvl) > Number(mon[i - 1].lvl), 'level naik');
   }
   ok(mon.every(m => Number(m.dbase) > 0 && m.greet && m.no_talk && m.no_ram && m.won_msg && m.sink_msg), 'semua teks terisi');
 
-  // pemilihan berbobot: kecil sering, besar jarang
+  ok(mon.map(m => Number(m.atk)).join() === '3,4.8,6.4,9,12', 'angka serangan: ' + mon.map(m => m.atk));
+  ok(mon.map(m => Number(m.bobot)).join() === '33,25,16,11,15', 'bobot muncul (Leviathan 15%): ' + mon.map(m => m.bobot));
+
+  // pemilihan berbobot
   const hit = {}; for (let i = 0; i < 4000; i++) { const id = (await one(`select game.s5_monster_pick() id`)).id; hit[id] = (hit[id] || 0) + 1; }
   ok(Object.keys(hit).length === 5, 'kelima monster bisa muncul: ' + JSON.stringify(hit));
-  ok(hit.mn_serpent > hit.mn_kraken && hit.mn_kraken > hit.mn_leviathan, 'bobot: ular > kraken > leviathan ' + JSON.stringify(hit));
+  ok(hit.mn_serpent > hit.mn_kraken && hit.mn_serpent > hit.mn_leviathan, 'bobot: ular paling sering ' + JSON.stringify(hit));
 
   // ================= 2. Pencegatan: hanya di seberang, setelah Q24 (atau mode uji) =================
   const e0 = (await one(`select game.s5_monster_enc($1, 'mn_kraken') e`, [G.id])).e;
@@ -103,19 +106,20 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(hits >= 6, 'cukup tembakan kena untuk diukur: ' + hits);
   const k = Number((await stat(G)).CannonDmgMul || 1);
   ok(kena.every(d => d >= Math.round(140 * k * 0.72) - 2 && d <= Math.round(140 * k * 1.28) + 2), 'damage mutlak 140 x ' + k + ' (0,72-1,28): ' + kena.join(','));
-  const lo = Math.max(1, Math.round(maxC * 1.5 / 100 * 0.7)) - 1, hi = Math.round(maxC * 1.5 / 100 * 1.3) + 1;
-  ok(lawan.length >= 6 && lawan.every(d => d >= lo && d <= hi), 'serangan Leviathan 1,5% kondisi maks (' + lo + '-' + hi + '): ' + lawan.join(','));
+  const lo = Math.max(1, Math.round(maxC * 12 / 100 * 0.7)) - 1, hi = Math.round(maxC * 12 / 100 * 1.3) + 1;
+  ok(lawan.length >= 6 && lawan.every(d => d >= lo && d <= hi), 'serangan Leviathan 12% kondisi maks (' + lo + '-' + hi + '): ' + lawan.join(','));
 
-  // monster kecil menyerang lebih keras (persen kondisi lebih besar)
-  let sumS = 0, nS = 0;
-  for (let i = 0; i < 60 && nS < 8; i++) {
+  // monster kecil menyerang jauh lebih ringan
+  const sLo = Math.max(1, Math.round(maxC * 3 / 100 * 0.7)) - 1, sHi = Math.round(maxC * 3 / 100 * 1.3) + 1;
+  const ular = [];
+  for (let i = 0; i < 60 && ular.length < 8; i++) {
     await pasang('mn_serpent', { ammoRemaining: 5, maxAmmo: 5, enemyHp: 100000, enemyMaxHp: 100000 });
     await setCond(G, maxC);
     await G.call('api_resolveCombat', ['reload']);
-    const d = maxC - await cond(G); if (d > 0) { sumS += d; nS++; }
+    const d = maxC - await cond(G); if (d > 0) ular.push(d);
   }
-  ok(nS >= 8 && sumS / nS > maxC * 0.04, 'ular menyerang rata-rata > 4% kondisi: ' + (sumS / nS) + ' dari ' + maxC);
-  ok(sumS / nS > (lo + hi) / 2 * 2, 'ular menyerang jauh lebih keras daripada Leviathan');
+  ok(ular.length >= 8 && ular.every(d => d >= sLo && d <= sHi), 'serangan ular 3% kondisi maks (' + sLo + '-' + sHi + '): ' + ular.join(','));
+  ok(Math.max(...ular) < Math.min(...lawan), 'ular selalu lebih ringan daripada Leviathan');
 
   // pesan monster, bukan bajak laut
   await pasang('mn_kraken', { ammoRemaining: 5, maxAmmo: 5, enemyHp: 100000, enemyMaxHp: 100000 });
