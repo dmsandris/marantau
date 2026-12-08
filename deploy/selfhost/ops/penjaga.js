@@ -76,6 +76,18 @@ from alir a left join alir r on r.dari = a.ke and r.ke = a.dari
 left join bersama b on b.p1 = least(a.dari, a.ke) and b.p2 = greatest(a.dari, a.ke)
 join game.players pd on pd.player_id = a.dari join game.players pk on pk.player_id = a.ke`,
 
+  // Duel bertaruhan (semua jenis, taruhan s.d. 1 jt sejak migrasi 0145): gold bersih antar pasangan kapten.
+  // Pemenang taruhan = st.stakeWin (Duel Lambung bisa memutus taruhan sebelum duel usai), selain itu winner.
+  duel: `
+with d as (select a_id, b_id, stake::float8 as s, coalesce(st ->> 'stakeWin', winner) as w from game.mp_duels
+  where stake > 0 and status = 'done' and ended > (extract(epoch from now()) - $1::int * 3600) * 1000),
+alir as (select case when w = 'a' then b_id else a_id end as dari, case when w = 'a' then a_id else b_id end as ke,
+  count(*)::int as n, sum(s)::float8 as jumlah, max(s)::float8 as terbesar from d where w in ('a', 'b') group by 1, 2)
+select pd.username as dari_u, coalesce(nullif(pd.character_name, ''), pd.username) as dari, pk.username as ke_u, coalesce(nullif(pk.character_name, ''), pk.username) as ke,
+  a.n, a.jumlah, a.terbesar, coalesce(r.jumlah, 0)::float8 as balik
+from alir a left join alir r on r.dari = a.ke and r.ke = a.dari
+join game.players pd on pd.player_id = a.dari join game.players pk on pk.player_id = a.ke`,
+
   dadu: `
 with d as (select l.player_id, l.message as m, regexp_match(l.message, 'duel dadu melawan (.+) \\(([+-])([0-9]+) gold') as r
   from game.player_log l where ${W} and l.message like '% duel dadu melawan %')
@@ -177,6 +189,16 @@ function nilai(ctx) {
     const n = d.menang + d.kalah;
     if (n >= 15 && Math.max(d.menang, d.kalah) / n >= 0.8)
       tandai(d.username, d.kapten, 'dadu', 'Duel dadu sepihak', `${n} duel melawan ${d.lawan}: menang ${d.menang}, kalah ${d.kalah}, bersih ${jt(d.bersih)}`, 2);
+  }
+
+  // Taruhan duel mengalir satu arah (bersih) antara dua kapten.
+  for (const x of ctx.duel || []) {
+    const bersih = x.jumlah - x.balik;
+    if (bersih < 1e6 || x.balik >= 0.2 * x.jumlah) continue;
+    const bukti = `${jt(bersih)} bersih dari ${x.dari} ke ${x.ke} lewat ${x.n} duel kalah (taruhan terbesar ${jt(x.terbesar)}), balik ${jt(x.balik)}`;
+    const poin = bersih >= 2e6 ? 3 : 2;
+    tandai(x.dari_u, x.dari, 'duel_alir', 'Taruhan duel mengalir satu arah', bukti, poin);
+    tandai(x.ke_u, x.ke, 'duel_alir', 'Taruhan duel mengalir satu arah', bukti, poin);
   }
 
   // Kasino Mutiara: ritme seperti skrip, atau menang besar berulang kali sampai batas harian.
@@ -282,12 +304,12 @@ function create({ dataDir, dashRows, settings, kekayaanDelta, notify }) {
 
   async function kumpul(jam) {
     const q = async (sql, p) => { try { return { rows: await dashRows(sql, p) }; } catch (e) { return { rows: [], err: e.message }; } };
-    const [pemain, akt, aliran, transfer, dadu, bursa, kasino, poker] = await Promise.all([
-      q(Q.pemain), q(Q.aktivitas, [jam]), q(ALIRAN.Q.kapten, [jam]), q(Q.transfer, [jam]), q(Q.dadu, [jam]), q(AUD.bursa, [jam]), q(Q.kasino, [jam]), q(Q.poker, [jam]),
+    const [pemain, akt, aliran, transfer, dadu, bursa, kasino, poker, duel] = await Promise.all([
+      q(Q.pemain), q(Q.aktivitas, [jam]), q(ALIRAN.Q.kapten, [jam]), q(Q.transfer, [jam]), q(Q.dadu, [jam]), q(AUD.bursa, [jam]), q(Q.kasino, [jam]), q(Q.poker, [jam]), q(Q.duel, [jam]),
     ]);
     const errors = {};
-    for (const [k, v] of Object.entries({ pemain, akt, aliran, transfer, dadu, bursa, kasino, poker })) if (v.err) errors[k] = v.err;
-    return { pemain: pemain.rows, akt: akt.rows, aliran: aliran.rows, transfer: transfer.rows, dadu: dadu.rows, bursa: bursa.rows, kasino: kasino.rows, poker: poker.rows, errors };
+    for (const [k, v] of Object.entries({ pemain, akt, aliran, transfer, dadu, bursa, kasino, poker, duel })) if (v.err) errors[k] = v.err;
+    return { pemain: pemain.rows, akt: akt.rows, aliran: aliran.rows, transfer: transfer.rows, dadu: dadu.rows, bursa: bursa.rows, kasino: kasino.rows, poker: poker.rows, duel: duel.rows, errors };
   }
 
   async function nilaiAi(run, data) {

@@ -1,5 +1,6 @@
 // Aliran dana: dari mana gold kapten datang dan ke mana gold itu pergi, dari catatan kapten (game.player_log)
-// ditambah ronde Kasino Mutiara (game.kasino_round, Tide v84: kasino tidak menulis player_log per ronde).
+// ditambah ronde Kasino Mutiara (game.kasino_round, Tide v84: kasino tidak menulis player_log per ronde)
+// dan jejak uang Pacu Selat (game.ps_kas: taruhan, pot, galangan, bengkel).
 // Hanya SELECT, dijalankan lewat role baca-saja. $1 = jumlah jam ke belakang (null = semua catatan).
 // Setor/tarik bank hanya memindahkan gold antara tangan dan bank, jadi dipisah sebagai "pindah" dan tidak
 // dihitung ke masuk/keluar. Bunga bank tidak dicatat di log, jadi tidak muncul di sini.
@@ -8,8 +9,15 @@
 const SINCE = `($1::int is null or l.ts > now() - ($1::int * interval '1 hour'))`;
 const NAMA = `coalesce(nullif(p.character_name, ''), p.username)`;
 
-// Angka gold pertama di pesan ("1,200 gold", "(+350 gold", "-90 gold").
-const GOLD = `nullif(replace((regexp_match(l.message, '([0-9][0-9,]*) gold'))[1], ',', ''), '')::float8`;
+// Angka gold di pesan. Pemisah ribuan bisa titik ("1.950.000 gold") atau koma ("1,200 gold");
+// titik tanpa kelompok tiga angka tetap desimal ("12.5 gold" dari biaya gudang).
+const angka = x => `case when ${x} ~ '^[0-9]+([.,][0-9]{3})+$' then translate(${x}, '.,', '')::float8 else ${x}::float8 end`;
+const goldOf = col => {
+  const x = `(regexp_match(${col}, '([0-9]+(?:[.,][0-9]{3})+|[0-9]+(?:\\.[0-9]+)?) gold'))[1]`;
+  // Saga Pertama membayar dua kali dalam satu pesan (pengembalian + hadiah): jumlahkan.
+  return `case when ${col} like 'SAGA PERTAMA SELESAI%' then (select sum(${angka('r[1]')}) from regexp_matches(${col}, '([0-9]+(?:\\.[0-9]{3})*) gold', 'g') r) else ${angka(x)} end`;
+};
+const GOLD = goldOf('l.message');
 
 // Urutan penting: pola paling khusus di atas. Kolom: kat (nama kategori), kel (kelompok), arah (+1 masuk, -1 keluar, 0 pindah/tak pasti).
 const KAT = `
@@ -24,10 +32,17 @@ case
   when m like 'Borrowed %' then 'Pinjam rentenir|Bank|1'
   when m like 'Repaid %' then 'Lunasi rentenir|Bank|-1'
   when m like 'Memancing %' then 'Memancing|Pancing|1'
-  when m like 'Made landfall%(+%' then 'Pancing di pelayaran|Pancing|1'
-  when m like 'Made landfall%' then 'Perbaikan darurat badai|Kapal|-1'
+  when m like 'Made landfall%' and (m like '%gold diambil%' or m like '%gold berpindah%') then 'Dirampas Tony and Gank|Bajak laut|-1'
+  when m like 'Made landfall%gold hilang%' then 'Hilang saat kapal tenggelam|Pertempuran|-1'
+  when m like 'Made landfall%(-%gold untuk perbaikan%' then 'Perbaikan darurat badai|Kapal|-1'
+  when m like 'Made landfall%memancing di sela%' then 'Pancing di pelayaran|Pancing|1'
+  when m like 'Made landfall%menjarah %' then 'Jarahan pertempuran laut|Pertempuran|1'
+  when m like 'Made landfall%Tony%memungut %' then 'Jarahan Tony|Bajak laut|1'
+  when m like 'Made landfall%(+%' or m ~* '^Made landfall.*menemukan [0-9]' then 'Hadiah di pelayaran|Pertempuran|1'
+  when m like 'Made landfall%' then 'Arah tak pasti|Lain-lain|0'
   when m like 'Stored %fee: %' then 'Biaya titip gudang|Gudang|-1'
   when m like 'Hak Lot: %' then 'Beli lewat Hak Lot|Dagang|-1'
+  when m like 'Lot Raja Minyak: %' then 'Beli lot Raja Minyak|Dagang|-1'
   when m like 'Menerima pesanan %' or m like 'Menerima titipan %' then 'Terima misi, belum ada uang|Misi|0'
   when m like 'Memasang order Bursa%' then 'Pasang order Bursa, belum ada uang|Antar kapten|0'
   when m like 'Membeli % pesanan di % seharga %' then 'Beli muatan Pesanan|Misi|-1'
@@ -54,21 +69,38 @@ case
   when m like 'Membayar jaminan%' or m like 'Menyetor %' then 'Setoran quest|Quest|-1'
   when m like 'Hadiah kisah lama%' or m like 'Titipan Syahbandar%' then 'Hadiah side quest veteran|Quest|1'
   when m like 'Jejak Perantau%' then 'Hadiah Jejak Perantau|Quest|1'
-  when m ~ '\\(-[0-9][0-9,]* gold' or m ~* '(seharga|membayar|dibayar|diambil|kehilangan|denda)' then 'Pengeluaran lain|Lain-lain|-1'
-  when m ~ '\\+[0-9][0-9,]* gold' or m ~* '(hadiah|imbalan|menerima|menemukan|mendapat|dikembalikan|mengembalikan|menghadiahkan|untukmu|rampasan|kiriman|mengangkut)' then 'Hadiah quest dan lainnya|Quest|1'
+  when m like 'Jejak gunung: %' then 'Saga 5 Jejak Gunung|Quest|1'
+  when m like 'Papan Tugas: %' then 'Papan Tugas|Harian dan lomba|1'
+  when m like 'Kiriman dari Syahbandar: %' then 'Kiriman Syahbandar (admin)|Kiriman admin|1'
+  when m like 'felyx menimbang %' then 'Beli kopi felyx|Belanja lain|-1'
+  when m like 'felyx membuka peti harta%' then 'Peti Miss Nansy|Quest|1'
+  when m like 'Membeli Pusaka %' or m like 'Membeli "%di Pustaka Agung%' then 'Pusaka dan buku langka|Belanja lain|-1'
+  when m like 'Laksamana Tua Brandt membayar%' or m like 'Nyonya Z.%membayar%' or m like 'Seribu lentera%' then 'Hadiah quest dan lainnya|Quest|1'
+  when m ~ '\\(-[0-9][0-9.,]* gold' or m ~* '(seharga|membayar|dibayar|diambil|kehilangan|denda )' then 'Pengeluaran lain|Lain-lain|-1'
+  when m ~ '\\+[0-9][0-9.,]* gold' or m ~* '(hadiah|imbalan|menerima|menemukan|mendapat|dikembalikan|mengembalikan|menghadiahkan|untukmu|rampasan|kiriman|mengangkut)' then 'Hadiah quest dan lainnya|Quest|1'
   else 'Arah tak pasti|Lain-lain|0'
 end`;
 
+// Dilewati: ringkasan cerita yang gold-nya sudah tercatat di "Made landfall" (hindari hitung dua kali),
+// dan Galangan/Bengkel Zentul yang uangnya diambil dari game.ps_kas.
+const LEWATI = `l.message like 'Mengalahkan Mr. GAP!%' or l.message like '"Dendam Gaul-Wash"%' or l.message like 'MATA SERIBU TUMBANG%'
+  or l.message like 'Galangan Zentul: %' or l.message like 'Bengkel Zentul: %'`;
+
 const BASE = `
 x as (select l.player_id, l.message as m, ${GOLD} as g, l.ts from game.player_log l
-  where ${SINCE} and l.message like '% gold%'),
+  where ${SINCE} and l.message like '% gold%' and not (${LEWATI})),
 kc as (select player_id, ts, g, ${KAT} as c from x where g is not null),
 kl as (select player_id, ts, g, split_part(c, '|', 1) as kat, split_part(c, '|', 2) as kel, split_part(c, '|', 3)::int as arah from kc),
 kz as (select r.player_id, r.settled_at as ts, abs(r.net_delta)::float8 as g,
   case when r.net_delta > 0 then 'Menang kasino' else 'Kalah kasino' end as kat, 'Kasino' as kel, sign(r.net_delta)::int as arah
   from game.kasino_round r where r.status <> 'active' and r.net_delta <> 0
    and ($1::int is null or r.settled_at > now() - ($1::int * interval '1 hour'))),
-k as (select * from kl union all select * from kz)`;
+kp as (select s.player_id, s.at as ts, abs(s.delta)::float8 as g,
+  case s.jenis when 'adu_taruhan' then 'Taruhan Adu Pacu' when 'adu_pot' then 'Pot Adu Pacu' when 'adu_kembali' then 'Taruhan Adu kembali'
+    when 'gugur_juara' then 'Juara Gugur Pacu' when 'galangan' then 'Beli kapal Pacu' when 'uji' then 'Uji Pacu' else 'Bengkel Pacu' end as kat,
+  'Pacu Selat' as kel, sign(s.delta)::int as arah
+  from game.ps_kas s where s.delta <> 0 and ($1::int is null or s.at > now() - ($1::int * interval '1 hour'))),
+k as (select * from kl union all select * from kz union all select * from kp)`;
 
 const Q = {
   // Total per kategori di seluruh server.
@@ -115,4 +147,4 @@ from k where arah <> 0 and ts > now() - interval '30 days'
 group by 1, 2, 3 order by 1`,
 };
 
-module.exports = { Q, KAT, GOLD };
+module.exports = { Q, KAT, GOLD, goldOf };

@@ -5,7 +5,7 @@
   const JN = { peringatan: 'Peringatan', bekukan: 'Bekukan dagang', suspend: 'Suspend', banned: 'Banned' };
   // tanda Penjaga -> alasan bawaan
   const DARI_TANDA = { ledakan: 'skrip', mesin: 'skrip', repetisi: 'skrip', nonstop: 'skrip', loop: 'peta_harta', sumber: 'peta_harta',
-    lonjakan: 'eksploit', transfer: 'pindah_gold', akunbaru: 'pindah_gold', pingpong: 'pindah_gold', bursa: 'bursa', dadu: 'dadu' };
+    lonjakan: 'eksploit', transfer: 'pindah_gold', akunbaru: 'pindah_gold', pingpong: 'pindah_gold', bursa: 'bursa', dadu: 'dadu', duel_alir: 'pindah_gold' };
   let D = null;
   const jenis = () => ($$('#skForm input[name="skJenis"]').find(r => r.checked) || {}).value || 'peringatan';
   const msg = (t, lv) => { const e = $('#skMsg'); e.textContent = t || ''; e.dataset.level = lv || ''; };

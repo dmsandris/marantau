@@ -4,7 +4,7 @@
 
 const IKN_TARGET_DEFAULT = 100000000; // jumlah need semua tahap Restorasi IKN (5+10+20+25+40 jt)
 
-const GOLD_OF = `nullif(replace((regexp_match(message, '([0-9][0-9,]*) gold'))[1], ',', ''), '')::float8`;
+const GOLD_OF = require('./aliran').goldOf('message');
 
 const Q = {
   ringkasan: `
@@ -170,14 +170,16 @@ sidecat(qid, no, nama, pendek, akhir) as (values
  ('surat',93,'Surat yang Selalu Tertinggal Satu Pelabuhan','Surat Pulang',game.sp_last()),
  ('sv1',94,'Kapal yang Tak Mau Dicuci','Kapal Putih',game.sv_ada(1)),
  ('sv2',95,'Jalur Tikus Tiga Bocah','Jalur Tikus',game.sv_ada(2)),
- ('sv3',96,'Tarian Kedelapan','Tarian Kedelapan',game.sv_ada(3)))`;
+ ('sv3',96,'Tarian Kedelapan','Tarian Kedelapan',game.sv_ada(3)),
+ ('nansy',97,'Peti yang Menunggu (Miss Nansy)','Peti Nansy',6),
+ ('rm',98,'Raja Minyak','Raja Minyak',game.rm_ada()))`;
 
 Q.questPemain = `
 with ${QUEST_CAT},
 q as (select q.*, c.no, c.saga, c.nama, c.akhir from game.player_quests q join cat c on c.qid = q.quest_id),
 aktif as (select distinct on (player_id) player_id, no, saga, nama, akhir, step, updated_at from q where done_at is null order by player_id, no),
 sel as (select player_id, count(*)::int as n, max(no) as maxno, string_agg('Q' || no, ', ' order by no) as daftar, max(done_at) as terakhir from q where done_at is not null group by player_id),
-side as (select q.player_id, string_agg(s.pendek || ' ' || case when q.done_at is not null then 'tamat' else q.step || '/' || s.akhir end, ', ' order by s.no) as s
+side as (select q.player_id, string_agg(s.pendek || ' ' || case when q.done_at is not null or (q.quest_id = 'nansy' and q.step >= s.akhir) then 'tamat' else q.step || '/' || s.akhir end, ', ' order by s.no) as s
   from game.player_quests q join sidecat s on s.qid = q.quest_id group by q.player_id),
 per as (select player_id, step, (data->>'eligible')::boolean as el from game.player_quests where quest_id = 'perantau')
 select p.character_name as pemain,
@@ -203,7 +205,7 @@ order by coalesce(a.no, s.maxno + 0.5, 0) desc, a.step desc nulls last, p.charac
 Q.questRingkas = `
 with ${QUEST_CAT},
 semua as (select qid, no, saga, nama from cat union all select qid, no, 'Sampingan', nama from sidecat),
-q as (select q.quest_id, q.done_at from game.player_quests q join game.players p on p.player_id = q.player_id where p.archetype <> '')
+q as (select q.quest_id, coalesce(q.done_at, case when q.quest_id = 'nansy' and q.step >= 6 then q.updated_at end) as done_at from game.player_quests q join game.players p on p.player_id = q.player_id where p.archetype <> '')
 select case when s.no < 90 then 'Q' || s.no || ' ' || s.nama else s.nama end as quest, s.saga, s.no::int as no,
  count(q.done_at)::int as tamat, (count(q.quest_id) - count(q.done_at))::int as berjalan
 from semua s left join q on q.quest_id = s.qid
