@@ -31,7 +31,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   }
   ok(mon.every(m => Number(m.dbase) > 0 && m.greet && m.no_talk && m.no_ram && m.won_msg && m.sink_msg), 'semua teks terisi');
 
-  ok(mon.map(m => Number(m.atk)).join() === '3,4.8,6.4,9,12', 'angka serangan: ' + mon.map(m => m.atk));
+  ok(mon.map(m => Number(m.atk)).join() === '6,9,12,18,19', 'angka serangan: ' + mon.map(m => m.atk));
   ok(mon.map(m => Number(m.bobot)).join() === '33,25,16,11,15', 'bobot muncul (Leviathan 15%): ' + mon.map(m => m.bobot));
 
   // pemilihan berbobot
@@ -106,11 +106,11 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(hits >= 6, 'cukup tembakan kena untuk diukur: ' + hits);
   const k = Number((await stat(G)).CannonDmgMul || 1);
   ok(kena.every(d => d >= Math.round(140 * k * 0.72) - 2 && d <= Math.round(140 * k * 1.28) + 2), 'damage mutlak 140 x ' + k + ' (0,72-1,28): ' + kena.join(','));
-  const lo = Math.max(1, Math.round(maxC * 12 / 100 * 0.7)) - 1, hi = Math.round(maxC * 12 / 100 * 1.3) + 1;
-  ok(lawan.length >= 6 && lawan.every(d => d >= lo && d <= hi), 'serangan Leviathan 12% kondisi maks (' + lo + '-' + hi + '): ' + lawan.join(','));
+  const lo = Math.max(1, Math.round(maxC * 19 / 100 * 0.7)) - 1, hi = Math.round(maxC * 19 / 100 * 1.3) + 1;
+  ok(lawan.length >= 6 && lawan.every(d => d >= lo && d <= hi), 'serangan Leviathan 19% kondisi maks (' + lo + '-' + hi + '): ' + lawan.join(','));
 
   // monster kecil menyerang jauh lebih ringan
-  const sLo = Math.max(1, Math.round(maxC * 3 / 100 * 0.7)) - 1, sHi = Math.round(maxC * 3 / 100 * 1.3) + 1;
+  const sLo = Math.max(1, Math.round(maxC * 6 / 100 * 0.7)) - 1, sHi = Math.round(maxC * 6 / 100 * 1.3) + 1;
   const ular = [];
   for (let i = 0; i < 60 && ular.length < 8; i++) {
     await pasang('mn_serpent', { ammoRemaining: 5, maxAmmo: 5, enemyHp: 100000, enemyMaxHp: 100000 });
@@ -118,7 +118,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
     await G.call('api_resolveCombat', ['reload']);
     const d = maxC - await cond(G); if (d > 0) ular.push(d);
   }
-  ok(ular.length >= 8 && ular.every(d => d >= sLo && d <= sHi), 'serangan ular 3% kondisi maks (' + sLo + '-' + sHi + '): ' + ular.join(','));
+  ok(ular.length >= 8 && ular.every(d => d >= sLo && d <= sHi), 'serangan ular 6% kondisi maks (' + sLo + '-' + sHi + '): ' + ular.join(','));
   ok(Math.max(...ular) < Math.min(...lawan), 'ular selalu lebih ringan daripada Leviathan');
 
   // pesan monster, bukan bajak laut
