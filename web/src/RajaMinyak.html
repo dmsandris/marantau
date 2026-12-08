@@ -1,0 +1,536 @@
+<style>
+  .rm-wrap { margin: 0 0 6px; }
+  .rm-jurnal { margin: 6px 0 10px; padding: 9px 12px; border-radius: 12px; font: italic 14px/1.45 Georgia, serif; color: #3a2a18; background: rgba(255,248,230,.72); border: 1px dashed rgba(120,90,50,.45); }
+  .rm-jurnal b { font-style: normal; letter-spacing: .08em; font-size: 11px; text-transform: uppercase; color: #8a6a3a; display: block; margin-bottom: 2px; }
+  .rm-jurnal .rm-tg { font-style: normal; font-size: 12px; color: #8a3a22; margin-top: 4px; display: block; }
+  .rm-papan { display: grid; gap: 10px; }
+  .rm-papan .rm-lead { font: 15px/1.45 Georgia, serif; color: #3a2a18; }
+  .rm-kursi { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .rm-kursi div { border: 1px solid rgba(79,51,30,.3); border-radius: 10px; padding: 7px 9px; background: #fffdf6; font-size: 13px; position: relative; min-height: 46px; }
+  .rm-kursi div.kosong { border-style: dashed; color: #9a8466; background: rgba(255,253,246,.5); display: grid; place-items: center; }
+  .rm-kursi div.utama { border-color: #b8862b; background: #fff4da; }
+  .rm-kursi div.aku { box-shadow: 0 0 0 2px rgba(184,134,43,.5) inset; }
+  .rm-kursi b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rm-kursi small { font-size: 11.5px; color: #7b6445; }
+  .rm-kursi small.ok { color: #2f7a4a; font-weight: 700; }
+  .rm-kursi small.off { color: #a3361e; }
+  .rm-kursi button.rm-x { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: #a3361e; font-size: 16px; cursor: pointer; min-height: 0; padding: 0 4px; }
+  .rm-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rm-acts .btn { flex: 1 1 140px; }
+  .rm-serbu { font-family: var(--font-title, 'Cinzel', Georgia, serif); letter-spacing: .08em; font-weight: 800; }
+  .rm-note { font-size: 12.5px; color: #7b6445; }
+  .rm-note.warn { color: #a3361e; }
+  .rm-hadiah { margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(214,176,92,.16); border: 1px solid rgba(160,120,50,.4); font-weight: 700; }
+  .rm-lot { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, #2a1d12, #1a120c); color: #f2e6c9; border: 1px solid rgba(217,168,78,.5); }
+  .rm-lot b { color: #e8b24a; font-family: var(--font-title, 'Cinzel', Georgia, serif); letter-spacing: .06em; }
+  .rm-lot .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .rm-lot small { color: #c9b791; }
+  .rm-cine .rm-cine-cap { position: absolute; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); color: #f2e6c9; font: 15px/1.4 Georgia, serif; text-align: center; width: min(640px, 92vw); text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  #mtGmPanel .rmg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; font-size: 12.5px; margin: 6px 0; }
+  #mtGmPanel .rmg-grid div { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(79,51,30,.25); background: #fffdf6; }
+  #mtGmPanel .rmg-grid b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8a6a3a; }
+</style>
+<script>
+/* =====================================================================
+ * Raja Minyak · Jalur Utara (quest sekali seumur server). Server: 0139-raja-minyak.sql (api_rm).
+ *   Langkah 1-6: kartu S5Kartu (standar Saga 5). Langkah 6 -> sinematik rm_pelikan, kabut terbuka.
+ *   Kabut Genderang: Papan Armada (6-8 kapten). SERBU -> rm_iring (14 dtk, jadwal server) -> arena MTUTARA.
+ *   Menang: rm_pulang -> (Kapten Utama) epilog -> kartu Pembagian Hadiah di dermaga TooGood (tanpa tenggat).
+ *   Kalah : rm_kalah -> kartu di Sowtour.
+ *   Penanda sinematik: mt_seen_rm_<kind>[_<armada>]:<username> (Buku Adegan, ikut server).
+ *   Semua adegan bisa diputar ulang dari tombol "Kenangan" di kartu; sinematik tidak pernah dilewati otomatis.
+ * ===================================================================== */
+var RM = (function () {
+  if (typeof panelHeader_ !== 'function' || !window.S5Kartu || !window.MTFace) return {};
+  function st() { return (window.state && state.rm) || null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return (state && state.username) || ''; } catch (e) { return ''; } }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmt(n) { return typeof formatGold === 'function' ? formatGold(n) : String(n); }
+  var busyUI = false;   // sinematik / arena sedang tampil
+
+  /* ---------- tokoh ---------- */
+  function apOf(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
+  var NN = null;
+  function N() {
+    if (NN) return NN;
+    NN = {
+      k11: { name: 'K-11', title: 'Unit Kafe · Marie Regal', ap: apOf('k-11-marie-regal', 'tukang', 0, { age: 0.3, head: 'none' }) },
+      bhims: { name: 'Mas Bhims', title: 'Lapau Tepi Air · Sunda Empire', ap: apOf('mas-bhims-sunda', 'lapau', 0, { age: 0.55 }) },
+      togar: { name: 'Bang Togar', title: 'Penjaga Dok Legenda · FreeYork', ap: apOf('bang-togar-freeyork', 'tukang', 0, { age: 0.62, facial: 2 }) },
+      zafachmie: { name: 'zafachmie', title: 'Balai Gubernur · TooGood', ap: apOf('zafachmie-toogood', 'kapten', 0, { age: 0.5, head: 'kapten', outfit: 'mantel' }) },
+      marlya: { name: 'Ratu Marlya', title: 'Istana · Marie Regal', ap: apOf('ratu-marlya-regal', 'syahbandar', 1, { age: 0.42, head: 'none', outfit: 'kebaya' }) },
+      pelikan: { name: 'Pelikan Ratu Marlya', title: 'Kabut Genderang', ap: apOf('pelikan-marlya', 'tukang', 0, { age: 0.3, head: 'none' }) }
+    };
+    return NN;
+  }
+  function tokoh(k) { var n = N()[k]; if (!n) return null; return { nama: n.name, gelar: n.title, wajah: MTFace.svg(n.ap, { bgColors: ['#2a3c5a', '#101822'] }) }; }
+
+  /* ---------- server ---------- */
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {};
+      if (r.rm !== undefined && window.state) state.rm = r.rm;
+      if (r.newGold != null && typeof patchGold_ === 'function') { try { patchGold_(r.newGold); if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+      if (typeof invalidatePanelCache_ === 'function') try { invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[RM]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) { try { fail(m); } catch (e2) { } return; }
+      showToast(m, 'error');
+    }).api_rm.apply(null, args);
+  }
+  function segarkan(cb) { if (typeof loadState === 'function') { try { loadState(); } catch (e) { } } if (cb) setTimeout(cb, 1500); }
+
+  /* ---------- modal ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.rm-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'rm-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function bukaModal(icon, title, sub) {
+    currentPanel = null; setModal_(panelHeader_(icon || 'scroll', title || '', sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function close() { try { closeModal(); } catch (e) { try { document.getElementById('modalOverlay').classList.remove('open'); } catch (e2) { } } }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) close(); } catch (e) { } }
+
+  /* ---------- sinematik ---------- */
+  function seenKey(k) { return 'mt_seen_rm_' + k + ':' + uname(); }
+  function sudah(k) { try { return localStorage.getItem(seenKey(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(seenKey(k), '1'); } catch (e) { } }
+  /* Tayang satu sinematik. o: { kind, key (penanda; null = Kenangan), opts, slides, durMs (berhenti sendiri pada jadwal), intro }
+   * Pengaman: canvas gagal -> tetap lanjut; watchdog durMs + 6 dtk (atau 40 dtk) -> tutup tanpa menulis penanda. */
+  function tayang(o, cb) {
+    var finished = false, natural = false; busyUI = true; close();
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine rm-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
+      (o.slides && o.slides.length ? '<div class="qt-cap"><div class="qt-captext"></div><div class="qt-capbtn"><button class="btn btn-gold"></button></div></div>' : '<div class="rm-cine-cap"></div>');
+    document.body.appendChild(ov);
+    var stop = function () { };
+    try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, o.opts || {}) || stop; } catch (e) { console.warn('[RM] cine', e); }
+    var slides = o.slides || [], i = 0, txt = ov.querySelector('.qt-captext'), b = ov.querySelector('.qt-capbtn .btn'), skip = ov.querySelector('.cb-skip');
+    function show() { if (!txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || ''; txt.classList.add('in'); b.innerHTML = i < slides.length - 1 ? 'Lanjut &nbsp;&#8250;' : 'Lanjut'; }
+    function finish(skipKey) {
+      if (finished) return; finished = true;
+      document.removeEventListener('keydown', onKey);
+      if (o.key && !skipKey) tandai(o.key);
+      try { stop(); } catch (e) { }
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      setTimeout(function () { busyUI = false; if (cb) { try { cb(natural); } catch (e) { console.warn('[RM]', e); } } }, 300);
+    }
+    function onKey(e) { if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); finish(); } }
+    document.addEventListener('keydown', onKey);
+    if (b) b.onclick = function () { au('page'); if (++i < slides.length) show(); else { natural = true; finish(); } };
+    skip.onclick = function () { finish(); };
+    setTimeout(function () { skip.classList.add('on'); }, 1000);
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    if (slides.length) setTimeout(function () { if (!finished) show(); }, o.intro || 1800);
+    if (o.durMs) setTimeout(function () { natural = true; finish(); }, o.durMs);
+    setTimeout(function () { finish(true); }, (o.durMs ? o.durMs + 6000 : 0) || 90000);   // penjaga waktu
+  }
+
+  /* =====================================================================
+   * Langkah cerita (kunci = indeks langkah 0..5). main pembicara · p halaman · b tombol · a sesudah · next petunjuk
+   * ===================================================================== */
+  var T = [
+    { main: 'k11', icon: 'cup', title: 'Surel dari Robot Lain', b: 'Dengarkan laporan K-11',
+      p: ['<p><i>K-11 berhenti mengelap cangkir. Lampu di dadanya berkedip kuning.</i></p>',
+        '<p>K-11: "LAPORAN. Unit ini menerima surel dari unit lain di pelabuhan seberang. Isi: nol kapal oli melintasi Selat Bormuz. Mohon diperhatikan, Kapten."</p>'],
+      a: ['<p>K-11: "Rute alternatif: Jalur Utara. Status: dikuasai armada terbesar yang tercatat. Nama pemimpin: <b>Jhonpeace dandy</b>."</p>',
+        '<p>K-11: "Catatan penyintas: satu. Nama: <b>Mas Bhims</b>. Lokasi: tidak tersedia dalam arsip unit ini. Mohon dicari sendiri, Kapten."</p>'],
+      next: 'Satu orang pernah pulang dari Jalur Utara. Hanya namanya yang tersisa di arsip robot.' },
+    { main: 'bhims', icon: 'cup', title: 'Yang Selamat', b: 'Tanyakan soal Jhonpeace dandy',
+      p: ['<p><i>Mas Bhims berhenti mengelap gelas. Lama.</i></p>',
+        '<p>Mas Bhims: "Dulu aku orang penting di komunitas pelayaran Bravier, Kapten. Kami berlayar ramai-ramai, berpesta di laut lepas."</p>'],
+      a: ['<p>"Malam itu kami dikepung. Jhonpeace dandy dan anak buahnya mengambil semuanya, sampai ke kancing baju."</p><p>"Sejak itu aku tak berani melaut lagi. Aku menetap di pelabuhan ini."</p>',
+        '<p>"Markasnya? Sudah lama kulupakan. Tanyakan pada nakhodaku waktu itu."</p><p>"Sekarang ia mengurus kapal orang lain, di pulau yang tungkunya menyala siang dan malam, dan palunya tak pernah berhenti berdentang."</p>'],
+      next: 'Nakhoda lama itu kini merawat kapal orang lain, di tempat tungku tak pernah padam.' },
+    { main: 'togar', icon: 'anchor', title: 'Luka yang Tak Mau Dibuka', b: 'Sebut nama Jhonpeace dandy',
+      p: ['<p>Bang Togar: "Jangan sebut nama itu di dokku, Kapten. Hari itu meninggalkan bekas yang belum kering."</p>'],
+      a: ['<p><i>Kau tidak beranjak. Bang Togar mendengus, lalu mengelap tangannya dengan kain berminyak.</i></p>',
+        '<p>"Kau keras kepala juga. Begini saja… bawakan aku <b>dua puluh botol JackDaniels</b>. Biar lidah ini tidak terlalu kaku."</p>'],
+      next: 'Dua puluh botol untuk melunakkan lidah seorang nakhoda tua.' },
+    { main: 'togar', icon: 'anchor', title: 'Lidah yang Melunak', b: 'Serahkan 20 JackDaniels', jd: true,
+      p: ['<p>Bang Togar: "Sudah kau bawa? Taruh di situ, Kapten. Pelan-pelan."</p>'],
+      a: ['<p>Bang Togar: "Ah… ini baru bicara. Dengar baik-baik. Markas mereka di sebelah kanan Sowtour. Mereka tidak tinggal di pulau, mereka tinggal di atas laut."</p>',
+        '<p>"Jangan pergi sendirian, Kapten. Seorang Warlord pun kewalahan melawan mereka."</p><p>"Kalau kau tetap mau ke sana, kau butuh <b>Black Pearl</b>."</p>'],
+      next: 'Markas terapung di sebelah kanan kota menara. Seorang diri tak akan cukup; butuh kapal hitam legenda.' },
+    { main: 'zafachmie', icon: 'flag', title: 'Nama yang Ditakuti', b: 'Kabarkan soal Jhonpeace dandy',
+      p: ['<p><i>Cangkir di tangan zafachmie berhenti di udara.</i></p>', '<p>zafachmie: "Dari mana kau tahu nama itu, Kapten?"</p>'],
+      a: ['<p>"Mr. GAP tidak ada apa-apanya dibanding Jhonpeace dandy. Black Pearl saja tidak cukup."</p>',
+        '<p>"Kita butuh seluruh Mare Nusantara. Hanya satu suara yang didengar semua pulau sekaligus: <b>Ratu Marlya</b>, di istananya di Marie Regal."</p>'],
+      next: 'Satu kapal hitam tak cukup. Seluruh lautan harus mendengar.' },
+    { main: 'marlya', icon: 'crown', title: 'Ratu Menabuh Kabar', b: 'Mohon Ratu menyebarkan kabar',
+      p: ['<p>Ratu Marlya: "Jalur Utara… Jadi itu sebabnya tak ada satu tong oli pun sampai ke pelabuhanku."</p>'],
+      post: { kind: 'rm_pelikan', key: 'pelikan', slides: ['Pelikan-pelikan mesin lepas landas dari menara kaca.', 'Kabar terbang ke seluruh negeri. Di atas Otoland, kabut mulai bergulung.'], intro: 2600 },
+      a: ['<p>Ratu Marlya: "Pelikanku sudah terbang ke seluruh negeri. Di atas Otoland kubuka kabut. Kumpulkan para kapten di sana."</p>',
+        '<p>"Enam sampai delapan kapal, Kapten. Black Pearl menunggu di tengah kabut. Saat semua siap, kaulah yang memberi aba-aba."</p>'],
+      next: 'Kabut sudah dibuka di atas Otoland. Berlayarlah ke sana dan kumpulkan para kapten.' }
+  ];
+  function cityNm(id) { try { var c = (state.cities || []).filter(function (x) { return x.CityId === id; })[0]; return c ? c.Name : id; } catch (e) { return id; } }
+  function cur() { var s = st(); if (!s || !s.d || s.step >= (s.ada || 6)) return null; return { i: s.step, d: s.d, t: T[s.step] }; }
+  function jamSisa() { var s = st(); if (!s || !s.tenggatMs) return null; var ms = s.tenggatMs - (s.now || Date.now()) ; return Math.max(0, ms); }
+  function sisaTeks() { var ms = jamSisa(); if (ms == null) return ''; var j = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000); return j + ' jam ' + m + ' menit'; }
+
+  function runStep(w) {
+    var c = cur(); if (!c || !c.t) return;
+    var pages = (c.t.p || []).slice(0, 4);
+    S5Kartu.buka({ id: 'rm-' + (c.i + 1), host: w, tokoh: tokoh(c.t.main), halaman: pages, tutup: true, onTutup: tutupKosong,
+      aksi: { label: c.t.b, fn: function () { maju(c); } } });
+  }
+  function kembali(pesan) {
+    var c = cur(); if (!c) return;
+    if (pesan) showToast(pesan, 'info');
+    var w = modalTerbuka() ? host() : bukaModal(c.t.icon, c.t.title, cityNm(c.d.c));
+    if (w) runStep(w);
+  }
+  function maju(c) {
+    call(['maju', c.d.n], function (r) {
+      if (c.t.post) tayang(c.t.post, function () { selesai(c, r); }); else selesai(c, r);
+    }, function (m) { kembali(m); });
+  }
+  function selesai(c, r) {
+    au('success');
+    var w = modalTerbuka() ? host() : bukaModal(c.t.icon, c.t.title, cityNm(c.d.c)); if (!w) return;
+    var pages = (c.t.a || []).slice(0, 4);
+    var akhir = c.d.n === 6;
+    if (akhir) {
+      var tg = sisaTeks();
+      pages[pages.length - 1] += '<div class="rm-hadiah">Kabut Genderang muncul di peta, di atas Otoland.' + (tg ? ' Waktu yang tersisa: ' + tg + '.' : '') + '</div>';
+    }
+    S5Kartu.buka({ id: 'rm-a' + (c.i + 1), host: w, tokoh: tokoh(c.t.main), halaman: pages, petunjuk: c.t.next || '', tutup: true,
+      onTutup: function () { segarkan(); tutupKosong(); } });
+  }
+  function jurnal(w) {
+    var s = st(); if (!s || s.peran !== 'utama') return;
+    var prev = T[Math.min(5, s.step - 1)]; if (!prev || s.step < 1) return;
+    var el = document.createElement('div'); el.className = 'rm-jurnal';
+    var tg = sisaTeks(), ms = jamSisa();
+    el.innerHTML = '<b>Jalur Utara</b>' + esc(prev.next) + (tg ? '<span class="rm-tg">' + (ms < 12 * 3600000 ? 'Pelikan Ratu Marlya gelisah. ' : '') + 'Sisa waktu: ' + esc(tg) + '</span>' : '');
+    w.appendChild(el);
+  }
+
+  /* ---------- kartu di bangunan ---------- */
+  function kartu(at) {
+    if (!docked() || busyUI) return;
+    var s = st(); if (!s) return;
+    if (window.S5M && S5M.aktif && S5M.aktif()) return;
+    var c = cur();
+    if (c && c.d.p === at && c.d.c === cid()) { var w = host(); if (w) runStep(w); return; }
+    if (at === 'tavern' && s.peran === 'utama') { var wj = host(); if (wj) jurnal(wj); }
+  }
+
+  /* =====================================================================
+   * Kabut Genderang: Papan Armada
+   * ===================================================================== */
+  var papanT = 0, papanOpen = false;
+  function arm() { var s = st(); return s && s.armada; }
+  function papan() {
+    var a = arm(); if (!a) { showToast('Kabut sudah tersibak, Kapten.', 'info'); return; }
+    papanOpen = true;
+    var w = bukaModal('flag', 'Papan Armada Ratu Marlya', 'Kabut Genderang'); if (!w) return;
+    lukisPapan(w);
+    clearInterval(papanT);
+    papanT = setInterval(function () {
+      if (!modalTerbuka() || !document.querySelector('.rm-papan')) { clearInterval(papanT); papanOpen = false; return; }
+      call(['status'], function () { var w2 = document.querySelector('.rm-wrap'); if (w2) lukisPapan(w2); cekSerbu(); }, function () { });
+    }, 3000);
+  }
+  function lukisPapan(w) {
+    var a = arm(); if (!a) { w.innerHTML = '<div class="rm-note">Kabut sudah tersibak.</div>'; return; }
+    if (a.status === 'tempur') { w.innerHTML = '<div class="rm-note">Armada sudah berangkat.</div>'; cekSerbu(); return; }
+    var list = a.anggota || [], seats = '';
+    for (var i = 0; i < a.maks; i++) {
+      var m = list[i];
+      if (!m) { seats += '<div class="kosong">kursi kosong</div>'; continue; }
+      seats += '<div class="' + (m.peran === 'utama' ? 'utama ' : '') + (m.aku ? 'aku' : '') + '"><b>' + esc(m.nama) + (m.peran === 'utama' ? ' ★' : '') + '</b>' +
+        '<small class="' + (m.siap ? 'ok' : !m.online || !m.diKabut ? 'off' : '') + '">' + (m.siap ? 'Siap' : !m.online ? 'tidak terlihat' : !m.diKabut ? 'belum di kabut' : 'menunggu') + '</small>' +
+        (a.akuUtama && m.peran !== 'utama' ? '<button class="rm-x" type="button" data-pub="' + esc(m.pub) + '" aria-label="Keluarkan">×</button>' : '') + '</div>';
+    }
+    var aku = list.filter(function (m) { return m.aku; })[0], n = list.length, siapSemua = n >= a.min && list.every(function (m) { return m.siap && m.online && m.diKabut; });
+    var lead = a.akuUtama
+      ? 'Pelikan Ratu Marlya bertengger di tiang. Black Pearl berlabuh di tengah kabut. Kumpulkan <b>' + a.min + ' sampai ' + a.maks + '</b> kapal, lalu beri aba-aba.'
+      : 'Ratu Marlya memanggil. Kapten <b>' + esc(a.utama) + '</b> memimpin. ' + a.min + ' sampai ' + a.maks + ' kapal berangkat bersama Black Pearl.';
+    var acts = '';
+    if (cid() !== 'rm_kabut' || !docked()) acts = '<div class="rm-note warn">Papan Armada ada di Kabut Genderang, di atas Otoland.</div>';
+    else if (!aku) acts = '<div class="rm-acts"><button class="btn btn-gold" type="button" data-a="gabung">Gabung Armada</button></div>';
+    else {
+      acts = '<div class="rm-acts"><button class="btn ' + (aku.siap ? '' : 'btn-gold') + '" type="button" data-a="siap">' + (aku.siap ? 'Batal siap' : 'Siap') + '</button>' +
+        (a.akuUtama ? '' : '<button class="btn" type="button" data-a="keluar">Keluar</button>') + '</div>';
+      if (a.akuUtama) {
+        acts += '<div class="rm-acts"><button class="btn" type="button" data-a="genderang"' + (a.genderangLagiMs > 0 ? ' disabled' : '') + '>Tabuh genderang lagi' + (a.genderangLagiMs > 0 ? ' (' + Math.ceil(a.genderangLagiMs / 60000) + ' mnt)' : '') + '</button>' +
+          '<button class="btn btn-gold rm-serbu" type="button" data-a="serbu"' + (siapSemua ? '' : ' disabled') + '>SERBU BERSAMA</button></div>' +
+          '<div class="rm-note">' + (siapSemua ? 'Semua siap. Tidak ada jalan mundur setelah aba-aba.' : 'Tombol menyala bila ' + a.min + '+ kapten siap di kabut dan sedang online.') + '</div>';
+      } else acts += '<div class="rm-note">Jangan tinggalkan layar saat armada berangkat. Pertempuran berlangsung bersama, waktu terbatas.</div>';
+    }
+    var tg = a.akuUtama && !a.gladi ? sisaTeks() : '';
+    w.innerHTML = '<div class="rm-papan"><div class="rm-lead">' + lead + '</div>' + (a.gladi ? '<div class="rm-note warn">MODE GLADI GM: tidak menyentuh dunia, tanpa hadiah.</div>' : '') +
+      '<div class="rm-kursi">' + seats + '</div>' + acts + (tg ? '<div class="rm-note">Sisa waktu: ' + esc(tg) + '</div>' : '') + '</div>';
+    Array.prototype.forEach.call(w.querySelectorAll('[data-a]'), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-a'); b.disabled = true;
+        if (k === 'serbu' && !confirm('Beri aba-aba SERBU BERSAMA?\n\nTidak ada jalan mundur setelah ini.')) { b.disabled = false; return; }
+        var args = k === 'siap' ? ['siap', a.id, aku && aku.siap ? 'false' : 'true'] : [k, a.id];
+        call(args, function (r) {
+          if (k === 'serbu' && r.arena) { mulai(r.arena); return; }
+          var w2 = document.querySelector('.rm-wrap'); if (w2) lukisPapan(w2);
+          if (k === 'genderang') showToast('Genderang ditabuh. Pelikan Ratu Marlya terbang membawa kabar.', 'info');
+        }, function (m) { showToast(m, 'error'); var w2 = document.querySelector('.rm-wrap'); if (w2) lukisPapan(w2); });
+      };
+    });
+    Array.prototype.forEach.call(w.querySelectorAll('.rm-x'), function (b) {
+      b.onclick = function () { if (!confirm('Keluarkan kapten ini dari armada?')) return; call(['keluarkan', a.id, b.getAttribute('data-pub')], function () { var w2 = document.querySelector('.rm-wrap'); if (w2) lukisPapan(w2); }); };
+    });
+  }
+
+  /* ---------- SERBU: sinematik terjadwal -> arena ---------- */
+  var mulaiJalan = false;
+  function cekSerbu() {
+    var a = arm(); if (!a || a.status !== 'tempur' || !a.aku || mulaiJalan || busyUI) return;
+    if (window.MTUTARA && MTUTARA.isOpen && MTUTARA.isOpen()) return;
+    call(['arena', a.id], function (r) { if (r.arena) mulai(r.arena); }, function () { });
+  }
+  function mulai(ar) {
+    if (mulaiJalan || !window.MTUTARA) return; mulaiJalan = true;
+    clearInterval(papanT); papanOpen = false;
+    var off = ar.now ? ar.now - Date.now() : 0, now = Date.now() + off, kunci = 'iring_' + ar.id;
+    function arena() {
+      ar.now = Date.now() + off;
+      try {
+        MTUTARA.open(ar, function () { mulaiJalan = false; segarkan(function () { hasil(true); }); });
+      } catch (e) { console.warn('[RM] arena', e); mulaiJalan = false; showToast('Arena gagal dibuka. Muat ulang halaman, Kapten: armada masih bertempur.', 'error'); }
+    }
+    // sinematik hanya bila masih sempat (sebelum jadwal tempur); terlambat = langsung ke arena, adegan tersimpan di Kenangan
+    var sisa = (ar.tTempur || 0) - 3000 - now;
+    if (!sudah(kunci) && sisa > 4000 && window.MTCine) {
+      tayang({ kind: 'rm_iring', key: kunci, opts: { potret: ar.potret || [] }, durMs: Math.min(14500, sisa) }, function () { arena(); });
+    } else arena();
+  }
+
+  /* ---------- hasil: pulang / kalah / epilog / hadiah ---------- */
+  var hasilJalan = false;
+  function hasil(paksa) {
+    var s = st(), h = s && s.hasil; if (!h || hasilJalan || busyUI) return;
+    if (window.MTUTARA && MTUTARA.isOpen && MTUTARA.isOpen()) return;
+    var kunci = (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada;
+    var mundur = [];
+    if (!sudah(kunci)) {
+      hasilJalan = true;
+      call(['arena', h.armada], function (r) {
+        var pot = (r.arena && r.arena.potret) || [];
+        (r.arena && r.arena.kapten || []).forEach(function (k) { if (k.state === 'mundur') mundur.push(k.pub); });
+        tayang(h.hasil === 'menang'
+          ? { kind: 'rm_pulang', key: kunci, opts: { potret: pot, mundur: mundur }, slides: ['Kapal terakhir Jhonpeace dandy tenggelam. Jalur Utara terbuka.', 'Armada Ratu Marlya pulang bersama, menuju TooGood.'], intro: 5000 }
+          : { kind: 'rm_kalah', key: kunci, opts: { potret: pot }, slides: ['Badai utara memecah barisan.', 'Arus menyeret kapal-kapal ke Sowtour.'], intro: 3500 },
+          function () { hasilJalan = false; lanjutHasil(); });
+      }, function () { hasilJalan = false; tayang(h.hasil === 'menang' ? { kind: 'rm_pulang', key: kunci, opts: {}, slides: ['Armada pulang bersama ke TooGood.'] } : { kind: 'rm_kalah', key: kunci, opts: {}, slides: ['Arus menyeret kapal-kapal ke Sowtour.'] }, lanjutHasil); });
+      return;
+    }
+    if (paksa) lanjutHasil();
+  }
+  function lanjutHasil() {
+    var s = st(), h = s && s.hasil; if (!h || !docked()) return;
+    if (h.hasil === 'kalah') {
+      if (sudah('kartu_kalah_' + h.armada)) return;
+      var w = modalTerbuka() ? host() : bukaModal('flag', 'Armada Tercerai-berai', 'Kota Sowtour'); if (!w) return;
+      S5Kartu.buka({ id: 'rm-kalah-' + h.armada, host: w, tokoh: tokoh('pelikan'),
+        halaman: ['<p><i>Seekor pelikan mesin mendarat di pagar dermaga Sowtour. Di kakinya terikat secarik kertas dari zafachmie.</i></p>',
+          '<p>zafachmie: "Kita kalah malam ini, Kapten. Tapi laut masih panjang."</p><p>"Tambal dulu lambungmu. Kapalmu hampir tenggelam."</p>' + (h.gladi ? '<div class="rm-hadiah">Gladi GM selesai.</div>' : '')],
+        tutup: true, onTutup: function () { tandai('kartu_kalah_' + h.armada); ditutup[h.armada] = 1; tutupKosong(); } });
+      return;
+    }
+    if (h.gladi) {
+      if (sudah('kartu_gladi_' + h.armada)) return;
+      var wg = modalTerbuka() ? host() : bukaModal('crown', 'Gladi Selesai', 'TooGood');
+      S5Kartu.buka({ id: 'rm-gl-' + h.armada, host: wg, tokoh: tokoh('zafachmie'), halaman: ['<p>Gladi GM: armada menang dan pulang ke TooGood. Tidak ada hadiah di mode gladi.</p>'], tutup: true, onTutup: function () { tandai('kartu_gladi_' + h.armada); tutupKosong(); } });
+      return;
+    }
+    if (h.terima || cid() !== 'toogood') return;
+    if (h.peran === 'utama' && !sudah('epilog')) { epilog(); return; }
+    kartuHadiah();
+  }
+  function epilog() {
+    var w = modalTerbuka() ? host() : bukaModal('crown', 'Raja Minyak', 'Pelabuhan TooGood'); if (!w) return;
+    var langkah = [
+      { t: 'zafachmie', h: ['<p><i>Seluruh TooGood turun ke dermaga. Genderang ditabuh dari haluan Black Pearl.</i></p>', '<p>zafachmie: "Lima puluh tahun lagi orang masih akan bertanya siapa yang memimpin armada itu."</p><p>"Jawabannya kau, Kapten."</p>'] },
+      { t: 'marlya', h: ['<p><i>Seekor pelikan mesin mendarat di pagar dermaga membawa suara Ratu.</i></p>', '<p>Ratu Marlya: "Selat sudah sunyi dari meriam. Moramora berutang padamu."</p><p>"Mulai hari ini, minyak Mare tahu siapa rajanya."</p>'] },
+      { t: 'k11', h: ['<p>K-11 (surel diteruskan pelikan): "LAPORAN. Kapal oli pertama melintasi Jalur Utara."</p>', '<p>"Unit ini… senang. Kata itu belum ada di kamus unit ini. Sudah ditambahkan."</p>'] },
+      { t: 'bhims', h: ['<p><i>Sepucuk surat, dua tulisan tangan.</i></p>', '<p>Mas Bhims: "Mungkin minggu depan aku coba melaut lagi."</p><p>Bang Togar: "Dua puluh botol itu ternyata murah sekali, Kapten."</p>'] }
+    ];
+    var i = 0;
+    function satu() {
+      var L = langkah[i], w2 = modalTerbuka() ? host() : bukaModal('crown', 'Raja Minyak', 'Pelabuhan TooGood');
+      var akhir = i === langkah.length - 1;
+      S5Kartu.buka({ id: 'rm-ep-' + i, host: w2, tokoh: tokoh(L.t), halaman: L.h, tutup: false,
+        aksi: { label: akhir ? 'Terima gelar' : 'Lanjut', fn: function () { if (akhir) { tandai('epilog'); kartuHadiah(); } else { i++; satu(); } } } });
+    }
+    satu();
+  }
+  function kartuHadiah() {
+    var s = st(), h = s && s.hasil; if (!h || h.terima || h.hasil !== 'menang' || cid() !== 'toogood') return;
+    var w = modalTerbuka() ? host() : bukaModal('chest', 'Pembagian di Dermaga', 'Pelabuhan TooGood'); if (!w) return;
+    S5Kartu.buka({ id: 'rm-peti-' + h.armada, host: w, tokoh: tokoh('zafachmie'),
+      halaman: ['<p><i>zafachmie berdiri di ujung dermaga. Di belakangnya berjajar peti-peti bercap Moramora, satu untuk setiap kapten yang ikut ke utara.</i></p>',
+        '<p>zafachmie: "Ini bagianmu, Kapten. Ambillah. Laut sudah membayar lunas."</p>'],
+      tutup: true, onTutup: function () { ditutup[h.armada] = 1; tutupKosong(); },
+      aksi: { label: 'Terima bagian', fn: function () {
+        call(['terima'], function (r) {
+          var hd = r.hadiah || {}, w2 = modalTerbuka() ? host() : bukaModal('chest', 'Pembagian di Dermaga', 'Pelabuhan TooGood'), x = '';
+          if (hd.gelar) x += '<div class="rm-hadiah">Tanda jasa: ' + esc(hd.gelar) + '</div>';
+          if (hd.oliMasuk) x += '<div class="rm-hadiah">+' + hd.oliMasuk + ' Oli Hitam</div>';
+          if (hd.titip) x += '<div class="rm-hadiah">' + hd.titip + ' Oli Hitam dititipkan di dermaga; diserahkan saat palkamu punya ruang.</div>';
+          if (hd.gold) x += '<div class="rm-hadiah">+' + fmt(hd.gold) + ' gold</div>';
+          if (hd.keping) x += '<div class="rm-hadiah">+' + fmt(hd.keping) + ' Keping Rantau</div>';
+          if (hd.lot) x += '<div class="rm-hadiah">Lot Raja Minyak di Zentul: ' + hd.lot + ' Oli Hitam per hari</div>';
+          au('success');
+          S5Kartu.buka({ id: 'rm-peti-ok-' + h.armada, host: w2, tokoh: tokoh('zafachmie'), halaman: ['<p>zafachmie: "Pulanglah dengan kepala tegak, Kapten."</p>' + x], tutup: true,
+            onTutup: function () { segarkan(); tutupKosong(); } });
+        }, function (m) { kembaliHadiah(m); });
+      } } });
+  }
+  function kembaliHadiah(m) { showToast(m, 'error'); }
+
+  /* ---------- Lot Raja Minyak di Pasar Zentul ---------- */
+  function lot(w) {
+    var s = st(); if (!s || !s.raja || cid() !== 'zentul') return;
+    var r = s.raja, sisa = Math.max(0, r.lotMax - r.lotUsed);
+    var el = document.createElement('div'); el.className = 'rm-lot';
+    el.innerHTML = '<b>LOT RAJA MINYAK</b> <small>· Oli Hitam, harga normal ' + fmt(r.harga || 0) + ' gold · sisa hari ini ' + sisa + ' / ' + r.lotMax + '</small>' +
+      (sisa > 0 ? '<div class="row">' + [1, 5, sisa].filter(function (n, i, a) { return n > 0 && n <= sisa && a.indexOf(n) === i; }).map(function (n) { return '<button class="btn btn-gold" type="button" data-n="' + n + '">Ambil ' + n + '</button>'; }).join('') + '</div>'
+        : '<div class="row"><small>Jatah hari ini habis. Kembali setelah tengah malam.</small></div>');
+    w.appendChild(el);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-n]'), function (b) {
+      b.onclick = function () { b.disabled = true; call(['lot', +b.getAttribute('data-n')], function (x) { showToast('Lot Raja Minyak: ' + x.lots + ' Oli Hitam masuk palka.', 'success'); segarkan(); try { openPanel('market'); } catch (e) { } }, function (m) { b.disabled = false; showToast(m, 'error'); }); };
+    });
+  }
+
+  /* ---------- kait ---------- */
+  if (typeof wrap_ === 'function') {
+    wrap_('setModal_', function () {
+      if (busyUI || !st()) return;
+      try {
+        if (['tavern', 'ship', 'tasks'].indexOf(currentPanel) >= 0) kartu(currentPanel);
+        if (currentPanel === 'market' && cid() === 'zentul' && st().raja) { var w = host(); if (w) lot(w); }
+        var h = st().hasil;
+        if (h && h.hasil === 'menang' && !h.gladi && !h.terima && cid() === 'toogood' && docked() && currentPanel && !S5Kartu.aktif()) {
+          if (h.peran === 'utama' && !sudah('epilog')) epilog(); else kartuHadiah();
+        }
+      } catch (e) { console.warn('[RM] panel', e); }
+    });
+  }
+  // Kabut Genderang: semua panel = Papan Armada
+  try { if (typeof TYPE_META !== 'undefined') TYPE_META.RmKabut = { icon: 'flag', label: 'Kabut Genderang' }; } catch (e) { }
+  if (typeof window.openPanel === 'function') {
+    var origOpen = window.openPanel;
+    window.openPanel = function (panel) {
+      if (cid() === 'rm_kabut' && panel !== 'setsail' && panel !== 'combat' && panel !== 'log' && panel !== 'profile') { papan(); return; }
+      return origOpen.apply(this, arguments);
+    };
+  }
+  // Setelah state segar: armada berangkat? hasil menunggu? kartu hadiah di TooGood?
+  var pollT = 0, hasilT = 0, ditutup = {};
+  function judulTampil() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }
+  function bisaTampil() { return !judulTampil() && !busyUI && !hasilJalan && !(window.MTUTARA && MTUTARA.isOpen && MTUTARA.isOpen()) && !modalTerbuka() && docked(); }
+  function hasilBeres(h) {
+    if (!h) return true;
+    var k = (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada;
+    if (!sudah(k)) return false;
+    if (h.hasil === 'kalah') return sudah('kartu_kalah_' + h.armada) || ditutup[h.armada];
+    if (h.gladi) return sudah('kartu_gladi_' + h.armada) || ditutup[h.armada];
+    return h.terima || ditutup[h.armada] || cid() !== 'toogood';
+  }
+  function setelahState() {
+    var s = st(); if (!s) return;
+    var a = s.armada;
+    if (a && a.aku && a.status === 'tempur') cekSerbu();
+    clearInterval(hasilT);
+    if (s.hasil && !hasilBeres(s.hasil)) hasilT = setInterval(function () {
+      var h = st() && st().hasil; if (!h || hasilBeres(h)) { clearInterval(hasilT); return; }
+      if (!bisaTampil()) return;
+      var k = (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada;
+      if (!sudah(k)) hasil(false); else lanjutHasil();
+    }, 2500);
+    // anggota lobi yang tidak membuka papan: cek aba-aba tiap 4 dtk
+    clearInterval(pollT);
+    if (a && a.aku && a.status === 'lobi') pollT = setInterval(function () {
+      if (papanOpen) return;
+      call(['status'], function () { var b = arm(); if (b && b.status === 'tempur') { clearInterval(pollT); cekSerbu(); } }, function () { });
+    }, 4000);
+  }
+  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { try { setelahState(); } catch (e) { console.warn('[RM]', e); } });
+
+  // Tanda jasa dihitung dari state server (bukan meta klien)
+  if (typeof ACH !== 'undefined' && ACH.push) ACH.push(
+    { id: 'rm_raja', tampil: function () { return !!(window.state && state.rm && state.rm.raja); }, t: 3, ic: 'crown', n: 'Raja Minyak', d: 'Pimpin armada Ratu Marlya menembus Jalur Utara.', g: function () { return [window.state && state.rm && state.rm.raja ? 1 : 0, 1]; } }
+  );
+
+  // Pratinjau untuk Panel GM (tanpa penanda)
+  function pratinjau(kind) {
+    var pot = [];
+    try { pot = [{ pub: 'a', nama: (state.player && state.player.characterName) || 'Kapten', peran: 'utama', look: state.shipVisual }]; } catch (e) { }
+    for (var i = 1; i < 8; i++) pot.push({ pub: 'b' + i, nama: 'Kapten ' + (i + 1), peran: 'ikut', look: null });
+    var o = { kind: kind, key: null, opts: { potret: pot, mundur: ['b3'] } };
+    if (kind === 'rm_iring') o.durMs = 14500; else o.slides = ['Pratinjau GM: ' + kind + '.'];
+    tayang(o, function () { });
+  }
+  return { T: T, papan: papan, mulai: mulai, hasil: hasil, pratinjau: pratinjau, tayang: tayang, kartuHadiah: kartuHadiah, _st: st, _setelah: setelahState, _beres: hasilBeres, _bisa: bisaTampil };
+})();
+</script>
+
+<script>
+/* Panel GM: Raja Minyak (status, Gladi, pratinjau sinematik). Server: api_rm gm_*. */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function rpc(args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r.api_rm.apply(r, args); }); }
+  function msg(t, err) { var m = $('rmgMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function paint(x) {
+    var g = (x && x.gm) || {}, gl = g.global || {}, a = g.armada;
+    $('rmgSum').textContent = gl.status || '';
+    $('rmgInfo').innerHTML = [
+      ['Status', gl.status], ['Gerbang RmOpen', g.open === '1' ? 'buka' : 'tutup'], ['Oli dihentikan', g.henti ? 'ya' : 'tidak (pemicu mati)'],
+      ['Kapten Utama', gl.utamaNama || '-'], ['Tenggat', gl.tenggatMs ? new Date(gl.tenggatMs).toLocaleString('id-ID') : '-'],
+      ['Pemenang', gl.pemenangNama || '-'], ['Tercoret', (gl.tercoret || []).join(', ') || '-'],
+      ['Armada', a ? a.status + ' · ' + (a.n || 0) + ' kapten' : '-']
+    ].map(function (r) { return '<div><b>' + esc(r[0]) + '</b>' + esc(r[1] == null ? '-' : r[1]) + '</div>'; }).join('');
+    var gladi = !!(x && x.rm && x.rm.gm && x.rm.gm.gladi);
+    $('rmgGladi').textContent = gladi ? 'Matikan Gladi' : 'Nyalakan Gladi';
+    $('rmgGladi').setAttribute('data-on', gladi ? '1' : '0');
+  }
+  function load() { rpc(['gm_status']).then(function (x) { paint(x); msg(''); }, function (e) { msg(e.message, true); }); }
+  function mount() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('rmGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child');
+    var sec = document.createElement('div'); sec.id = 'rmGm'; sec.setAttribute('data-k', 'rajaminyak');
+    sec.innerHTML = '<h4>Raja Minyak (Jalur Utara)<span class="mtp-sum" id="rmgSum"></span></h4>' +
+      '<div class="lkg-note">Quest sekali seumur server. Pemicu hanya hidup bila RmOpen = 1 dan Oli Hitam dihentikan (bagian Kelangkaan). Gladi = uji pribadi akun GM: tidak menyentuh status dunia, tanpa hadiah, minimal 1 kapten (sisanya Kapten Bayangan).</div>' +
+      '<div class="rmg-grid" id="rmgInfo"></div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" id="rmgRef">Muat ulang</button><button type="button" id="rmgGladi">Nyalakan Gladi</button>' +
+        '<label style="display:flex;gap:6px;align-items:center;margin:0">Lompat ke langkah<input type="number" id="rmgN" min="1" max="7" value="7" style="width:60px"></label><button type="button" class="alt" id="rmgGo">Lompat (Gladi)</button></div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" data-k="rm_pelikan">Pratinjau pelikan</button><button type="button" class="alt" data-k="rm_iring">Pratinjau iring-iringan</button>' +
+        '<button type="button" class="alt" data-k="rm_pulang">Pratinjau pulang</button><button type="button" class="alt" data-k="rm_kalah">Pratinjau kalah</button></div>' +
+      '<div class="mtp-acts"><button type="button" class="red" id="rmgBatal">Lepas Kapten Utama</button></div>' +
+      '<div class="mtp-msg" id="rmgMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('rmgRef').onclick = load;
+    $('rmgGladi').onclick = function () {
+      var on = $('rmgGladi').getAttribute('data-on') !== '1';
+      rpc(['gm_gladi', on ? '1' : '0']).then(function (x) { paint(x); msg(on ? 'Gladi menyala. Buka Lapau Marie Regal untuk langkah 1, atau lompat ke langkah 7 (Papan Armada).' : 'Gladi dimatikan.'); if (typeof loadState === 'function') loadState(); }, function (e) { msg(e.message, true); });
+    };
+    $('rmgGo').onclick = function () { rpc(['gm_langkah', $('rmgN').value]).then(function (x) { paint(x); msg('Langkah Gladi = ' + $('rmgN').value + (+$('rmgN').value >= 7 ? '. Berlayar ke Kabut Genderang.' : '.')); if (typeof loadState === 'function') loadState(); }, function (e) { msg(e.message, true); }); };
+    $('rmgBatal').onclick = function () { if (!confirm('Lepas Kapten Utama sekarang? Ia tercoret dan pemicu terbuka lagi untuk kapten lain.')) return; rpc(['gm_batal']).then(function (x) { paint(x); msg('Dilepas.'); }, function (e) { msg(e.message, true); }); };
+    Array.prototype.forEach.call(sec.querySelectorAll('[data-k^="rm_"]'), function (b) { b.onclick = function () { if (window.RM && RM.pratinjau) RM.pratinjau(b.getAttribute('data-k')); }; });
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) load(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();
+</script>
