@@ -198,13 +198,16 @@
       var s = W.byId('c:' + k.pub); if (!s) return;
       if (!s.me) { s.hp = Number(k.hp) || 0; s.max = Number(k.max) || s.max; }
       if (k.state === 'mundur' && s.alive) { s.alive = false; s.out = 0.001; if (!s.me) W.ev.push({ k: 'mundur', s: s }); }
-      if (!s.me && k.pos && (!s.net || !s.net.rt) && k.posMs) netPos(s, k.pos, false);
+      if (!s.me && k.pos && k.posMs && (!s.net || !s.net.rt || Date.now() - s.net.at > 1500) && (!s.netMs || Number(k.posMs) > s.netMs)) {
+        s.netMs = Number(k.posMs); netPos(s, k.pos, false, Math.max(0, Math.min(3000, srvNow() - s.netMs)));
+      }
     });
   }
-  function netPos(s, p, rt) {
+  // ageMs: umur data (posisi lewat server sudah tertunda); dipakai untuk menebak posisi sekarang
+  function netPos(s, p, rt, ageMs) {
     if (!p || typeof p.x !== 'number') return;
     var now = Date.now();
-    s.net = { x: p.x, y: p.y, h: p.h || 0, v: p.v || 0, at: now, rt: rt || (s.net && s.net.rt && now - s.net.at < 2500) };
+    s.net = { x: p.x, y: p.y, h: p.h || 0, v: p.v || 0, at: now - (ageMs || 0), rt: !!rt };
     if (p.s != null) s.sails = p.s ? 1 : 0;
     if (p.hp != null && !s.me) s.hp = p.hp;
   }
@@ -298,7 +301,7 @@
       }
       if (s.remote) {   // tebak posisi dari data jaringan terakhir
         if (s.net) {
-          var age = Math.min(1.5, (Date.now() - s.net.at) / 1000), ex = s.net.x + Math.sin(s.net.h) * s.net.v * age, ey = s.net.y - Math.cos(s.net.h) * s.net.v * age;
+          var age = Math.min(s.net.rt ? 1.5 : 3.5, (Date.now() - s.net.at) / 1000), ex = s.net.x + Math.sin(s.net.h) * s.net.v * age, ey = s.net.y - Math.cos(s.net.h) * s.net.v * age;
           var k = Math.min(1, dt * 8); s.x += (ex - s.x) * k; s.y += (ey - s.y) * k; s.h = s.h + ang(s.net.h - s.h) * k;
         }
         return;
@@ -423,12 +426,20 @@
       var id = S.ar.id, ch = MTSB.channel('rm:' + id, { config: { private: true, broadcast: { self: false } } });
       ch.on('broadcast', { event: 'pos' }, function (p) {
         var m = p && p.payload; if (!m || !S.W || !S.ar || S.ar.id !== id) return;
+        S.rtLast = Date.now();
         var s = S.W.byId('c:' + m.id); if (!s || s.me) return;
         netPos(s, m, true);
         if (m.f) { var e = { k: 'fire', s: s, side: m.f, quiet: true }; S.W.ev.push(e); cosmeticBall(s, m.f); }
       });
       S.chan = ch;
-      var go = function () { ch.subscribe(function (st) { S.live = st === 'SUBSCRIBED'; }); };
+      var go = function () { ch.subscribe(function (st) {
+        S.live = st === 'SUBSCRIBED';
+        if (S.live) S.rtLast = Date.now();
+        // putus (galat / waktu habis / ditutup server): sambung ulang 3 dtk lagi selama arena terbuka
+        if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') && S.open && !S.ended && S.chan === ch && !S.ulangT) {
+          S.ulangT = setTimeout(function () { S.ulangT = 0; if (S.open && !S.ended && S.chan === ch) kanal(); }, 3000);
+        }
+      }); };
       if (MTSB.realtime && typeof MTSB.realtime.setAuth === 'function') Promise.resolve(MTSB.realtime.setAuth()).then(go, go); else go();
     } catch (e) { S.chan = null; }
   }
@@ -444,7 +455,30 @@
     var me = myShip(); if (!me || !S.chan || !S.live) return;
     var msg = { id: me.pub, x: Math.round(me.x), y: Math.round(me.y), h: +me.h.toFixed(3), v: Math.round(me.v), s: me.sails, hp: Math.round(me.hp) };
     if (S.W.shot) { msg.f = S.W.shot; S.W.shot = 0; }
+    // hemat kuota pesan Realtime: lewati bila tak ada yang berubah (detak 1 dtk tetap dikirim)
+    var k = msg.x + ',' + msg.y + ',' + msg.h + ',' + msg.s + ',' + msg.hp;
+    if (!msg.f && k === S.posKey && Date.now() - (S.posAt || 0) < 1000) return;
+    S.posKey = k; S.posAt = Date.now();
     try { S.chan.send({ type: 'broadcast', event: 'pos', payload: msg }); } catch (e) { }
+  }
+  // Siaran Realtime sepi: tidak tersambung, atau tak ada pesan kapten lain > 2,5 dtk padahal masih ada yang hidup
+  function sepi() {
+    if (!S.W) return false;
+    var ada = S.W.ships.some(function (x) { return x.team === 0 && x.remote && x.alive; });
+    if (!ada) return false;
+    return !S.live || Date.now() - (S.rtLast || 0) > 2500;
+  }
+  // cadangan 1 dtk: kirim posisi & ambil posisi kapten lain lewat server (tanpa damage; pagar DPS tetap di 'hit')
+  function posLapor() {
+    var me = myShip(); if (!S.ar || S.ended || S.posBusy || S.busy) return;
+    var p = me && me.alive ? { x: Math.round(me.x), y: Math.round(me.y), h: +me.h.toFixed(3), v: Math.round(me.v), s: me.sails } : {};
+    S.posBusy = true;
+    rpc(['pos', S.ar.id, p], function (r) {
+      S.posBusy = false; var sn = r.snap; if (!sn || !S.W || S.ended) return;
+      if (sn.now) S.off = S.off * 0.7 + (sn.now - Date.now()) * 0.3;
+      S.lastSrv = Date.now(); applySnap(S.W, sn);
+      if (sn.status === 'menang' || sn.status === 'kalah') { S.W.over = sn.status; finish(sn); }
+    }, function () { S.posBusy = false; });
   }
   // laporan 2 dtk: damage + HP sendiri + posisi (cadangan bila Realtime putus). Jawaban = HP musuh dari server.
   function sync(force) {
@@ -560,7 +594,8 @@
       if (me && me.alive) me.rud = (S.inp.l ? -1 : 0) + (S.inp.r ? 1 : 0);
       step(W, dt);
       events();
-      S.sendT += dt; if (S.sendT >= 0.2) { S.sendT = 0; kirimPos(); }
+      S.sendT += dt; if (S.sendT >= 0.3) { S.sendT = 0; kirimPos(); }
+      S.posT = (S.posT || 0) + dt; if (S.posT >= 1 && sepi()) { S.posT = 0; posLapor(); }
       S.syncT += dt; if (S.syncT >= 2 || (me && !me.alive && !S.lapMundur)) { if (me && !me.alive) S.lapMundur = true; S.syncT = 0; sync(); }
       // waktu habis tapi server belum menjawab: minta penyelesaian
       if (S.ar.tAkhir && srvNow() > S.ar.tAkhir + 4000 && !S.busy) { S.ar.tAkhir += 3000; rpc(['lihat', S.ar.id], function (r) { if (r.snap) { applySnap(W, r.snap); if (r.snap.status === 'menang' || r.snap.status === 'kalah') { W.over = r.snap.status; finish(r.snap); } } }); }
@@ -743,7 +778,7 @@
     }
     $('auSub').textContent = 'Musuh tersisa ' + sisa + ' / 15';
     var net = $('auNet'), lag = S.lastSrv ? Date.now() - S.lastSrv : 0;
-    net.textContent = S.live ? 'Armada terhubung' : 'Armada lewat jalur cadangan';
+    net.textContent = S.live && !sepi() ? 'Armada terhubung' : 'Armada lewat jalur cadangan';
     net.classList.toggle('bad', S.fail >= 2 || lag > 8000);
     if (S.fail >= 2 || lag > 8000) net.textContent = 'Sinyal pelikan lemah… mencoba lagi';
     var me = myShip(); if (!me) return;

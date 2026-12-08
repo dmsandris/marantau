@@ -65,3 +65,14 @@ begin
     grant execute on function game.ops_sanksi(jsonb) to mt_ops_sanksi;
   end if;
 end $$;
+
+-- 0144 Raja Minyak: batas pesan Realtime. Bawaan self-host 100 pesan/dtk untuk SELURUH server
+-- (kirim + terima). Tempur 8 kapten menembusnya ("MessagePerSecondRateLimitReached", 8 Des 2026),
+-- siaran posisi berhenti dan kapten lain tampak diam. Naikkan; Realtime perlu restart agar terbaca.
+do $$
+begin
+  if to_regclass('_realtime.tenants') is null then return; end if;
+  update _realtime.tenants set max_events_per_second = 1000 where max_events_per_second < 1000;
+  if found then raise notice 'REALTIME_RESTART'; end if;
+  raise notice 'Realtime pesan/dtk: %', (select string_agg(external_id || '=' || max_events_per_second, ', ') from _realtime.tenants);
+end $$;

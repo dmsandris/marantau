@@ -39,3 +39,9 @@
 ## Perbaikan: kartu Ratu Marlya (langkah 6) tidak muncul bagi veteran Perang Genderang
 - Penyebab: Warwerwor mengganti panel Misi Marie Regal dengan "Istana Hening" dan menyetel `currentPanel = 'tasks'` sesudah modal dirender, sehingga kait `setModal_` Raja Minyak tidak terpanggil.
 - Perbaikan: sesudah `openPanel` untuk Lapau/Galangan/Misi, Raja Minyak memasang kartunya bila belum ada (tanpa dobel).
+
+## Perbaikan sinkron tempur (0144) — kapten lain tampak diam
+- **Akar masalah (tempur 8 Des, 16:41 WIB):** log Realtime `MessagePerSecondRateLimitReached` 23 dtk setelah tempur mulai. Batas bawaan self-host 100 pesan/dtk untuk seluruh server; 8 kapten × 5 siaran/dtk × 7 penerima ≈ 320. Siaran posisi berhenti, klien jatuh ke cadangan 2 dtk dan tebakan posisi dibekukan setelah 1,5 dtk → kapal tampak berhenti lalu melompat. Selama itu fitur Realtime lain (chat, duel, pacu) ikut kena.
+- **Server:** `fixups-vps.sql` menaikkan batas ke 1000 pesan/dtk; `migrate-vps.sh` memulai ulang Realtime sekali bila nilainya berubah (pemain tersambung ulang sendiri).
+- **Aksi `pos`** (`api_rm ['pos', armada, {x,y,h,v,s}]`): simpan posisi & ambil snap tanpa mengunci armada dan tanpa menyentuh damage/HP (pagar DPS `hit` tetap).
+- **Klien:** siaran 3,3×/dtk dan dilewati bila tak berubah; deteksi siaran sepi (>2,5 dtk) → cadangan posisi tiap 1 dtk; umur posisi cadangan dihitung dari jam server dan tebakan gerak sampai 3,5 dtk; kanal yang putus disambung ulang otomatis; HUD "jalur cadangan" saat sepi.
