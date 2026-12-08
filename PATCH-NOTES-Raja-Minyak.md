@@ -35,3 +35,7 @@
 ## Perbaikan: kartu K-11 tidak muncul untuk pemain yang sedang menjalani Saga 5
 - Penyebab: klien Raja Minyak mengalah pada S5 bila pemain *punya* progres S5 (`S5M.aktif()` = ada `state.s5`), bukan bila kartu S5 sedang tampil. Pemain S5 aktif (mis. langkah 29) tidak pernah melihat kartu Raja Minyak di bangunan mana pun.
 - Perbaikan: Raja Minyak hanya mengalah bila kartu Saga 5 sedang tampil di panel yang sama.
+
+## Perbaikan: kartu Ratu Marlya (langkah 6) tidak muncul bagi veteran Perang Genderang
+- Penyebab: Warwerwor mengganti panel Misi Marie Regal dengan "Istana Hening" dan menyetel `currentPanel = 'tasks'` sesudah modal dirender, sehingga kait `setModal_` Raja Minyak tidak terpanggil.
+- Perbaikan: sesudah `openPanel` untuk Lapau/Galangan/Misi, Raja Minyak memasang kartunya bila belum ada (tanpa dobel).
