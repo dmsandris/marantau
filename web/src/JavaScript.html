@@ -5364,7 +5364,7 @@
   };
   function renderCaptain_(p) {
     var rec = p.pvp || { w: 0, l: 0, d: 0, r: 1000 }, sameCity = p.online && !p.sea && state && state.city && p.c === state.city.CityId && !(state.voyage && state.voyage.inTransit);
-    var stakes = [0, 100, 500, 1000, 2500];
+    var stakes = [0, 100, 500, 1000, 2500], dmax = p.duelMaks || { kapal: 100000, dadu: 100000 };
     setModal_(panelHeader_('user', esc_(p.n), 'The ' + capitalize_(p.a) + ' &middot; ' + (p.online ? (p.sea ? 'sedang berlayar' : 'di ' + esc_(cityName_(p.c))) : 'offline')) +
       '<div class="cap-hero"><div class="cap-face">' + faceOf_(p) + '</div><div class="cap-stats">' +
         '<div class="cap-stat">' + ic('ship') + '<b>' + esc_(p.shipName || 'Kapal') + '</b><span>Tier ' + p.t + '</span></div>' +
@@ -5373,8 +5373,10 @@
       '</div></div>' +
       (sameCity ? '<h3>' + ic('swords') + 'Tantang Duel</h3><div class="card"><div class="cap-row"><span class="muted small">Taruhan gold (dipegang server; diselesaikan sebelum Pertarungan Terakhir):</span></div>' +
         '<div class="cap-chips" id="capStakes">' + stakes.map(function (v, i) { return '<button class="chip-opt' + (i === 1 ? ' on' : '') + '" data-v="' + v + '">' + (v ? formatGold(v) : 'Tanpa taruhan') + '</button>'; }).join('') + '</div>' +
+        '<div class="cap-stake"><label for="capStakeAmt">Nominal lain</label><input type="text" inputmode="numeric" id="capStakeAmt" maxlength="12" autocomplete="off" value="100">' +
+        '<span class="muted small">Maks: kapal ' + formatGold(dmax.kapal) + ' &middot; dadu ' + formatGold(dmax.dadu) + '</span></div>' +
         '<div class="cap-actions"><button class="btn btn-danger" id="capDuel">' + ic('cannon') + '&nbsp; Duel Kapal</button><button class="btn" id="capDice">' + ic('dice') + '&nbsp; Duel Dadu</button></div>' +
-        '<p class="muted small" style="margin:8px 0 0;">Duel kapal: tiap giliran kalian mengunci perintah &mdash; kemudi, layar, meriam kiri/kanan, dan peluru. Angin dan sudut lambung menentukan. Saat kedua kapal sekarat, Pertarungan Terakhir dimainkan realtime (tanpa taruhan).</p></div>'
+        '<p class="muted small" style="margin:8px 0 0;">Duel kapal: tiap giliran kalian mengunci perintah &mdash; kemudi, layar, meriam kiri/kanan, dan peluru. Angin dan sudut lambung menentukan. Saat kedua kapal sekarat, Pertarungan Terakhir dimainkan realtime (tanpa taruhan). Tiga giliran tanpa perintah (termasuk koneksi putus) berarti kalah dan taruhan hilang.</p></div>'
         : '<div class="card small muted">' + ic('anchor') + ' Duel hanya bisa kalau kalian merapat di pelabuhan yang sama.</div>') +
       (MPc.pm.ok && !p.gm ? '<h3>' + ic('chat') + 'Kirim Pesan</h3><div class="card cap-pm"><form id="capPmForm" onsubmit="return false;"><input id="capPmTx" maxlength="140" placeholder="Tulis pesan untuk ' + esc_(p.n) + '&hellip;" autocomplete="off"><button class="btn" type="submit" id="capPmSend">' + ic('send') + '&nbsp; Kirim</button></form>' +
         '<button class="btn cap-pm-open" id="capPmOpen" type="button">' + ic('chat') + '&nbsp; Buka percakapan</button></div>' : '') +
@@ -5389,10 +5391,24 @@
       });
       document.getElementById('capPmOpen').addEventListener('click', function () { closeModal(); pmOpenThread_(p.id, { id: p.id, n: p.n, a: p.a, f: p.f }); });
     }
-    document.querySelectorAll('#capStakes .chip-opt').forEach(function (b) { b.addEventListener('click', function () { stake = Number(b.getAttribute('data-v')); document.querySelectorAll('#capStakes .chip-opt').forEach(function (x) { x.classList.toggle('on', x === b); }); }); });
+    var amtIn = document.getElementById('capStakeAmt');
+    function markChips_() { document.querySelectorAll('#capStakes .chip-opt').forEach(function (x) { x.classList.toggle('on', Number(x.getAttribute('data-v')) === stake); }); }
+    document.querySelectorAll('#capStakes .chip-opt').forEach(function (b) { b.addEventListener('click', function () { stake = Number(b.getAttribute('data-v')); if (amtIn) amtIn.value = formatGold(stake); markChips_(); }); });
+    if (amtIn) amtIn.addEventListener('input', function () {
+      var digits = String(amtIn.value || '').replace(/[^0-9]/g, '');
+      stake = Number(digits || 0);
+      amtIn.value = digits ? formatGold(stake) : '';
+      markChips_();
+    });
     var d1 = document.getElementById('capDuel'), d2 = document.getElementById('capDice');
-    if (d1) d1.addEventListener('click', function () { challenge_(p, stake, 'naval'); });
-    if (d2) d2.addEventListener('click', function () { challenge_(p, stake, 'dice'); });
+    function duelClick_(btn, kind, max) {
+      if (stake > max) { showToast('Taruhan ' + (kind === 'dice' ? 'duel dadu' : 'duel kapal') + ' maksimal ' + formatGold(max) + ' gold.', 'error'); return; }
+      if (stake > state.player.gold) { showToast('Gold-mu tidak cukup untuk taruhan itu.', 'error'); return; }
+      if (!bigStakeOk_(btn, stake)) return;
+      challenge_(p, stake, kind);
+    }
+    if (d1) d1.addEventListener('click', function () { duelClick_(d1, 'naval', dmax.kapal); });
+    if (d2) d2.addEventListener('click', function () { duelClick_(d2, 'dice', dmax.dadu); });
     document.getElementById('capGift').addEventListener('click', function () {
       var amt = Math.floor(Number(document.getElementById('capGiftAmt').value) || 0);
       if (amt <= 0) return;
@@ -5402,6 +5418,18 @@
         .withFailureHandler(function (e) { showToast(e.message, 'error'); }).api_mpGift(p.id, amt);
     });
   }
+  /* taruhan besar: klik pertama hanya meminta konfirmasi (nominal ikut diperiksa) */
+  var BIG_STAKE = 100000;
+  window.bigStakeOk_ = function (btn, stake) {
+    if (!(stake > BIG_STAKE)) return true;
+    if (btn._armed === stake) { btn._armed = 0; clearTimeout(btn._armT); btn.innerHTML = btn._label; return true; }
+    if (!btn._armed) btn._label = btn.innerHTML;
+    btn._armed = stake;
+    btn.textContent = 'Yakin ' + formatGold(stake) + ' gold? Klik lagi';
+    clearTimeout(btn._armT);
+    btn._armT = setTimeout(function () { btn._armed = 0; btn.innerHTML = btn._label; }, 4000);
+    return false;
+  };
   function challenge_(p, stake, kind) {
     if (stake > state.player.gold) { showToast('Gold-mu tidak cukup untuk taruhan itu.', 'error'); return; }
     google.script.run.withSuccessHandler(function (d) { closeModal(); openDuel_(d); au_('horn'); mpSchedule_(1500); })
@@ -5423,7 +5451,7 @@
     var end = it.ts + 60000;
     clearInterval(host._t);
     host._t = setInterval(function () { var s = Math.max(0, Math.round((end - (Date.now() - (MPc.skew || 0))) / 1000)); var el = document.getElementById('invCd'); if (el) el.textContent = s; if (s <= 0) { hideInvite_(); } }, 500);
-    document.getElementById('invYes').addEventListener('click', function () { respondInvite_(true); });
+    document.getElementById('invYes').addEventListener('click', function () { if (it.stake <= (state.player.gold || 0) && !bigStakeOk_(this, it.stake)) return; respondInvite_(true); });
     document.getElementById('invNo').addEventListener('click', function () { respondInvite_(false); });
     mpSchedule_(2500);
   }
