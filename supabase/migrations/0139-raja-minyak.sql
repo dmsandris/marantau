@@ -24,9 +24,10 @@ insert into game.config(key, value) values
   ('RmTenggatJam', '48'),
   ('RmTempurDetik', '900'), ('RmSinemaDetik', '14'), ('RmJedaDetik', '3'),
   ('RmHpUtama', '90000'), ('RmHpAdmiral', '15000'), ('RmHpPasukan', '800'), ('RmHpPearl', '4000'),
-  ('RmDmgKu', '64'), ('RmDmgMusuh', '1'),
-  ('RmDmgPasukan', '34'), ('RmDmgAdmiral', '58'), ('RmDmgUtama', '60'), ('RmUtamaKali', '2'),
-  ('RmPearlDps', '22'),
+  ('RmDmgKu', '88'), ('RmDmgMusuh', '1'), ('RmHpKapten', '3000'),
+  -- angka tempur dikalibrasi tools/sim-rm.js (8 Des 2026): AI 8 kapten tanpa Warlord menang ±83%, 6 kapten tanpa Warlord ±17%
+  ('RmDmgPasukan', '22'), ('RmDmgAdmiral', '36'), ('RmDmgUtama', '42'), ('RmUtamaKali', '2'),
+  ('RmPearlDps', '30'),
   ('RmJdButuh', '20'), ('RmGenderangMenit', '30'), ('RmSekaratPct', '5'), ('RmLecetMenangPct', '15'),
   ('RmLotMaks', '10'),
   ('RmOliUtama', '20'), ('RmKepingUtama', '2000'),
@@ -215,7 +216,7 @@ begin
   if a.status <> 'tempur' or a.pearl_hp <= 0 or p_now < a.t_tempur then return a; end if;
   dt := least(30, greatest(0, (p_now - greatest(a.t_tempur, coalesce(a.pearl_ms, a.t_tempur))) / 1000.0));
   a.pearl_ms := p_now;
-  sisa := dt * game.rm_k('RmPearlDps', 22);
+  sisa := dt * game.rm_k('RmPearlDps', 30);
   foreach e in array array['p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','a1','a2','a3','a4','u'] loop
     exit when sisa <= 0;
     hp := coalesce((a.musuh ->> e)::numeric, 0);
@@ -532,7 +533,7 @@ declare mx numeric; k numeric := 1;
 begin
   begin mx := coalesce(game.voy_max_cond(p_pid), 100); exception when others then mx := 100; end;
   begin k := game.meriam_dmg_kali(p_pid); exception when others then k := 1; end;   -- Meriam Warlord x5 berlaku (K5)
-  return jsonb_build_object('hp', least(3400, greatest(1800, round(mx))), 'dmg', round(greatest(10, game.rm_k('RmDmgKu', 64)) * k), 'kali', k);
+  return jsonb_build_object('hp', least(4000, round(game.rm_k('RmHpKapten', 3000) + greatest(0, mx - 100) * 2)), 'dmg', round(greatest(10, game.rm_k('RmDmgKu', 88)) * k), 'kali', k);
 end $$;
 
 create or replace function game.rm_snap(a game.rm_armada, p_viewer uuid) returns jsonb
@@ -553,9 +554,9 @@ begin
     'potret', a.potret, 'aku', me.pub,
     'cfg', jsonb_build_object('hpKu', me.hpmax, 'dmgKu', me.dmgku, 'rl', 2.6,
       'hpMax', jsonb_build_object('u', game.rm_k('RmHpUtama', 90000), 'a', game.rm_k('RmHpAdmiral', 15000), 'p', game.rm_k('RmHpPasukan', 800), 'pearl', game.rm_k('RmHpPearl', 4000)),
-      'dmgMusuh', jsonb_build_object('p', round(game.rm_k('RmDmgPasukan', 34) * sk, 1), 'a', round(game.rm_k('RmDmgAdmiral', 58) * sk, 1),
-                                     'u', round(game.rm_k('RmDmgUtama', 60) * game.rm_k('RmUtamaKali', 2) * sk, 1)),
-      'pearlDps', game.rm_k('RmPearlDps', 22), 'bayangan', case when a.gladi then greatest(0, 6 - n) else 0 end));
+      'dmgMusuh', jsonb_build_object('p', round(game.rm_k('RmDmgPasukan', 22) * sk, 1), 'a', round(game.rm_k('RmDmgAdmiral', 36) * sk, 1),
+                                     'u', round(game.rm_k('RmDmgUtama', 42) * game.rm_k('RmUtamaKali', 2) * sk, 1)),
+      'pearlDps', game.rm_k('RmPearlDps', 30), 'bayangan', case when a.gladi then greatest(0, 6 - n) else 0 end));
 end $$;
 
 -- ---------------------------------------------------------------------

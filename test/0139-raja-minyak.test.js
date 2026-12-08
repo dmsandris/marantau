@@ -89,7 +89,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   r = await A.call('api_rm', ['serbu', armada]);
   const ar = r.arena;
   assert(ar && ar.n === 6 && ar.potret.length === 6 && ar.musuh.u === 90000 && ar.musuh.a1 === 15000 && ar.musuh.p10 === 800, 'arena: 6 kapten, HP musuh sesuai keputusan');
-  assert(ar.cfg.dmgMusuh.u === Math.round(60 * 2 * 0.85 * 10) / 10, 'kapal utama damage x2 (skala 6 kapten)');
+  assert(ar.cfg.dmgMusuh.u === Math.round(42 * 2 * 0.85 * 10) / 10, 'kapal utama damage x2 (skala 6 kapten)');
   assert((await one(`select status from game.rm_global`)).status === 'tempur', 'global tempur');
   await H.expectError(() => H.sql(`select game.th_sail_guard($1)`, [ikut[0].id]), /bertempur di Jalur Utara/);
   // realtime hanya anggota
@@ -104,7 +104,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // pagar DPS: laporan 1 juta damage dipangkas
   r = await A.call('api_rm', ['hit', armada, { h: { u: 1000000 }, hp: 1800, pos: { x: 1, y: 2, h: 0 } }]);
   const dmgKu = ar.cfg.dmgKu;
-  assert(r.snap.musuh.u > 90000 - dmgKu * 2.2 * 0.5 - 1 - 22 * 25, 'damage dipagari (cap + Tembok Admiral x0,5): ' + r.snap.musuh.u);
+  assert(r.snap.musuh.u > 90000 - dmgKu * 2.2 * 0.5 - 1 - 30 * 25, 'damage dipagari (cap + Tembok Admiral x0,5): ' + r.snap.musuh.u);
   // hp tidak bisa naik
   r = await A.call('api_rm', ['hit', armada, { h: {}, hp: 1500 }]);
   r = await A.call('api_rm', ['hit', armada, { h: {}, hp: 3000 }]);
