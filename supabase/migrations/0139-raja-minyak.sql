@@ -482,7 +482,7 @@ begin
   if (g.utama = p_pid and q.done_at is null) or (v_gl and q.done_at is null) then
     r := r || jsonb_build_object('peran', 'utama', 'step', v_step, 'ada', game.rm_ada(), 'd', game.rm_steps() -> v_step,
       'gladi', v_gl, 'tenggatMs', case when v_gl then null else game.rm_tenggat_ms() end);
-  elsif q.player_id is null and game.rm_calon(p_pid) and game.rm_jejak_ok(p_pid) then
+  elsif q.player_id is null and game.rm_jejak_ok(p_pid) and game.rm_calon(p_pid) then
     r := r || jsonb_build_object('peran', 'calon', 'step', 0, 'ada', game.rm_ada(), 'd', game.rm_steps() -> 0);
   end if;
 
