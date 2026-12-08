@@ -24,7 +24,7 @@ const DEV = ENV.OPS_DEV === '1';
 const BACKUP_REQ = ENV.OPS_BACKUP_REQ || '/backup-req';
 const MCP_TOKEN = ENV.OPS_MCP_TOKEN || '';
 const API_DOMAIN = ENV.OPS_API_DOMAIN || 'api.marantau.web.id';
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const { Q: EKO, IKN_TARGET_DEFAULT } = require('./eko');
 const { Q: AUD, J: JEJAK } = require('./audit');
 const ILU = require('./iluminaty');
@@ -292,7 +292,7 @@ async function dbStats() {
 const dashPool = new Pool({
   host: ENV.OPS_PG_HOST || 'db', port: +(ENV.OPS_PG_PORT || 5432), database: 'postgres',
   user: ENV.OPS_PG_USER || 'mt_ops_ro', password: ENV.OPS_PG_PASSWORD || '',
-  max: 2, idleTimeoutMillis: 30000, connectionTimeoutMillis: 4000, application_name: 'marantau-ops-dash',
+  max: 2, idleTimeoutMillis: 30000, connectionTimeoutMillis: 30000, application_name: 'marantau-ops-dash', // query antre di pool kecil: jangan gagal hanya karena menunggu giliran
 });
 dashPool.on('error', e => console.error('pg dash pool:', e.message));
 async function dashRows(sql, params) {
