@@ -61,6 +61,21 @@ select ${NAMA} as kapten, p.username, count(*)::int as ronde, sum(r.bet_amount):
 from r join game.players p on p.player_id = r.player_id left join m on m.player_id = r.player_id
 group by p.player_id, p.character_name, p.username, m.maks_per_menit`,
 
+  // Poker Mutiara (Tide v107): aliran gold antar pasangan kapten di tangan yang sama (anti oper gold via akun alt).
+  poker: `
+with t as (select id, hasil from game.kasino_poker_tangan where status = 'selesai' and ended_at > now() - ($1::int * interval '1 hour')),
+s as (select t.id, (x ->> 'pid')::uuid pid, (x ->> 'c')::numeric c, coalesce((t.hasil -> 'bagi' ->> (x ->> 'k'))::numeric, 0) bagi,
+        (select sum(v::numeric) from jsonb_each_text(t.hasil -> 'bagi') e(k, v)) totbagi
+      from t, jsonb_array_elements(t.hasil -> 'setor') x),
+alir as (select l.pid dari, w.pid ke, count(distinct l.id)::int tangan, sum(l.c * w.bagi / nullif(l.totbagi, 0))::float8 jumlah
+      from s l join s w on w.id = l.id and w.bagi > 0 and l.bagi = 0 and l.pid is not null and w.pid is not null and l.pid <> w.pid group by 1, 2),
+bersama as (select a.pid p1, b.pid p2, count(distinct a.id)::int n from s a join s b on a.id = b.id and a.pid < b.pid group by 1, 2)
+select pd.username as dari_u, coalesce(nullif(pd.character_name, ''), pd.username) as dari, pk.username as ke_u, coalesce(nullif(pk.character_name, ''), pk.username) as ke,
+  a.tangan, a.jumlah, coalesce(r.jumlah, 0)::float8 as balik, coalesce(b.n, 0) as bersama
+from alir a left join alir r on r.dari = a.ke and r.ke = a.dari
+left join bersama b on b.p1 = least(a.dari, a.ke) and b.p2 = greatest(a.dari, a.ke)
+join game.players pd on pd.player_id = a.dari join game.players pk on pk.player_id = a.ke`,
+
   dadu: `
 with d as (select l.player_id, l.message as m, regexp_match(l.message, 'duel dadu melawan (.+) \\(([+-])([0-9]+) gold') as r
   from game.player_log l where ${W} and l.message like '% duel dadu melawan %')
@@ -77,6 +92,7 @@ const median = a => { const b = a.filter(x => x != null && Number.isFinite(+x)).
 function nilai(ctx) {
   const { pemain, akt, aliran, transfer, dadu, bursa, kekayaan, jendela } = ctx;
   const kasino = ctx.kasino || [];
+  const poker = ctx.poker || [];
   const byU = new Map();
   const get = (u, nama) => {
     if (!u) return null;
@@ -172,6 +188,15 @@ function nilai(ctx) {
     if (k.bersih >= Math.max(5e6, 2 * (k.batas || 0)) || k.kena_batas >= 2) tandai(k.username, k.kapten, 'kasino_menang', 'Menang besar di kasino', `bersih ${jt(k.bersih)} dari ${k.ronde} ronde (putaran ${jt(k.putaran)}), ${k.kena_batas}× menyentuh batas harian`, 2);
   }
 
+  // Poker Mutiara: gold mengalir satu arah antar dua kapten yang sering semeja.
+  for (const x of poker) {
+    if (x.bersama >= 10 && x.jumlah >= 1e6 && x.balik < 0.1 * x.jumlah) {
+      const bukti = `${jt(x.jumlah)} mengalir dari ${x.dari} ke ${x.ke} dalam ${x.tangan} tangan (${x.bersama} tangan semeja), balik ${jt(x.balik)}`;
+      tandai(x.dari_u, x.dari, 'poker_alir', 'Aliran satu arah di meja poker', bukti, 3);
+      tandai(x.ke_u, x.ke, 'poker_alir', 'Aliran satu arah di meja poker', bukti, 3);
+    }
+  }
+
   // Gabungkan tanda dengan kode sama (ambil poin terbesar, bukti digabung).
   const temuan = [];
   for (const f of byU.values()) {
@@ -193,7 +218,7 @@ function nilai(ctx) {
 
 // ---------- Gemini ----------
 const AI_SYSTEM = `Kamu analis anti-curang untuk "Marantau", game dagang kapal berbasis browser (gaya Tradewinds) dengan ±35 pemain.
-Ekonomi: kapten membeli barang murah di satu pulau dan menjualnya di pulau lain, menyelesaikan misi gubernur, memancing, Pesanan Harian, Balai Kongsi (investasi), Bursa (jual-beli antar kapten), transfer gold antar kapten, duel dadu, Kasino Mutiara di Paradiso (melawan bandar, termasuk Turtle Race sekali per hari game dengan odds tetap, Edge diatur GM, batas menang bersih per hari per kapten diatur GM lewat KasinoMenangHarian, tanpa batas kalah), dan menggali harta memakai peta harta (peta dibeli, digali, kadang menghasilkan artefak yang bisa dijual).
+Ekonomi: kapten membeli barang murah di satu pulau dan menjualnya di pulau lain, menyelesaikan misi gubernur, memancing, Pesanan Harian, Balai Kongsi (investasi), Bursa (jual-beli antar kapten), transfer gold antar kapten, duel dadu, Kasino Mutiara di Paradiso (melawan bandar, termasuk Turtle Race sekali per hari game dengan odds tetap dan Poker Mutiara antar kapten + Bandar, Edge diatur GM, batas menang bersih per hari per kapten diatur GM lewat KasinoMenangHarian, tanpa batas kalah), dan menggali harta memakai peta harta (peta dibeli, digali, kadang menghasilkan artefak yang bisa dijual).
 Pemain manusia normal: puluhan sampai beberapa ratus aksi per hari, jarang lebih dari 30 aksi per menit, ada jeda tidur.
 Tanda curang yang pernah terjadi: seorang kapten memakai skrip membeli 12.000+ peta harta dan menggali ribuan kali dengan jeda 0,1 detik untuk mencetak gold dan artefak.
 Tugasmu: nilai setiap kapten di data (yang sudah diringkas server) dan beri tingkat risiko: tinggi, sedang, rendah, atau wajar. Jelaskan alasan dalam Bahasa Indonesia yang singkat dan konkret, berdasarkan angka yang ada. Jangan mengarang angka. Bedakan pemain rajin dari pola otomatis atau eksploit. Sarankan tindakan GM yang proporsional (pantau, cek jejak di Panel Ops, tanya pemain, bekukan, kembalikan gold), tanpa menghukum tanpa bukti.
@@ -257,12 +282,12 @@ function create({ dataDir, dashRows, settings, kekayaanDelta, notify }) {
 
   async function kumpul(jam) {
     const q = async (sql, p) => { try { return { rows: await dashRows(sql, p) }; } catch (e) { return { rows: [], err: e.message }; } };
-    const [pemain, akt, aliran, transfer, dadu, bursa, kasino] = await Promise.all([
-      q(Q.pemain), q(Q.aktivitas, [jam]), q(ALIRAN.Q.kapten, [jam]), q(Q.transfer, [jam]), q(Q.dadu, [jam]), q(AUD.bursa, [jam]), q(Q.kasino, [jam]),
+    const [pemain, akt, aliran, transfer, dadu, bursa, kasino, poker] = await Promise.all([
+      q(Q.pemain), q(Q.aktivitas, [jam]), q(ALIRAN.Q.kapten, [jam]), q(Q.transfer, [jam]), q(Q.dadu, [jam]), q(AUD.bursa, [jam]), q(Q.kasino, [jam]), q(Q.poker, [jam]),
     ]);
     const errors = {};
-    for (const [k, v] of Object.entries({ pemain, akt, aliran, transfer, dadu, bursa, kasino })) if (v.err) errors[k] = v.err;
-    return { pemain: pemain.rows, akt: akt.rows, aliran: aliran.rows, transfer: transfer.rows, dadu: dadu.rows, bursa: bursa.rows, kasino: kasino.rows, errors };
+    for (const [k, v] of Object.entries({ pemain, akt, aliran, transfer, dadu, bursa, kasino, poker })) if (v.err) errors[k] = v.err;
+    return { pemain: pemain.rows, akt: akt.rows, aliran: aliran.rows, transfer: transfer.rows, dadu: dadu.rows, bursa: bursa.rows, kasino: kasino.rows, poker: poker.rows, errors };
   }
 
   async function nilaiAi(run, data) {

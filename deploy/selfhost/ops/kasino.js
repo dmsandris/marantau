@@ -7,7 +7,7 @@ const WIB = c => `to_char(${c} at time zone 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:
 const NAMA = `coalesce(nullif(p.character_name, ''), p.username)`;
 const SINCE = `($1::int is null or r.created_at > now() - ($1::int * interval '1 hour'))`;
 const TODAY = `((now() at time zone 'Asia/Jakarta')::date)`;
-const MEJA = `case r.game_type when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' else 'Slot' end`;
+const MEJA = `case r.game_type when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' when 'poker' then 'Poker Mutiara' else 'Slot' end`;
 
 const Q = {
   ringkas: `
@@ -72,7 +72,7 @@ order by r.id desc limit 300`,
 
   audit: `
 select ${WIB('a.created_at')} as waktu, coalesce(p.username, '?') as gm,
-  case a.game_type when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' else 'Slot' end as meja,
+  case a.game_type when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' when 'poker' then 'Poker Mutiara' else 'Slot' end as meja,
   round(a.old_edge * 100, 2)::float8 as edge_lama_pct, round(a.new_edge * 100, 2)::float8 as edge_baru_pct, a.note as catatan
 from game.kasino_edge_audit a left join game.players p on p.player_id = a.gm_id
 order by a.id desc limit 100`,
@@ -90,7 +90,7 @@ with s as (
   from game.kasino_round r where r.status <> 'active' group by r.game_type),
 z as (select *, case when v > 0 and b2 > 0 then (pay - expv) / sqrt(b2 * v) else 0 end zz from s),
 m as (select coalesce((select value::numeric from game.config where key = 'KasinoAlarmMinRonde'), 1000) as min_ronde)
-select case z.g when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' else 'Slot' end as meja,
+select case z.g when 'dadu' then 'Duel Dadu' when 'roulette' then 'Roulette' when 'blackjack' then 'Blackjack' when 'kerang' then 'Kerang Bertuah' when 'terjun' then 'Air Terjun' when 'turtle' then 'Turtle Race' when 'poker' then 'Poker Mutiara' else 'Slot' end as meja,
   z.n as ronde, m.min_ronde::int as min_ronde, round(100 * z.pay / nullif(z.bet, 0), 2)::float8 as rtp_pct, round(100 * z.expv / nullif(z.bet, 0), 2)::float8 as rtp_target_pct,
   round(z.zz, 2)::float8 as z,
   (z.n >= m.min_ronde and (z.zz > 4 or (z.g <> 'blackjack' and z.zz < -4))) as alarm
@@ -146,7 +146,7 @@ Q.auditBatas = `
 select ${WIB('a.created_at')} as waktu, coalesce(p.username, '?') as gm, a.old_limit::float8 as lama, a.new_limit::float8 as baru, a.note as catatan
 from game.kasino_limit_audit a left join game.players p on p.player_id = a.gm_id order by a.id desc limit 50`;
 
-const GAMES = ['', 'dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle'];
+const GAMES = ['', 'dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker'];
 const STATUS = ['', 'settled', 'active', 'expired', 'pending'];
 const likePat = s => '%' + String(s || '').replace(/[\\%_]/g, c => '\\' + c).slice(0, 60) + '%';
 

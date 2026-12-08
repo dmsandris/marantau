@@ -198,7 +198,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await H.expectError(() => A.call('api_gmKasino', ['status']), /khusus GM/);
   await H.expectError(() => G.call('api_gmKasino', ['edge', 'dadu', 11, 'uji']), /antara -10% dan \+10%/);
   await H.expectError(() => G.call('api_gmKasino', ['edge', 'dadu', 5, '']), /catatan/);
-  await H.expectError(() => G.call('api_gmKasino', ['edge', 'poker', 5, 'uji']), /tidak dikenal/);
+  await H.expectError(() => G.call('api_gmKasino', ['edge', 'baccarat', 5, 'uji']), /tidak dikenal/);
   let gm = await G.call('api_gmKasino', ['edge', 'dadu', 5, 'Sink gold pekan ini']);
   ok(num(gm.edges.dadu) === 5 && gm.audit.length === 1 && num(gm.audit[0].old) === 0 && num(gm.audit[0].new) === 5 && gm.audit[0].gm === 'ks_gm', 'GM: edge tersimpan + audit');
   ok(gm.stats.dadu && gm.stats.dadu.rounds > 0 && gm.top.length > 0, 'GM: statistik & papan menang');
