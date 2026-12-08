@@ -29,7 +29,7 @@
 <script>
 (function () {
   'use strict';
-  var G = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun'], NM = { dadu: 'Duel Dadu', roulette: 'Roulette', blackjack: 'Blackjack', slot: 'Slot', kerang: 'Kerang Bertuah', terjun: 'Air Terjun' };
+  var G = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle'], NM = { dadu: 'Duel Dadu', roulette: 'Roulette', blackjack: 'Blackjack', slot: 'Slot', kerang: 'Kerang Bertuah', terjun: 'Air Terjun', turtle: 'Turtle Race' };
   var D = null, busy = false;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -106,7 +106,19 @@
     busy = true; msg('Menyimpan batas…');
     rpc(['limit', v, note]).then(function (x) { busy = false; D = x; $('ksgLimNote').value = ''; paint(); msg('Batas menang harian tersimpan & tercatat di audit.'); }, function (e) { busy = false; msg(e.message, true); load(); });
   }
-  function load() { if (busy) return; rpc(['status']).then(function (x) { D = x; paint(); }, function (e) { msg(e.message, true); }); }
+  function load() { if (busy) return; rpc(['status']).then(function (x) { D = x; paint(); }, function (e) { msg(e.message, true); }); loadTr(); }
+  // Tide v106 · Turtle Race: margin nyata & taruhan per penyu (api_gmTurtle)
+  function loadTr() {
+    var el = $('ksgTr'); if (!el) return;
+    var r = google.script.run.withSuccessHandler(function (t) {
+      if (!t || !t.penyu) { el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="ksg-note">Hari ' + t.day + ' · Edge ' + pc(t.edge) + ' · margin nyata Menang ' + pc(t.marginMenang) + ' · 3 besar ' + pc(t.marginTempat) + '</div>' +
+        '<table class="ksg-tbl"><tr><th>No</th><th>Penyu</th><th>Menang</th><th>3 besar</th><th>Taruhan</th></tr>' + t.penyu.map(function (p) {
+          return '<tr><td>' + p.no + '</td><td>' + esc(p.nama) + '</td><td class="n">×' + Number(p.menang).toString().replace('.', ',') + '</td><td class="n">×' + Number(p.tempat).toString().replace('.', ',') + '</td><td class="n">' + f(p.taruhan) + '</td></tr>';
+        }).join('') + '</table>';
+    }).withFailureHandler(function () { el.innerHTML = ''; });
+    r.api_gmTurtle();
+  }
   function mount() {
     var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('ksgGm')) return;
     var hint = box.querySelector(':scope > .mtp-hint:last-child');
@@ -121,6 +133,7 @@
       '<div class="ksg-h5">Batas menang bersih per hari nyata</div><div class="ksg-note">Berlaku per kapten, ganti hari pukul 00.00 WIB, tidak ada batas kalah. Tidak tampil di layar pemain. Perubahan langsung berlaku, termasuk untuk sisa hari ini.</div>' +
       '<div class="ksg-er ksg-lim"><b>Batas</b><input type="number" id="ksgLim" min="100000" max="100000000" step="100000" aria-label="Batas menang harian (gold)"><span class="ksg-tag cur" id="ksgLimCur"></span><button type="button" id="ksgLimSave">Simpan batas</button></div>' +
       '<label style="margin-top:8px">Catatan perubahan batas (wajib)<input type="text" id="ksgLimNote" maxlength="300" placeholder="Contoh: naik ke 5 jt, pemain aktif sudah banyak"></label>' +
+      '<div class="ksg-h5">Turtle Race hari ini</div><div class="ksg-note">Edge Turtle dikunci per hari game: perubahan berlaku mulai loket berikutnya. Odds dibulatkan ke bawah, jadi margin nyata sedikit di atas Edge.</div><div id="ksgTr"></div>' +
       '<div class="ksg-h5">Statistik &amp; alarm RTP</div><div id="ksgStat"></div>';
     if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
     $('ksgSave').onclick = saveEdge; $('ksgLimSave').onclick = saveLimit; $('ksgRef').onclick = load;
