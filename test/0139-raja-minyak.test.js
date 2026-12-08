@@ -111,6 +111,15 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   r = await A.call('api_rm', ['hit', armada, { h: {}, hp: 3000 }]);
   assert(r.snap.kapten.find(k => k.pub === ar.aku).hp === 1500, 'HP kapten tidak bisa naik');
 
+  // 0144 'pos': simpan posisi tanpa menyentuh damage/kena_ms/HP; bukan anggota ditolak
+  const sblm = await one(`select kena_ms::text k, dmg::text d, hp::text h from game.rm_anggota where armada = $1 and player_id = $2`, [armada, A.id]);
+  r = await A.call('api_rm', ['pos', armada, { x: 777, y: 888, h: 1.5, v: 40, s: 1, hp: 9999 }]);
+  assert(r.snap && r.snap.kapten.find(k => k.pub === ar.aku).pos.x === 777, 'pos: posisi tersimpan & snap dikembalikan');
+  const ssdh = await one(`select kena_ms::text k, dmg::text d, hp::text h from game.rm_anggota where armada = $1 and player_id = $2`, [armada, A.id]);
+  assert(ssdh.k === sblm.k && ssdh.d === sblm.d && ssdh.h === sblm.h, 'pos: damage, kena_ms, HP tidak berubah');
+  let tolak = false; try { await B.call('api_rm', ['pos', armada, { x: 1, y: 1 }]); } catch (e) { tolak = true; }
+  assert(tolak, 'pos: bukan anggota ditolak');
+
   // ---- MENANG ----
   await H.sql(`update game.rm_armada set musuh = (select jsonb_object_agg(key, case when key = 'p3' then 5 else 0 end) from jsonb_each(musuh)) where id = $1`, [armada]);
   await H.sql(`update game.rm_anggota set kena_ms = null where armada = $1`, [armada]);

@@ -22,5 +22,8 @@ done
 grep -E '^WARNING' /tmp/vps-migrate.err | sort -u | head -8 | cut -c1-250 | while IFS= read -r l; do echo "::notice::VM migrasi: $l"; done || true
 [ "$ok" = 1 ] || { echo "::error::Migrasi ke VM gagal (VM tidak berubah)."; exit 1; }
 
-psql_vps -At < tools/vps/fixups-vps.sql | grep -vE '^$' | while IFS= read -r l; do echo "VM: $l"; done
+psql_vps -At < tools/vps/fixups-vps.sql > /tmp/vps-fix.out 2>&1 || { cat /tmp/vps-fix.out; exit 1; }
+grep -vE '^$' /tmp/vps-fix.out | sed 's/^psql:[^:]*:[0-9]*: //; s/^NOTICE: *//' | while IFS= read -r l; do echo "VM: $l"; done
+# Batas pesan Realtime baru dibaca setelah layanan Realtime dimulai ulang (koneksi pemain tersambung ulang sendiri).
+if grep -q REALTIME_RESTART /tmp/vps-fix.out; then ssh vps 'docker restart realtime-dev.supabase-realtime' >/dev/null && echo "VM: Realtime dimulai ulang (batas pesan baru)"; fi
 psql_vps -At -c "select 'VM endpoint aktif: ' || count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'api_%'"
