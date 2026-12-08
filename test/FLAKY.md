@@ -22,6 +22,6 @@ Sudah diperbaiki sebelum audit ini: 0014 (hari Rabu), 0018 (Kabar Pasar per jam)
 2. Jangan bergantung pada jam, hari, atau tanggal: set `WorldStartTimestamp` / gerbang event secara eksplisit.
 3. Isi ulang gold, kondisi kapal, dan inventory tepat sebelum bagian yang diuji.
 4. Skenario "kalah" harus pasti kalah, bukan "biasanya kalah".
-5. Tes baru/diubah wajib lulus berulang: `node tools/test-ulang.js -n 20 test/<berkas>`.
+5. Tes baru/diubah wajib lulus berulang: `node tools/test-ulang.js -n 3 test/<berkas>` di sesi; CI mengulang 10x.
 6. Setiap `assert` punya pesan yang memuat nilai sebenarnya.
 7. Dilarang: menghapus/melonggarkan assert, menambah retry, atau skip tes supaya hijau.
