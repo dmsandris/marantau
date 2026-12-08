@@ -167,6 +167,8 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await H.sql(`select game.ks_daily_add($1, game.ks_day(), false, 900, 100)`, [B.id]);
   let capped = null;
   for (let i = 0; i < 200 && !capped; i++) {
+    // [FLAKY-04] kalah beruntun menjauhkan saldo dari batas -> kembalikan ke 900 sebelum tiap lemparan
+    await H.sql(`update game.kasino_daily set net = 900 where player_id = $1 and ks_day = game.ks_day()`, [B.id]);
     const before = num((await one(`select game.ks_net_today($1) n`, [B.id])).n);
     const r = await B.call('api_kasino', ['dadu', 1000, nonce()]);
     if (r.round.capped) { capped = r; ok(r.round.payout === 1000 + (1000 - before) && r.round.payout < 2000, 'kuota: bayaran = taruhan + sisa kuota'); }

@@ -2,6 +2,7 @@
 // -> Perang Genderang (drone, alyfindi, logistik, Kapal Induk, pengkhianatan Hasiolan) -> Marie Regal merdeka.
 const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
+  // [FLAKY-01] pernah gagal karena bajak laut acak; kini dimatikan di test/harness.js
   const H = await require('./harness').create();
   const u = await H.user('genderang'); await u.call('api_createCharacter', ['Penabuh Genderang', 'explorer']);
   const go = c => H.sql(`update game.player_location set city_id = $2, destination_city_id = null, depart_at = null, arrive_at = null, pending_encounter = null where player_id = $1`, [u.id, c]);

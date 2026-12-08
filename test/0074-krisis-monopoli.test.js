@@ -2,6 +2,7 @@
 const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 const { D, human, SKILL } = require('./trek-sim');
 (async () => {
+  // [FLAKY-01] pernah gagal karena bajak laut acak; kini dimatikan di test/harness.js
   const H = await require('./harness').create();
   const one = async (q, p) => (await H.sql(q, p))[0];
   const inv = async (id) => Object.fromEntries((await H.sql('select item_id, qty from game.inventory where player_id = $1 and qty > 0', [id])).map(r => [r.item_id, r.qty]));

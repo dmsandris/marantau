@@ -13,6 +13,17 @@ function jalurAman(p) {
   return taps;
 }
 
+// [FLAKY-05] taps kosong kadang tetap menang (jalur ombak acak) -> sengaja tabrak setiap ombak
+function jalurTabrak(p) {
+  let lane = 1, endPrev = 0; const taps = [];
+  for (const w of p.course) {
+    const tuju = [0, 1, 2].filter(s => w.m & (1 << s)).sort((a, b) => Math.abs(a - lane) - Math.abs(b - lane))[0];
+    let t = endPrev + 10; while (tuju != null && lane !== tuju) { const d = tuju > lane ? 1 : -1; taps.push({ t_ms: t, dir: d }); lane += d; t += 120; }
+    endPrev = w.t + w.len;
+  }
+  return taps;
+}
+
 (async () => {
   const H = await require('./harness').create();
   // deploy kedua: semua migrasi diulang (pembungkus rename harus aman diulang)
@@ -37,7 +48,7 @@ function jalurAman(p) {
   async function mainOmbak(u, ctx, preset, step, menang = true) {
     const s = await u.call('api_mg_start', ['wave', ctx, preset, step == null ? '' : String(step)]);
     await mundurSesi(s.session_id, s.params.dur + 3000);
-    const f = await u.call('api_mg_finish', [s.session_id, { taps: menang ? jalurAman(s.params) : [] }]);
+    const f = await u.call('api_mg_finish', [s.session_id, { taps: menang ? jalurAman(s.params) : jalurTabrak(s.params) }]);
     return { s, f };
   }
 
