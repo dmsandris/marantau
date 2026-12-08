@@ -107,6 +107,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(await proj(0, cB - 30, cB, tagsOn) <= cap + 1e-9, 'tertahan di batas stok');
 
   // ---- event Skitraw macet diakhiri; event normal tak tersentuh; idempoten ----
+  await H.sql(`delete from game.city_events where city_id in ('skitraw', 'bjorneo')`);   // [FLAKY-08] buang event dunia acak sisa langkah sebelumnya
   await H.sql(`insert into game.city_events(city_id, event_type, label, message, price_pct, reward_pct, expires_game_day) values ('skitraw', 'storm_surge', 'Gelombang Badai', 'x', 22, 0, $1)`, [hariIni + 170]);
   await H.sql(`insert into game.city_events(city_id, event_type, label, message, price_pct, reward_pct, expires_game_day) values ('bjorneo', 'festival', 'Festival', 'x', 0, 25, $1)`, [hariIni + 4]);
   assert((await one(`select game.city_event('skitraw') e`)).e, 'Skitraw punya event macet sebelum migrasi');

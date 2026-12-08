@@ -26,6 +26,8 @@ const assert = require('assert');
   ok((await gold(A)) === 19000 && (await gold(B)) === 19000, 'taruhan dipegang server');
   const id = d.id;
   await ready(id);
+  // [FLAKY-02] arah angin acak -> kadang kapal bergeser < 20; angin dikunci untuk giliran 1
+  await H.sql(`update game.mp_duels set st = jsonb_set(st, '{w}', '-0.6') where id = $1`, [id]);
 
   // --- perintah rahasia ---------------------------------------------------------
   let va = await A.call('api_mpDuelAct', [id, 1, ORD({ rud: 1, fr: true })]);

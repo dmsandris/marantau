@@ -330,7 +330,8 @@ const assert = require('assert');
   for (let i = 0; i < 4; i++) {
     await setCond(130);
     r = await u.call('api_resolveCombat', ['fire']);
-    assert.strictEqual(r.ongoing, true); assert.strictEqual(r.encounter.ammoRemaining, 3 - i);
+    // [FLAKY-09] pernah gagal di CI, belum bisa direproduksi -> cetak isi respons bila terulang
+    assert.strictEqual(r.ongoing, true, 'FLAKY-09 ' + JSON.stringify(r)); assert.strictEqual(r.encounter.ammoRemaining, 3 - i);
     assert(/tembakan meriam (menghantam|meleset)/.test(r.message));
     if (r.message.includes('menghantam')) { const dmg = Number(r.message.match(/\(-(\d+) HP musuh\)/)[1]); assert(dmg >= 18000 && dmg <= 32000); }
   }

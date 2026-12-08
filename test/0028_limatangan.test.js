@@ -5,6 +5,7 @@
 // Juga menjaga: pulau tersembunyi untuk pemain lain, waktu tempuh lama, peran pasar, pasar dunia tidak dikacaukan.
 const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
+  // [FLAKY-01] pernah gagal karena bajak laut acak; kini dimatikan di test/harness.js
   const H = await require('./harness').create();
   const u = await H.user('limatangan1'); await u.call('api_createCharacter', ['Nakhoda Keenam', 'merchant']);
   const other = await H.user('limatangan2'); await other.call('api_createCharacter', ['Penonton', 'navigator']);

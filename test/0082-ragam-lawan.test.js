@@ -9,6 +9,8 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 
 (async () => {
   const H = await require('./harness').create();
+  // [FLAKY-10] tes ini butuh bajak laut acak: peluang dinaikkan (dibatasi server 60%) supaya pemilihan tokoh pasti kebagian
+  await H.sql("update game.config set value = '100' where key = 'PirateEncounterBaseChance'");
 
   // matikan fitur sampingan yang bisa memberi gold saat menang/kalah (Pesanan Harian dsb.)
   await H.sql(`insert into game.config(key, value) values ('HarianOpen','0'),('PacuOpen','0'),('KehormatanOpen','0'),('GotongOpen','0')

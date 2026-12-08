@@ -26,7 +26,11 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
       await H.sql('update game.ships set condition = greatest(condition, 90) where player_id = $1', [pid]);
       fr = await u.call('api_resolveCombat', ['fire']);
       if (!fr.ongoing || fr.chained) break;
-      if (fr.encounter.ammoRemaining === 0) await u.call('api_resolveCombat', ['reload']);
+      if (fr.encounter.ammoRemaining === 0) {
+        // [FLAKY-06] kapal bisa karam saat reload -> pulihkan kondisi dulu
+        await H.sql('update game.ships set condition = greatest(condition, 90) where player_id = $1', [pid]);
+        await u.call('api_resolveCombat', ['reload']);
+      }
     }
     return fr;
   };

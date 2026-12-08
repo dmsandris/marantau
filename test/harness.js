@@ -41,6 +41,18 @@ create or replace function realtime.send(payload jsonb, event text, topic text, 
 language sql as $f$ insert into realtime.sent(topic, event, payload, private) values (topic, event, payload, private) $f$;
 `;
 
+const LANTAI = 'chance := game.voy_clamp(chance, 1, 60);';
+async function matikanLantaiBajak(db) {
+  const { rows } = await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'game' and p.prokind = 'f' and strpos(p.prosrc, $1) > 0`, [LANTAI]);
+  if (!rows.length) {
+    const ada = await db.query(`select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'game' and p.proname like 'voy_roll_encounter%'`);
+    if (ada.rows.length) throw new Error('harness: baris voy_clamp bajak laut berubah - perbarui LANTAI di test/harness.js');
+    return;
+  }
+  for (const r of rows) await db.exec(r.d.replace(LANTAI, LANTAI + " if game.cfg_num('PirateEncounterBaseChance', 12) <= 0 then chance := 0; end if;"));
+}
+
 async function create(opts = {}) {
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(SUPABASE_STUB);
@@ -53,6 +65,12 @@ async function create(opts = {}) {
   // Sorotan Pulau (0090) mati selama tes supaya harga & stok pasar tidak ikut bergeser menurut tanggal;
   // tes 0090 menyalakannya sendiri.
   await db.exec("update game.config set value = '0' where key = 'SorotanAktif'").catch(() => { });
+  // [FLAKY-01] Bajak laut & patroli acak dimatikan secara baku; tes yang menguji pelayaran acak
+  // memakai create({ bajakAcak: true }). Server membatasi peluang minimal 1% walau config 0, jadi
+  // di database TES SAJA batas bawah itu dilepas bila PirateEncounterBaseChance <= 0.
+  await matikanLantaiBajak(db);
+  if (!opts.bajakAcak) await db.exec(`insert into game.config(key, value) values ('PirateEncounterBaseChance', '0'), ('BarsatiPatrolChance', '0')
+    on conflict (key) do update set value = excluded.value`);
   const H = {
     db,
     users: {},

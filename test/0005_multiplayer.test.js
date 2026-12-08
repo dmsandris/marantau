@@ -338,6 +338,8 @@ const assert = require('assert');
   await H.sql(`update game.player_location set destination_city_id = null where player_id = $1`, [B.id]);
 
   // ---- mini game: dadu besar/kecil
+  // [FLAKY-03] gold A bergantung hasil duel acak sebelumnya -> isi ulang sebelum dadu
+  await H.sql('update game.players set gold = 100000 where player_id = $1', [A.id]);
   const gD = await goldOf(A);
   const dd = await call(A, 'api_mgDice', 50, 'besar');
   assert(dd.dice.length === 3 && dd.sum === dd.dice[0] + dd.dice[1] + dd.dice[2] && dd.left === 39);

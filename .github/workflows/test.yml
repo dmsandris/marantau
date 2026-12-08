@@ -1,0 +1,44 @@
+# Tes dijalankan di setiap Pull Request, SEBELUM merge.
+name: Tes PR
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency: { group: 'tes-${{ github.ref }}', cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { bagian: [1, 2, 3, 4] }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+        env: { MT_SHARD: '${{ matrix.bagian }}/4' }
+  stabil:
+    # Berkas tes yang baru/diubah di PR ini harus lulus 10 dari 10 kali
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Ulangi tes yang berubah
+        env: { BASE: '${{ github.event.pull_request.base.sha }}' }
+        run: |
+          files=$(git diff --name-only --diff-filter=AMR "$BASE"...HEAD -- 'test/0*.test.js')
+          if [ -z "$files" ]; then echo "Tidak ada tes yang berubah."; exit 0; fi
+          node tools/test-ulang.js -n 10 $files
+  lulus:
+    # Satu status ringkas untuk dipasang sebagai "required check"
+    needs: [suite, stabil]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "${{ needs.suite.result }}" = success ] && [ "${{ needs.stabil.result }}" != failure ] && [ "${{ needs.stabil.result }}" != cancelled ]'

@@ -220,6 +220,7 @@ const SOL = require('./surat-solver');
   ok((await one(`select game.treasure_drop($1, 3) d`, [X.id])).d === null, 'peluang dasar 0 -> tetap 0');
   await cfg('TreasureMapDropChance', '15');
   let drops = 0, dropsN = 0;
+  await H.sql('select setseed(0.42)');   // [FLAKY-07] uji statistik: benih dikunci supaya hasilnya sama tiap jalan
   for (let k = 0; k < 300; k++) { if ((await one(`select game.treasure_drop($1, 3) d`, [X.id])).d) drops++; if ((await one(`select game.treasure_drop($1, 3) d`, [nonM.id])).d) dropsN++; }
   ok(drops > dropsN && drops > 40, 'Explorer: peta harta lebih sering (' + drops + ' vs ' + dropsN + ' / 300)');
   await ke(X, 'sunda_empire');
