@@ -31,3 +31,7 @@
 - **Serangan musuh diperkuat** (hasil Gladi GM Abuy: menang di 344 dtk, HP sisa 2166 — terlalu mudah): `RmDmgPasukan` 22→**40**, `RmDmgAdmiral` 36→**64**, `RmDmgUtama` 42→**70** (×2 kapal utama). Migrasi hanya mengubah nilai yang masih bawaan; kalau GM sudah mengubah manual, nilainya tidak ditimpa. HP tidak berubah.
 - Simulasi AI (`tools/sim-rm.js`): 8 kapten tanpa/1 Warlord ±0%, 2 Warlord ±83%, 4 Warlord ±100%; 6 kapten 2 Warlord ±50%. Artinya armada wajib punya inti Warlord. Bila terlalu berat, turunkan lewat config (mis. 32/52/58: 8 kapten 1 Warlord ±67%).
 - **Menang/kalah langsung sinematik:** begitu tombol akhir arena ditekan, layar ditutup tirai hitam lalu `rm_pulang`/`rm_kalah` diputar seketika; state TooGood/Sowtour baru dimuat sesudah sinematik selesai, jadi tidak ada tampilan pelabuhan sebelum sinematik. Jalur masuk ulang (relogin) sama: tirai dulu, sinematik, baru kartu hadiah/hasil.
+
+## Perbaikan: kartu K-11 tidak muncul untuk pemain yang sedang menjalani Saga 5
+- Penyebab: klien Raja Minyak mengalah pada S5 bila pemain *punya* progres S5 (`S5M.aktif()` = ada `state.s5`), bukan bila kartu S5 sedang tampil. Pemain S5 aktif (mis. langkah 29) tidak pernah melihat kartu Raja Minyak di bangunan mana pun.
+- Perbaikan: Raja Minyak hanya mengalah bila kartu Saga 5 sedang tampil di panel yang sama.
