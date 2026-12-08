@@ -25,6 +25,8 @@
   .rm-lot b { color: #e8b24a; font-family: var(--font-title, 'Cinzel', Georgia, serif); letter-spacing: .06em; }
   .rm-lot .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
   .rm-lot small { color: #c9b791; }
+  .qt-cine.rm-cine.instant { opacity: 1 !important; transition: none !important; }
+  #rmTirai { position: fixed; inset: 0; z-index: 8990; background: #05060a; }
   .rm-cine .rm-cine-cap { position: absolute; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); color: #f2e6c9; font: 15px/1.4 Georgia, serif; text-align: center; width: min(640px, 92vw); text-shadow: 0 2px 8px rgba(0,0,0,.8); }
   #mtGmPanel .rmg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; font-size: 12.5px; margin: 6px 0; }
   #mtGmPanel .rmg-grid div { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(79,51,30,.25); background: #fffdf6; }
@@ -110,7 +112,7 @@ var RM = (function () {
    * Pengaman: canvas gagal -> tetap lanjut; watchdog durMs + 6 dtk (atau 40 dtk) -> tutup tanpa menulis penanda. */
   function tayang(o, cb) {
     var finished = false, natural = false; busyUI = true; close();
-    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine rm-cine';
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine rm-cine' + (o.instant ? ' instant show' : '');
     ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
       (o.slides && o.slides.length ? '<div class="qt-cap"><div class="qt-captext"></div><div class="qt-capbtn"><button class="btn btn-gold"></button></div></div>' : '<div class="rm-cine-cap"></div>');
     document.body.appendChild(ov);
@@ -305,7 +307,7 @@ var RM = (function () {
     function arena() {
       ar.now = Date.now() + off;
       try {
-        MTUTARA.open(ar, function () { mulaiJalan = false; segarkan(function () { hasil(true); }); });
+        MTUTARA.open(ar, function (res) { mulaiJalan = false; res = res || {}; mainkanHasil({ armada: ar.id, hasil: res.hasil }, res.potret || ar.potret || [], res.mundur || [], function () { segarkan(); }); });
       } catch (e) { console.warn('[RM] arena', e); mulaiJalan = false; showToast('Arena gagal dibuka. Muat ulang halaman, Kapten: armada masih bertempur.', 'error'); }
     }
     // sinematik hanya bila masih sempat (sebelum jadwal tempur); terlambat = langsung ke arena, adegan tersimpan di Kenangan
@@ -315,26 +317,35 @@ var RM = (function () {
     } else arena();
   }
 
-  /* ---------- hasil: pulang / kalah / epilog / hadiah ---------- */
+  /* ---------- hasil: pulang / kalah / epilog / hadiah ----------
+   * Sinematik hasil SELALU tampil sebelum kota tujuan terlihat: layar ditutup tirai hitam lebih dulu,
+   * sinematik tanpa fade-in, dan state (kota TooGood/Sowtour + sambutan dermaga) baru dimuat setelah sinematik selesai. */
   var hasilJalan = false;
-  function hasil(paksa) {
+  function tirai(on) {
+    var t = document.getElementById('rmTirai');
+    if (on) { if (!t) { t = document.createElement('div'); t.id = 'rmTirai'; document.body.appendChild(t); } }
+    else if (t) t.remove();
+  }
+  function kunciHasil(h) { return (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada; }
+  function mainkanHasil(h, pot, mundur, cb) {
+    if (!h || !h.armada || !h.hasil) { tirai(false); if (cb) cb(); return; }
+    hasilJalan = true; tirai(true);
+    tayang(h.hasil === 'menang'
+      ? { kind: 'rm_pulang', key: kunciHasil(h), instant: true, opts: { potret: pot || [], mundur: mundur || [] }, slides: ['Kapal terakhir Jhonpeace dandy tenggelam. Jalur Utara terbuka.', 'Armada Ratu Marlya pulang bersama, menuju TooGood.'], intro: 5000 }
+      : { kind: 'rm_kalah', key: kunciHasil(h), instant: true, opts: { potret: pot || [] }, slides: ['Badai utara memecah barisan.', 'Arus menyeret kapal-kapal ke Sowtour.'], intro: 3500 },
+      function () { hasilJalan = false; setTimeout(function () { tirai(false); }, 200); if (cb) cb(); });
+  }
+  // dipakai saat masuk lagi / kapten yang terputus: ambil potret armada dari server, lalu sinematik
+  function hasil() {
     var s = st(), h = s && s.hasil; if (!h || hasilJalan || busyUI) return;
     if (window.MTUTARA && MTUTARA.isOpen && MTUTARA.isOpen()) return;
-    var kunci = (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada;
-    var mundur = [];
-    if (!sudah(kunci)) {
-      hasilJalan = true;
-      call(['arena', h.armada], function (r) {
-        var pot = (r.arena && r.arena.potret) || [];
-        (r.arena && r.arena.kapten || []).forEach(function (k) { if (k.state === 'mundur') mundur.push(k.pub); });
-        tayang(h.hasil === 'menang'
-          ? { kind: 'rm_pulang', key: kunci, opts: { potret: pot, mundur: mundur }, slides: ['Kapal terakhir Jhonpeace dandy tenggelam. Jalur Utara terbuka.', 'Armada Ratu Marlya pulang bersama, menuju TooGood.'], intro: 5000 }
-          : { kind: 'rm_kalah', key: kunci, opts: { potret: pot }, slides: ['Badai utara memecah barisan.', 'Arus menyeret kapal-kapal ke Sowtour.'], intro: 3500 },
-          function () { hasilJalan = false; lanjutHasil(); });
-      }, function () { hasilJalan = false; tayang(h.hasil === 'menang' ? { kind: 'rm_pulang', key: kunci, opts: {}, slides: ['Armada pulang bersama ke TooGood.'] } : { kind: 'rm_kalah', key: kunci, opts: {}, slides: ['Arus menyeret kapal-kapal ke Sowtour.'] }, lanjutHasil); });
-      return;
-    }
-    if (paksa) lanjutHasil();
+    if (sudah(kunciHasil(h))) return;
+    hasilJalan = true; tirai(true);
+    call(['arena', h.armada], function (r) {
+      var mundur = [];
+      (r.arena && r.arena.kapten || []).forEach(function (k) { if (k.state === 'mundur') mundur.push(k.pub); });
+      mainkanHasil(h, (r.arena && r.arena.potret) || [], mundur, function () { lanjutHasil(); });
+    }, function () { mainkanHasil(h, [], [], function () { lanjutHasil(); }); });
   }
   function lanjutHasil() {
     var s = st(), h = s && s.hasil; if (!h || !docked()) return;
@@ -452,12 +463,19 @@ var RM = (function () {
     var a = s.armada;
     if (a && a.aku && a.status === 'tempur') cekSerbu();
     clearInterval(hasilT);
-    if (s.hasil && !hasilBeres(s.hasil)) hasilT = setInterval(function () {
-      var h = st() && st().hasil; if (!h || hasilBeres(h)) { clearInterval(hasilT); return; }
-      if (!bisaTampil()) return;
-      var k = (h.hasil === 'menang' ? 'pulang_' : 'kalah_') + h.armada;
-      if (!sudah(k)) hasil(false); else lanjutHasil();
-    }, 2500);
+    if (s.hasil && !hasilBeres(s.hasil)) {
+      var cek = function () {
+        var h = st() && st().hasil; if (!h || hasilBeres(h)) { clearInterval(hasilT); return; }
+        if (!sudah(kunciHasil(h))) {   // sinematik hasil belum tayang: tutup layar, tayangkan segera
+          if (judulTampil() || hasilJalan || busyUI || (window.MTUTARA && MTUTARA.isOpen && MTUTARA.isOpen())) return;
+          hasil(); return;
+        }
+        if (bisaTampil()) lanjutHasil();
+      };
+      if (!sudah(kunciHasil(s.hasil)) && !judulTampil()) tirai(true);
+      cek();
+      hasilT = setInterval(cek, 300);
+    }
     // anggota lobi yang tidak membuka papan: cek aba-aba tiap 4 dtk
     clearInterval(pollT);
     if (a && a.aku && a.status === 'lobi') pollT = setInterval(function () {
@@ -481,7 +499,7 @@ var RM = (function () {
     if (kind === 'rm_iring') o.durMs = 14500; else o.slides = ['Pratinjau GM: ' + kind + '.'];
     tayang(o, function () { });
   }
-  return { T: T, papan: papan, mulai: mulai, hasil: hasil, pratinjau: pratinjau, tayang: tayang, kartuHadiah: kartuHadiah, _st: st, _setelah: setelahState, _beres: hasilBeres, _bisa: bisaTampil };
+  return { T: T, papan: papan, mulai: mulai, hasil: hasil, pratinjau: pratinjau, tayang: tayang, kartuHadiah: kartuHadiah, _st: st };
 })();
 </script>
 

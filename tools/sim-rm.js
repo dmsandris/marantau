@@ -7,7 +7,7 @@ const js = src.split('<script>')[1].split('</script>')[0];
 const win = {}; vm.runInNewContext(js, { window: win, document: {}, Math, Date, console });
 const S = win.MTUTARA._sim;
 const N = +(process.argv[2] || 20), base = +(process.argv[3] || 88), dm = +(process.argv[4] || 1);
-const EP = +(process.env.EP || 22), EA = +(process.env.EA || 36), EU = +(process.env.EU || 42), PD = +(process.env.PD || 30);
+const EP = +(process.env.EP || 40), EA = +(process.env.EA || 64), EU = +(process.env.EU || 70), PD = +(process.env.PD || 30);
 const skala = n => n >= 8 ? 1 : n === 7 ? 0.93 : 0.85;
 // pengali meriam: 1 tanpa upgrade, 2 upgrade penuh, 5 Warlord
 const komposisi = [
