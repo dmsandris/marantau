@@ -29,7 +29,8 @@
 <script>
 (function () {
   'use strict';
-  var G = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle'], NM = { dadu: 'Duel Dadu', roulette: 'Roulette', blackjack: 'Blackjack', slot: 'Slot', kerang: 'Kerang Bertuah', terjun: 'Air Terjun', turtle: 'Turtle Race' };
+  var G = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle'], NM = { dadu: 'Duel Dadu', roulette: 'Roulette', blackjack: 'Blackjack', slot: 'Slot', kerang: 'Kerang Bertuah', terjun: 'Air Terjun', turtle: 'Turtle Race', poker: 'Poker Mutiara' };
+  var GS = G.concat(['poker']);   // sakelar meja (Poker memakai rake, bukan Edge)
   var D = null, busy = false;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -43,7 +44,7 @@
     if (!D) return;
     var sum = $('ksgSum'); if (sum) { sum.textContent = D.open ? 'BUKA' + (Object.keys(D.stats || {}).some(function (k) { return D.stats[k].alarm; }) ? ' · ALARM RTP' : '') : (D.penguji ? 'tutup (penguji: ' + D.penguji + ')' : 'tutup'); sum.classList.toggle('on', !D.open); }
     var sw = '<label class="main"><input type="checkbox" data-ksg-gate="all"' + (D.open ? ' checked' : '') + '> Kasino Mutiara dibuka untuk semua pemain</label>' +
-      G.map(function (g) { return '<label><input type="checkbox" data-ksg-gate="' + g + '"' + (D.tables[g] ? ' checked' : '') + '> ' + NM[g] + '</label>'; }).join('');
+      GS.map(function (g) { return '<label><input type="checkbox" data-ksg-gate="' + g + '"' + (D.tables[g] ? ' checked' : '') + '> ' + NM[g] + '</label>'; }).join('');
     $('ksgSw').innerHTML = sw;
     $('ksgEdge').innerHTML = G.map(function (g) {
       var v = Number(D.edges[g]) || 0;
@@ -106,7 +107,23 @@
     busy = true; msg('Menyimpan batas…');
     rpc(['limit', v, note]).then(function (x) { busy = false; D = x; $('ksgLimNote').value = ''; paint(); msg('Batas menang harian tersimpan & tercatat di audit.'); }, function (e) { busy = false; msg(e.message, true); load(); });
   }
-  function load() { if (busy) return; rpc(['status']).then(function (x) { D = x; paint(); }, function (e) { msg(e.message, true); }); loadTr(); }
+  function load() { if (busy) return; rpc(['status']).then(function (x) { D = x; paint(); }, function (e) { msg(e.message, true); }); loadTr(); loadPk(); }
+  // Tide v107 · Poker Mutiara: rake & gaya Bandar (api_gmPoker)
+  function pkRpc(args, ok) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { msg(e.message, true); }); r.api_gmPoker.apply(r, args); }
+  function pkShow(x) {
+    var rk = $('ksgPkRake'), gy = $('ksgPkGaya'), sm = $('ksgPkSum'); if (!rk) return;
+    if (document.activeElement !== rk) rk.value = Number(x.rake); gy.value = x.gaya;
+    var h = x.hariIni || {};
+    sm.textContent = 'Hari ini: ' + f(h.tangan) + ' tangan · ' + f(h.kapten) + ' kapten · Bandar ' + (Number(h.bandar) >= 0 ? '+' : '') + f(h.bandar) + ' gold (termasuk rake ' + f(h.rake) + ') · ' +
+      (x.meja || []).map(function (m) { return m.level + ' ' + m.seq + ': ' + m.kursi + ' kursi'; }).join(', ');
+  }
+  function loadPk() { if ($('ksgPkRake')) pkRpc(['status'], pkShow); }
+  function savePk() {
+    var note = ($('ksgNote').value || '').trim(); if (note.length < 3) { msg('Isi Catatan Perubahan dulu (dipakai juga untuk Poker).', true); $('ksgNote').focus(); return; }
+    var rk = Number($('ksgPkRake').value), gy = $('ksgPkGaya').value;
+    if (!confirm('Simpan Poker: rake ' + rk + '%, gaya Bandar ' + gy + '?')) return;
+    pkRpc(['rake', rk, note], function () { pkRpc(['gaya', gy, note], function (x) { pkShow(x); msg('Pengaturan Poker tersimpan.'); load(); }); });
+  }
   // Tide v106 · Turtle Race: margin nyata & taruhan per penyu (api_gmTurtle)
   function loadTr() {
     var el = $('ksgTr'); if (!el) return;
@@ -133,10 +150,13 @@
       '<div class="ksg-h5">Batas menang bersih per hari nyata</div><div class="ksg-note">Berlaku per kapten, ganti hari pukul 00.00 WIB, tidak ada batas kalah. Tidak tampil di layar pemain. Perubahan langsung berlaku, termasuk untuk sisa hari ini.</div>' +
       '<div class="ksg-er ksg-lim"><b>Batas</b><input type="number" id="ksgLim" min="100000" max="100000000" step="100000" aria-label="Batas menang harian (gold)"><span class="ksg-tag cur" id="ksgLimCur"></span><button type="button" id="ksgLimSave">Simpan batas</button></div>' +
       '<label style="margin-top:8px">Catatan perubahan batas (wajib)<input type="text" id="ksgLimNote" maxlength="300" placeholder="Contoh: naik ke 5 jt, pemain aktif sudah banyak"></label>' +
+      '<div class="ksg-h5">Poker Mutiara</div><div class="ksg-note">Rake dari bagian pot kapten pemenang (0–10%). Gaya Bandar: hati-hati / seimbang / berani; pasif = selalu Cek/Ikut (untuk uji).</div>' +
+      '<div class="ksg-er ksg-lim"><b>Rake %</b><input type="number" id="ksgPkRake" min="0" max="10" step="0.5"><select id="ksgPkGaya" style="min-height:32px"><option value="hati">Hati-hati</option><option value="seimbang">Seimbang</option><option value="berani">Berani</option><option value="pasif">Pasif</option></select><button type="button" id="ksgPkSave">Simpan</button></div>' +
+      '<div class="ksg-note" id="ksgPkSum"></div>' +
       '<div class="ksg-h5">Turtle Race hari ini</div><div class="ksg-note">Edge Turtle dikunci per hari game: perubahan berlaku mulai loket berikutnya. Odds dibulatkan ke bawah, jadi margin nyata sedikit di atas Edge.</div><div id="ksgTr"></div>' +
       '<div class="ksg-h5">Statistik &amp; alarm RTP</div><div id="ksgStat"></div>';
     if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
-    $('ksgSave').onclick = saveEdge; $('ksgLimSave').onclick = saveLimit; $('ksgRef').onclick = load;
+    $('ksgSave').onclick = saveEdge; $('ksgLimSave').onclick = saveLimit; $('ksgRef').onclick = load; $('ksgPkSave').onclick = savePk;
     var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { load(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
