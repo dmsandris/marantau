@@ -4522,21 +4522,37 @@
   }
   function mergeMeta_(srv) {
     var m = meta_, s = normMeta_(srv);
-    Object.keys(s.u).forEach(function (k) { if (!m.u[k]) m.u[k] = s.u[k] || 1; });
+    // tanggal perolehan paling awal yang dipakai (sama dengan aturan server) supaya semua perangkat seragam
+    Object.keys(s.u).forEach(function (k) { if (!m.u[k] || (s.u[k] && s.u[k] < m.u[k])) m.u[k] = s.u[k] || 1; });
     Object.keys(s.c).forEach(function (k) { m.c[k] = Math.max(m.c[k] || 0, s.c[k] || 0); });
     s.v.forEach(function (c) { if (m.v.indexOf(c) < 0) m.v.push(c); });
   }
   function saveMetaLocal_() { try { var m = metaGet_(); localStorage.setItem(metaKey_(), JSON.stringify({ u: m.u, c: m.c, v: m.v })); } catch (e) {} }
-  function syncMeta_(delay) {
-    clearTimeout(metaSyncT);
-    metaSyncT = setTimeout(function () {
-      if (!state || !state.player || !stateFresh) return;
-      var m = metaGet_();
-      google.script.run.withSuccessHandler(function (merged) { if (merged) { state.meta = merged; mergeMeta_(merged); saveMetaLocal_(); } })
-        .withFailureHandler(function (err) { console.warn('[Marantau] api_saveMeta gagal (tersimpan lokal):', err); })
-        .api_saveMeta({ u: m.u, c: m.c, v: m.v });
-    }, delay || 20000);
+  var metaSyncAt = 0;
+  function sendMeta_() {
+    clearTimeout(metaSyncT); metaSyncAt = 0;
+    if (!state || !state.player) return;
+    if (!stateFresh) { syncMeta_(5000); return; }   // data masih disinkron: coba lagi, jangan dibuang
+    var m = metaGet_();
+    google.script.run.withSuccessHandler(function (merged) { if (merged && state) { state.meta = merged; mergeMeta_(merged); saveMetaLocal_(); } })
+      .withFailureHandler(function (err) { console.warn('[Marantau] api_saveMeta gagal (tersimpan lokal):', err); })
+      .api_saveMeta({ u: m.u, c: m.c, v: m.v });
   }
+  function syncMeta_(delay) {
+    var at = Date.now() + (delay || 20000);
+    if (metaSyncAt && metaSyncAt <= at) return;     // jadwal yang lebih awal tidak boleh dimundurkan
+    clearTimeout(metaSyncT); metaSyncAt = at;
+    metaSyncT = setTimeout(sendMeta_, at - Date.now());
+  }
+  /** true bila perangkat ini punya Tanda Jasa/hitungan yang belum ada di server. */
+  function metaBelumDiServer_(m, srv) {
+    var s = normMeta_(srv);
+    return Object.keys(m.u).some(function (k) { return !s.u[k]; }) ||
+      Object.keys(m.c).some(function (k) { return (m.c[k] || 0) > (s.c[k] || 0); }) ||
+      m.v.some(function (c) { return s.v.indexOf(c) < 0; });
+  }
+  // HP sering menutup/menidurkan tab sebelum jadwal kirim tiba
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && metaSyncAt) sendMeta_(); });
   function metaBump_(k, n) { if (!state || !state.player) return; var m = metaGet_(); m.c[k] = (m.c[k] || 0) + (n || 1); saveMetaLocal_(); checkAch_(); syncMeta_(); }
   function metaMax_(k, v) { if (!state || !state.player) return; var m = metaGet_(); if ((m.c[k] || 0) >= v) return; m.c[k] = v; saveMetaLocal_(); checkAch_(); syncMeta_(); }
   function metaVisit_(cid) { if (!cid || !state || !state.player) return; var m = metaGet_(); if (m.v.indexOf(cid) >= 0) return; m.v.push(cid); saveMetaLocal_(); checkAch_(); syncMeta_(); }
@@ -4597,8 +4613,8 @@
     var m = metaGet_();
     if (state && state.player) { metaMax_('maxgold', state.player.gold || 0); if (state.bank) metaMax_('maxbank', state.bank.bankBalance || 0); }
     if (state && state.city && !(state.voyage && state.voyage.inTransit)) metaVisit_(state.city.CityId);
-    // kalau server belum punya data (update pertama), kirim sekali
-    if (!state.meta && Object.keys(m.u).length) syncMeta_(4000);
+    // susulkan semua yang hanya ada di perangkat ini
+    if (state && state.player && metaBelumDiServer_(m, state.meta)) syncMeta_(4000);
     checkAch_();
     updMuteBtn_();
     audioScene_();
@@ -4856,7 +4872,7 @@
     try { if (currentPanel) closeModal(); } catch (e) {}
     try { if (chatOpen_()) toggleChat_(false); hideInvite_(); } catch (e) {}
     var cc = document.getElementById('ccOverlay'); if (cc) cc.classList.remove('open');
-    state = null; stateFresh = false; meta_ = null;
+    state = null; stateFresh = false; meta_ = null; clearTimeout(metaSyncT); metaSyncAt = 0;
     MPc.chat = { g: [], c: [] }; MPc.since = { g: 0, c: 0, ib: Date.now() - 60000, pm: 0 }; MPc.pm = pmFresh_(); MPc.here = []; MPc.seen = {}; MPc.unread = 0; MPc.mePub = ''; MPc._rk = ''; MPc.primed = { g: false, c: false };
     CHR.k = ''; CHR.d = null; try { updUnread_(); } catch (e) {}
     if (scene && scene.setOthers) scene.setOthers([]);
