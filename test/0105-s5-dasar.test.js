@@ -57,14 +57,15 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await pre(A, 'api_buy');   // di Mare semua jalan
   await seberang(A, true);
   const tolak = ['api_buy', 'api_sell', 'api_bankDeposit', 'api_bankWithdraw', 'api_bankBorrow', 'api_bankRepay', 'api_warehouseStore',
-    'api_warehouseWithdraw', 'api_mpBuyOrder', 'api_mpPostOrder', 'api_mpGift', 'api_sellItem', 'api_buyBook', 'api_mgFishCast',
+    'api_warehouseWithdraw', 'api_mpBuyOrder', 'api_mpPostOrder', 'api_mpGift', 'api_sellItem', 'api_mgFishCast',
     'api_mpDuelChallenge', 'api_mpDuelRespond', 'api_trekDuel', 'api_trek', 'api_tonyHunt', 'api_tonyRaid', 'api_kongsi', 'api_kasino',
     'api_digTreasure', 'api_buyTreasureMap', 'api_acceptMission', 'api_getMissionBoard', 'api_completeMission', 'api_pacu',
     'api_harian', 'api_kedai', 'api_getMarket', 'api_mahkota', 'api_pasir', 'api_peregrin', 'api_gotong',
     'api_sembarang_baru_2027'];
   for (const fn of tolak) await H.expectError(() => pre(A, fn.toLowerCase()), /di seberang titian/);
   const izin = ['api_ping', 'api_getgamestate', 'api_getcitybundle', 'api_mppulse', 'api_mpchat', 'api_mppm', 'api_setsail', 'api_pollvoyage',
-    'api_repairship', 'api_shipupgrade', 'api_mg_start', 'api_mg_finish', 'api_s5', 'api_gmstatus', 'api_resolvecombat'];   // 0114: pertempuran monster laut diizinkan di seberang
+    'api_repairship', 'api_shipupgrade', 'api_mg_start', 'api_mg_finish', 'api_s5', 'api_gmstatus', 'api_resolvecombat',   // 0114: pertempuran monster laut diizinkan di seberang
+    'api_getlibrary', 'api_buybook', 'api_asgard'];  // 0146/0147: Pustaka & dwarf Asgard; dijaga di dalam fungsi (tamat + gerbang), diuji di 0146-as-pustaka-dwarf
   for (const fn of izin) await pre(A, fn);
   await pre(null, 'api_buy');                                    // tanpa login: bukan urusan pagar ini
   await H.sql(`select set_config('request.path', '/', false)`); await H.sql(`select public.mt_pre_request()`);

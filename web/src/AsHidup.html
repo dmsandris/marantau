@@ -1,0 +1,216 @@
+<style>
+  .as-card { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px; align-items: start; }
+  .as-card .as-face { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: rgba(0,0,0,.18); }
+  .as-card .as-face svg { width: 100%; height: 100%; display: block; }
+  .as-card h4 { margin: 0 0 2px; font: 700 14px var(--font-title, Georgia); letter-spacing: .06em; }
+  .as-card .as-sub { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+  .as-card .as-line { font-size: 13px; font-style: italic; margin: 0 0 8px; }
+  .as-card .as-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .as-card .as-row .as-info { flex: 1; min-width: 150px; font-size: 13px; }
+  .as-card .as-on { color: var(--good-ink, #2f7a45); font-weight: 700; }
+  .as-card .as-btn { min-height: 38px; }
+  .as-note { font-size: 12px; opacity: .75; margin-top: 8px; }
+  .res.as-buff .rv { font-variant-numeric: tabular-nums; }
+  .res.as-buff.lapis .ri { color: #7fb5ff; } .res.as-buff.asah .ri { color: #ffb86b; }
+</style>
+<script>
+/* =====================================================================
+ * Asgard Hidup (0146 Pustaka, 0147 Dwarf) - hanya untuk kapten yang sudah menamatkan Saga 5 dan berada di Asgard.
+ *   * Pustaka: tombol Library muncul lagi di 6 pulau; penjaga baru; tier "Demi GOD" (DG).
+ *   * Dwarf: Mpu Eitri / Alvis / Fjalar (Lapis Rune, Asah Tombak) dan Dotty Kelana (Tambal Darurat) di panel Ship.
+ *   Kabar dari server: state.s5.as = { pustaka, dwarf, dotty }.
+ * ===================================================================== */
+var AsH = (function () {
+  function st() { return (window.state && state.s5) || null; }
+  function seb() { var s = st(); return !!(s && s.dunia === 'seberang'); }
+  function tamat() { var s = st(); return !!(s && s.data && s.data.tamat); }
+  function flag(k) { var s = st(); return !!(s && s.as && s.as[k]); }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(state && state.voyage && state.voyage.inTransit); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(n) { return typeof formatGold === 'function' ? formatGold(n) : String(n); }
+  function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
+
+  function pustaka() { return seb() && tamat() && flag('pustaka'); }
+  function dwarfOn() { return seb() && tamat() && flag('dwarf'); }
+  function dottyHere() { var s = st(); return dwarfOn() && !!(s.as.dotty) && s.as.dotty === cid(); }
+  function mpuHere() { return dwarfOn() && !!(state.city && state.city.Dwarf); }
+
+  /* ---------- tokoh ---------- */
+  var KEEPER = {
+    s5_p1: { name: 'Bragitha', title: 'Penjaga Menara Gerbang · Himinbujang', fem: 1, line: 'Setiap kapal yang lewat kujadikan bait. Kapalmu masih satu baris.' },
+    s5_p2: { name: 'Tante Gerdana', title: 'Penjaga Lumbung Hikayat · Jotunjumbo', fem: 1, line: 'Buku raksasa beratnya segunung. Untungmu, ini edisi manusia.' },
+    s5_p3: { name: 'Mbak Snotrani', title: 'Penjaga Rak Tali · Kabutheim', fem: 1, line: 'Setiap simpul di rak ini menandai satu halaman yang pernah ditangisi.' },
+    s5_p4: { name: 'Eirawati', title: 'Penjaga Arsip Barak · Folkbarakk', fem: 1, line: 'Prajurit yang tak membaca hanya tahu cara jatuh.' },
+    s5_p5: { name: 'Nyai Sagawati', title: 'Penjaga Perpustakaan Raja · Valhalalo', fem: 1, line: 'Raja menukar satu mata untuk kebijaksanaan. Kau cukup menukar gold.' },
+    s5_p6: { name: 'Vorindah', title: 'Penjaga Menara Rune · Glamorheim', fem: 1, line: 'Tanyakan satu hal saja. Sisanya ada di rak.' }
+  };
+  var DWARF = {
+    s5_p1: { name: 'Mpu Eitri', title: 'Dwarfsmith · Himinbujang', fem: 0, line: 'Murah? Ha! Di sini besi dihitung per kata, per napas, per kali kau menawar.' },
+    s5_p5: { name: 'Mpu Fjalar', title: 'Dwarfsmith · Valhalalo', fem: 0, line: 'Lambung istana tak boleh bengkok. Lambungmu... akan kuusahakan.' },
+    s5_p6: { name: 'Mpu Alvis', title: 'Dwarfsmith · Glamorheim', fem: 0, line: 'Apa yang tak bisa ditambal tapi menjaga? Pikirkan itu sambil kutempa.' }
+  };
+  var DOTTY = { name: 'Dotty Kelana', title: 'Dwarf pengembara · sampan sepatu', fem: 1, line: 'Sepatuku bocor, kapalmu bocor. Yang penting sama-sama masih mengapung.' };
+  function face(t, seed) {
+    try { var ap = MTFace.npc(seed, t.fem ? 'saudagar' : 'tukang', t.fem ? 1 : 0); return { name: t.name, title: t.title, ap: ap }; } catch (e) { return null; }
+  }
+
+  /* ---------- Pustaka ---------- */
+  try { if (typeof TIER_SPINE !== 'undefined') TIER_SPINE.DG = '#b8923a'; } catch (e) { }
+  if (typeof window.tierBadge_ === 'function') {
+    var origBadge = window.tierBadge_;
+    window.tierBadge_ = function (tier) {
+      if (tier === 'DG') return '<span class="price-badge legend">Demi GOD</span>';
+      return origBadge.apply(this, arguments);
+    };
+  }
+  if (typeof window.npc_ === 'function') {
+    var origNpc = window.npc_;
+    window.npc_ = function (role) {
+      try {
+        if (role === 'pustakawan' && pustaka() && KEEPER[cid()]) { var f = face(KEEPER[cid()], 'as-pustaka-' + cid()); if (f) return f; }
+      } catch (e) { }
+      return origNpc.apply(this, arguments);
+    };
+  }
+  if (typeof window.lineLibrary_ === 'function') {
+    var origLine = window.lineLibrary_;
+    window.lineLibrary_ = function () {
+      try { if (pustaka() && KEEPER[cid()]) return esc(KEEPER[cid()].line); } catch (e) { }
+      return origLine.apply(this, arguments);
+    };
+  }
+
+  /* ---------- Dwarf ---------- */
+  function kartu(t, seed, inner) {
+    var f = face(t, seed);
+    return '<div class="card as-card"><div class="as-face">' + (f ? MTFace.svg(f.ap, { bgColors: ['#6a4a1a', '#120c04'] }) : '') + '</div><div>' +
+      '<h4>' + esc(t.name) + '</h4><div class="as-sub">' + esc(t.title) + '</div><p class="as-line">&ldquo;' + esc(t.line) + '&rdquo;</p>' + inner + '</div></div>';
+  }
+  function menit(m) { m = Math.max(0, Math.round(m || 0)); return m >= 60 ? Math.floor(m / 60) + ' jam ' + (m % 60) + ' mnt' : m + ' mnt'; }
+
+  function htmlMpu(s) {
+    var t = DWARF[cid()]; if (!t) return '';
+    function baris(kode, judul, ket) {
+      var aktif = !!s[kode], afford = state.player.gold >= s.harga[kode];
+      return '<div class="as-row"><div class="as-info"><b>' + judul + '</b> &middot; ' + ket + '<br>' +
+        (aktif ? '<span class="as-on">Aktif sampai akhir hari game (±' + menit(s.menit) + ')</span>' : fmt(s.harga[kode]) + ' gold, berlaku sampai akhir hari game') + '</div>' +
+        '<button class="btn as-btn ' + (!aktif && afford ? 'btn-gold' : '') + '" data-as="' + kode + '" ' + (aktif || !afford ? 'disabled' : '') + '>' + (aktif ? 'Aktif' : 'Beli') + '</button></div>';
+    }
+    return kartu(t, 'as-mpu-' + cid(),
+      baris('lapis', 'Lapis Rune', 'serangan monster ke kapalmu &minus;25%') +
+      baris('asah', 'Asah Tombak', 'serangan kapalmu ke monster +25%') +
+      '<div class="as-note">Hanya berlaku melawan monster laut Asgard. Tarif reparasi di galangan ini tetap 3&times; dan tidak bisa ditekan.</div>');
+  }
+  function htmlDotty(s) {
+    var tb = s.tambal || {}, afford = tb.biaya != null && state.player.gold >= tb.biaya;
+    var info, can = false;
+    if (tb.sudah) info = 'Dotty sudah menambal kapalmu hari ini. Datanglah di hari game berikutnya.';
+    else if (tb.biaya == null) info = 'Kondisi kapalmu sudah ' + tb.kondisi + ' / ' + tb.maks + ' (di atas batas tambalan ' + tb.target + ').';
+    else { info = 'Kondisi ' + tb.kondisi + ' &rarr; ' + tb.target + ' (+' + tb.naik + ') &middot; <b>' + fmt(tb.biaya) + ' gold</b> (tarif 3&times;)'; can = afford; }
+    return kartu(DOTTY, 'as-dotty',
+      '<div class="as-row"><div class="as-info"><b>Tambal Darurat</b> &middot; 1&times; per hari game, sampai kondisi 50%<br>' + info + '</div>' +
+      '<button class="btn as-btn ' + (can ? 'btn-gold' : '') + '" data-as="tambal" ' + (can ? '' : 'disabled') + '>Tambal</button></div>' +
+      '<div class="as-note">Dotty berlabuh bergiliran di Jotunjumbo, Kabutheim, dan Folkbarakk, satu pulau tiap hari game. Untuk reparasi penuh, cari Mpu.</div>');
+  }
+
+  function simpanBuff(r) {
+    try { var s = st(); if (s && s.as && r && r.as) { s.as.buff = { lapis: !!r.as.lapis, asah: !!r.as.asah, menit: r.as.menit }; renderBuff(); } } catch (e) { }
+  }
+  function muat(el) {
+    google.script.run.withSuccessHandler(function (r) {
+      simpanBuff(r);
+      if (!document.body.contains(el) || !r || !r.as) return;
+      el.innerHTML = (dottyHere() ? htmlDotty(r.as) : '') + (mpuHere() ? htmlMpu(r.as) : '');
+      el.querySelectorAll('button[data-as]').forEach(function (b) {
+        b.onclick = function () { aksi(el, b.getAttribute('data-as'), b); };
+      });
+    }).withFailureHandler(function (err) {
+      if (document.body.contains(el)) el.innerHTML = '<p class="muted small">' + esc(err && err.message) + '</p>';
+    }).api_asgard('layanan');
+  }
+  function aksi(el, kode, btn) {
+    btn.disabled = true;
+    google.script.run.withSuccessHandler(function (r) {
+      simpanBuff(r);
+      try { patchGold_(r.newGold); renderSidebar(); invalidatePanelCache_(); } catch (e) { }
+      toast(kode === 'tambal' ? 'Dotty menambal lambungmu sampai kondisi ' + r.newCondition + '.' : (kode === 'lapis' ? 'Lapis Rune terpasang di lambungmu.' : 'Tombak-tombakmu diasah.'), 'success');
+      if (kode === 'tambal') {
+        google.script.run.withSuccessHandler(function (d) { try { patchShip_(d.ship, d.visual); if (currentPanel === 'ship') renderShip(); } catch (e) { muat(el); } })
+          .withFailureHandler(function () { muat(el); }).api_getShipState();
+      } else muat(el);
+    }).withFailureHandler(function (err) {
+      toast(err && err.message ? err.message : 'Gagal.', 'error'); muat(el);
+    }).api_asgard(kode);
+  }
+
+  function tandaBody() { try { document.body.classList.toggle('as-pustaka', pustaka()); } catch (e) { } }
+
+  function pasangShip() {
+    if (!seb() || !docked() || !(mpuHere() || dottyHere())) return;
+    var rep = document.getElementById('repairSection'); if (!rep || document.getElementById('asLayanan')) return;
+    var el = document.createElement('div'); el.id = 'asLayanan'; el.style.margin = '10px 0';
+    el.innerHTML = '<div class="skeleton-block" style="height:84px;"></div>';
+    if (dottyHere()) {
+      // Dotty bukan Dwarfsmith: tidak ada kutipan reparasi penuh di pulau ini
+      var h = rep.previousElementSibling; if (h && h.tagName === 'H3') h.remove();
+      rep.replaceWith(el);
+    } else rep.insertAdjacentElement('afterend', el);
+    muat(el);
+  }
+  if (typeof wrap_ === 'function') {
+    wrap_('renderShip', function () { try { pasangShip(); } catch (e) { console.warn('[AsH] ship', e); } });
+    wrap_('renderScene', function () {
+      tandaBody(); renderBuff();
+      if (!seb() || !docked()) return;
+      try {
+        var row = document.getElementById('travelRow'), grp = row && row.querySelector('.cta-group'), sail = grp && grp.querySelector('.cta-sail');
+        if (!grp) return;
+        if (pustaka() && !grp.querySelector('[data-as-pustaka]')) {
+          var b = document.createElement('button'); b.className = 'btn glass cta-mini'; b.setAttribute('data-as-pustaka', '1');
+          b.innerHTML = ic('book') + 'Pustaka'; b.onclick = function () { openPanel('library'); };
+          grp.insertBefore(b, sail);
+        }
+        if (dottyHere() && !grp.querySelector('[data-as-dotty]')) {
+          var d = document.createElement('button'); d.className = 'btn glass cta-mini'; d.setAttribute('data-as-dotty', '1');
+          d.innerHTML = ic('wrench') + 'Dotty Kelana'; d.onclick = function () { openPanel('ship'); };
+          grp.insertBefore(d, sail);
+        }
+      } catch (e) { console.warn('[AsH] scene', e); }
+    });
+  }
+
+
+  /* ---------- HUD: ikon buff + hitung mundur masa aktif (hanya itu) ---------- */
+  var SINKRON = { src: null, end: { lapis: 0, asah: 0 } };
+  var BUFF = { lapis: { nama: 'Lapis Rune', ikon: 'shield', ket: 'Serangan monster ke kapalmu -25%' }, asah: { nama: 'Asah Tombak', ikon: 'swords', ket: 'Serangan kapalmu ke monster +25%' } };
+  function sinkronBuff() {
+    var s = st(), b = s && s.as && s.as.buff;
+    if (!b) { SINKRON.end.lapis = SINKRON.end.asah = 0; SINKRON.src = null; return; }
+    if (SINKRON.src === b) return;                       // data server yang sama: jam lokal tetap berjalan
+    SINKRON.src = b;
+    var t = Date.now(), m = Math.max(0, Number(b.menit) || 0) * 60000;
+    SINKRON.end.lapis = b.lapis ? t + m : 0; SINKRON.end.asah = b.asah ? t + m : 0;
+  }
+  function sisa(ms) { var m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + 'j ' + (m % 60) + 'm' : m + ' mnt'; }
+  function renderBuff() {
+    try {
+      var bar = document.getElementById('resourceBar'); if (!bar) return;
+      var aktif = seb() && tamat() && flag('dwarf'); if (aktif) sinkronBuff();
+      ['lapis', 'asah'].forEach(function (k) {
+        var el = document.getElementById('asBuff_' + k), sisaMs = SINKRON.end[k] - Date.now(), on = aktif && sisaMs > 0;
+        if (!on) { if (el) el.remove(); return; }
+        if (!el) {
+          el = document.createElement('div'); el.id = 'asBuff_' + k; el.className = 'res as-buff ' + k; el.title = BUFF[k].nama + ': ' + BUFF[k].ket;
+          el.innerHTML = '<div class="ri">' + ic(BUFF[k].ikon) + '</div><div><div class="rl">' + BUFF[k].nama + '</div><div class="rv"></div></div>';
+          var bank = bar.querySelector('.res.bank'); bar.insertBefore(el, bank || null);
+        }
+        el.querySelector('.rv').textContent = sisa(sisaMs);
+      });
+    } catch (e) { }
+  }
+  setInterval(renderBuff, 15000);
+
+  return { pustaka: pustaka, dwarf: dwarfOn, dottyHere: dottyHere, mpuHere: mpuHere };
+})();
+</script>
