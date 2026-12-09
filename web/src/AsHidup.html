@@ -10,6 +10,8 @@
   .as-card .as-on { color: var(--good-ink, #2f7a45); font-weight: 700; }
   .as-card .as-btn { min-height: 38px; }
   .as-note { font-size: 12px; opacity: .75; margin-top: 8px; }
+  .res.as-buff .rv { font-variant-numeric: tabular-nums; }
+  .res.as-buff.lapis .ri { color: #7fb5ff; } .res.as-buff.asah .ri { color: #ffb86b; }
 </style>
 <script>
 /* =====================================================================
@@ -112,8 +114,12 @@ var AsH = (function () {
       '<div class="as-note">Dotty berlabuh bergiliran di Jotunjumbo, Kabutheim, dan Folkbarakk, satu pulau tiap hari game. Untuk reparasi penuh, cari Mpu.</div>');
   }
 
+  function simpanBuff(r) {
+    try { var s = st(); if (s && s.as && r && r.as) { s.as.buff = { lapis: !!r.as.lapis, asah: !!r.as.asah, menit: r.as.menit }; renderBuff(); } } catch (e) { }
+  }
   function muat(el) {
     google.script.run.withSuccessHandler(function (r) {
+      simpanBuff(r);
       if (!document.body.contains(el) || !r || !r.as) return;
       el.innerHTML = (dottyHere() ? htmlDotty(r.as) : '') + (mpuHere() ? htmlMpu(r.as) : '');
       el.querySelectorAll('button[data-as]').forEach(function (b) {
@@ -126,6 +132,7 @@ var AsH = (function () {
   function aksi(el, kode, btn) {
     btn.disabled = true;
     google.script.run.withSuccessHandler(function (r) {
+      simpanBuff(r);
       try { patchGold_(r.newGold); renderSidebar(); invalidatePanelCache_(); } catch (e) { }
       toast(kode === 'tambal' ? 'Dotty menambal lambungmu sampai kondisi ' + r.newCondition + '.' : (kode === 'lapis' ? 'Lapis Rune terpasang di lambungmu.' : 'Tombak-tombakmu diasah.'), 'success');
       if (kode === 'tambal') {
@@ -154,7 +161,7 @@ var AsH = (function () {
   if (typeof wrap_ === 'function') {
     wrap_('renderShip', function () { try { pasangShip(); } catch (e) { console.warn('[AsH] ship', e); } });
     wrap_('renderScene', function () {
-      tandaBody();
+      tandaBody(); renderBuff();
       if (!seb() || !docked()) return;
       try {
         var row = document.getElementById('travelRow'), grp = row && row.querySelector('.cta-group'), sail = grp && grp.querySelector('.cta-sail');
@@ -172,6 +179,37 @@ var AsH = (function () {
       } catch (e) { console.warn('[AsH] scene', e); }
     });
   }
+
+
+  /* ---------- HUD: ikon buff + hitung mundur masa aktif (hanya itu) ---------- */
+  var SINKRON = { src: null, end: { lapis: 0, asah: 0 } };
+  var BUFF = { lapis: { nama: 'Lapis Rune', ikon: 'shield', ket: 'Serangan monster ke kapalmu -25%' }, asah: { nama: 'Asah Tombak', ikon: 'swords', ket: 'Serangan kapalmu ke monster +25%' } };
+  function sinkronBuff() {
+    var s = st(), b = s && s.as && s.as.buff;
+    if (!b) { SINKRON.end.lapis = SINKRON.end.asah = 0; SINKRON.src = null; return; }
+    if (SINKRON.src === b) return;                       // data server yang sama: jam lokal tetap berjalan
+    SINKRON.src = b;
+    var t = Date.now(), m = Math.max(0, Number(b.menit) || 0) * 60000;
+    SINKRON.end.lapis = b.lapis ? t + m : 0; SINKRON.end.asah = b.asah ? t + m : 0;
+  }
+  function sisa(ms) { var m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + 'j ' + (m % 60) + 'm' : m + ' mnt'; }
+  function renderBuff() {
+    try {
+      var bar = document.getElementById('resourceBar'); if (!bar) return;
+      var aktif = seb() && tamat() && flag('dwarf'); if (aktif) sinkronBuff();
+      ['lapis', 'asah'].forEach(function (k) {
+        var el = document.getElementById('asBuff_' + k), sisaMs = SINKRON.end[k] - Date.now(), on = aktif && sisaMs > 0;
+        if (!on) { if (el) el.remove(); return; }
+        if (!el) {
+          el = document.createElement('div'); el.id = 'asBuff_' + k; el.className = 'res as-buff ' + k; el.title = BUFF[k].nama + ': ' + BUFF[k].ket;
+          el.innerHTML = '<div class="ri">' + ic(BUFF[k].ikon) + '</div><div><div class="rl">' + BUFF[k].nama + '</div><div class="rv"></div></div>';
+          var bank = bar.querySelector('.res.bank'); bar.insertBefore(el, bank || null);
+        }
+        el.querySelector('.rv').textContent = sisa(sisaMs);
+      });
+    } catch (e) { }
+  }
+  setInterval(renderBuff, 15000);
 
   return { pustaka: pustaka, dwarf: dwarfOn, dottyHere: dottyHere, mpuHere: mpuHere };
 })();

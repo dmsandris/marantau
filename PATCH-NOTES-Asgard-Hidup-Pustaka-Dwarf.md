@@ -21,5 +21,8 @@ Rancangan: `claude/KONSEP-Asgard-Hidup-6-Pulau.md`. Daftar buku: spreadsheet "Pu
 ## Tes
 `test/0146-as-pustaka-dwarf.test.js` (JS=SQL): katalog, gerbang, tamat, tarif 3x, buff, Dotty, pagar.
 
+## HUD
+Ikon Lapis Rune / Asah Tombak di bilah sumber daya, hanya menampilkan sisa masa aktif (hitung mundur sampai akhir hari game). Kabar dari `state.s5.as.buff`.
+
 ## Belum
-Ikon buff di HUD; Hermeezz; mini game NPC baru; L1-L5. Duel Lambung belum mengabaikan stat buku DG (keputusan terbuka #4).
+Hermeezz; mini game NPC baru; L1-L5. Stat buku DG tetap dihitung di Duel Lambung (keputusan pemilik, 9 Des 2026).

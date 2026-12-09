@@ -129,6 +129,15 @@ const gagal = async (fn, re, m) => {
   // buff boleh dibeli lagi di hari berikutnya
   await kota('s5_p5'); await G.call('api_asgard', ['lapis']);
 
+  // kabar HUD: penanda buff + sisa menit sampai akhir hari game
+  await H.sql(`delete from game.as_buff where player_id = $1`, [G.id]);
+  const h0 = (await G.call('api_s5', ['status'])).s5.as.buff;
+  ok(h0.lapis === false && h0.asah === false && h0.menit >= 1 && h0.menit <= 60, 'HUD tanpa buff: ' + JSON.stringify(h0));
+  await kota('s5_p1'); await G.call('api_asgard', ['asah']);
+  const h1 = (await G.call('api_s5', ['status'])).s5.as.buff;
+  ok(h1.asah === true && h1.lapis === false && h1.menit === (await one(`select game.minutes_to_next_day() m`)).m, 'HUD: Asah aktif + sisa menit sama dengan server: ' + JSON.stringify(h1));
+  await H.sql(`delete from game.as_buff where player_id = $1`, [G.id]);
+
   // ================= 5. Dotty Kelana: Tambal Darurat =================
   const dotty = (await one(`select game.as_dotty_kota() k, game.game_day() d`));
   ok(dotty.k === ['s5_p2', 's5_p3', 's5_p4'][Number(dotty.d) % 3], 'Dotty bergilir menurut hari game: ' + dotty.k);

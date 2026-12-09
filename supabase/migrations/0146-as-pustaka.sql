@@ -152,7 +152,10 @@ begin
       v := v || jsonb_build_object('as', jsonb_build_object(
         'pustaka', game.fitur_on(p_pid, 'AsPustakaOpen'),
         'dwarf', coalesce(game.fitur_on(p_pid, 'AsDwarfOpen'), false),
-        'dotty', case when to_regprocedure('game.as_dotty_kota()') is not null then game.as_dotty_kota() end));
+        'dotty', case when to_regprocedure('game.as_dotty_kota()') is not null then game.as_dotty_kota() end,
+        -- Lapis Rune & Asah Tombak (0147): hanya penanda aktif + sisa menit sampai akhir hari game (untuk hitung mundur di HUD)
+        'buff', case when to_regprocedure('game.as_buff_aktif(uuid,text)') is not null then jsonb_build_object(
+          'lapis', game.as_buff_aktif(p_pid, 'lapis'), 'asah', game.as_buff_aktif(p_pid, 'asah'), 'menit', game.minutes_to_next_day()) end));
     end if;
   exception when others then null;
   end;
