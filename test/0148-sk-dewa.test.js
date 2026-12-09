@@ -131,8 +131,8 @@ const gagal = async (fn, re, m) => {
   await tempur(G, await monster(G, 'mn_leviathan', { ammoRemaining: 4, maxAmmo: 4, enemyHp: 100000, enemyMaxHp: 6000 }));
   let r = await G.call('api_resolveCombat', ['skill', 1]);
   const dmg = 100000 - Number(r.encounter.enemyHp);
-  const lo = 3 * Math.round(140 * k * 0.8 * 0.72) - 3, hi = 3 * Math.round(140 * k * 0.8 * 1.28) + 3;
-  ok(r.ongoing && dmg >= lo && dmg <= hi, 'tiga sambaran = 3 x 140 x ' + k + ' x 0,8 (' + lo + '-' + hi + '): ' + dmg);
+  const lo = 3 * Math.round(140 * k * 1.6 * 0.72) - 3, hi = 3 * Math.round(140 * k * 1.6 * 1.28) + 3;
+  ok(r.ongoing && dmg >= lo && dmg <= hi, 'tiga sambaran = 3 x 140 x ' + k + ' x 1,6 (' + lo + '-' + hi + '): ' + dmg);
   ok(Number(r.encounter.ammoRemaining) === 4, 'amunisi tidak berkurang');
   ok(await cond(G) === mx, 'tanpa balasan (peluang 0)');
   ok(/Breaker's Strike turun, tiga sambaran: -\d+, -\d+, -\d+\./.test(r.message), 'teks ronde: ' + r.message);
@@ -181,7 +181,7 @@ const gagal = async (fn, re, m) => {
   await tempur(G, { enemyLevel: 2, enemyName: 'Bajak Uji', enemyMaxHp: 90, enemyHp: 100000, maxAmmo: 3, ammoRemaining: 0, round: 1, randomPirate: true });
   r = await G.call('api_resolveCombat', ['skill', 1]);
   const dP = 100000 - Number(r.encounter.enemyHp);
-  ok(dP >= 3 * Math.round(90 * 0.18 * k * 0.8) - 3 && dP <= 3 * Math.round(90 * 0.32 * k * 0.8) + 3, 'bajak laut: persen HP x pengali (' + dP + ')');
+  ok(dP >= 3 * Math.round(90 * 0.18 * k * 1.6) - 3 && dP <= 3 * Math.round(90 * 0.32 * k * 1.6) + 3, 'bajak laut: persen HP x pengali (' + dP + ')');
   ok(Number(r.encounter.ammoRemaining) === 0, 'boleh dipakai saat meriam kosong');
   // kemenangan lewat kitab = kemenangan biasa (jarahan gold)
   await tempur(G, { enemyLevel: 2, enemyName: 'Bajak Uji', enemyMaxHp: 90, enemyHp: 1, maxAmmo: 3, ammoRemaining: 3, round: 1, randomPirate: true });

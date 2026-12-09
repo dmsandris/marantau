@@ -58,6 +58,8 @@ const SKEMA = [
   { nama: 'Kali 0,8 · CD 18', skill: true, kali: 0.8, kena: 0.85, cd: 18, balasSkill: true },
   { nama: 'Kali 0,8 · CD 10', skill: true, kali: 0.8, kena: 0.85, cd: 10, balasSkill: true },
   { nama: 'Kali 1,0 · CD 10', skill: true, kali: 1.0, kena: 0.85, cd: 10, balasSkill: true },
+  { nama: 'Kali 1,6 · CD 18 (rilis)', skill: true, kali: 1.6, kena: 0.85, cd: 18, balasSkill: true },
+  { nama: 'Kali 1,6 · CD 10 (rilis)', skill: true, kali: 1.6, kena: 0.85, cd: 10, balasSkill: true },
   { nama: 'Kali 0,8 · CD 10 · tanpa balasan', skill: true, kali: 0.8, kena: 0.85, cd: 10, balasSkill: false },
 ];
 
