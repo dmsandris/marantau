@@ -64,9 +64,9 @@ on conflict (skill_id) do update set nama = excluded.nama, teks = excluded.teks,
   visual = excluded.visual, konteks = excluded.konteks, jenis = excluded.jenis, cfg = excluded.cfg, param = excluded.param, sort = excluded.sort;
 
 create table if not exists game.sk_slot (
-  player_id uuid not null references game.players(player_id) on delete cascade,
+  player_id uuid not null references game.players(player_id) on delete cascade on update cascade,
   slot      int  not null check (slot between 1 and 9),
-  skill_id  text not null references game.sk_catalog(skill_id) on delete cascade,
+  skill_id  text not null references game.sk_catalog(skill_id) on delete cascade on update cascade,
   primary key (player_id, slot),
   unique (player_id, skill_id)
 );
