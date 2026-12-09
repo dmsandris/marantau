@@ -17,7 +17,7 @@
 insert into game.config(key, value) values ('CocoEpanBursaWajar', '1.3'), ('CocoEpanTitipanToleransi', '1000000') on conflict (key) do nothing;
 
 create table if not exists game.cb_taint (
-  player_id uuid primary key references game.players(player_id) on delete cascade,
+  player_id uuid primary key references game.players(player_id) on update cascade on delete cascade,
   baseline  bigint not null default 0,   -- dari riwayat log (sekali, saat migrasi pertama)
   live      bigint not null default 0,   -- tercatat sejak 0146
   updated_at timestamptz not null default now()
