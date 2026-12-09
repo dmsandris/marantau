@@ -130,6 +130,13 @@ begin
   exception when others then null;
   end;
 
+  -- Kitab Dewa (0148): key 'sk' hanya bila pemain memiliki kitab (tidak dikirim sebagai null)
+  begin
+    v_sv := game.sk_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('sk', v_sv); end if;
+  exception when others then null;
+  end;
+
   -- Kirim daftar kota sekalian kalau cache client belum versi terbaru
   if jsonb_typeof(a) = 'array' and jsonb_array_length(a) > 0
      and (jsonb_typeof(a -> 0) = 'null' or a ->> 0 is distinct from v_ver) then

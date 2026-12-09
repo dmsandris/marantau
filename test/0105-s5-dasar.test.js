@@ -65,7 +65,8 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   for (const fn of tolak) await H.expectError(() => pre(A, fn.toLowerCase()), /di seberang titian/);
   const izin = ['api_ping', 'api_getgamestate', 'api_getcitybundle', 'api_mppulse', 'api_mpchat', 'api_mppm', 'api_setsail', 'api_pollvoyage',
     'api_repairship', 'api_shipupgrade', 'api_mg_start', 'api_mg_finish', 'api_s5', 'api_gmstatus', 'api_resolvecombat',   // 0114: pertempuran monster laut diizinkan di seberang
-    'api_getlibrary', 'api_buybook', 'api_asgard'];  // 0146/0147: Pustaka & dwarf Asgard; dijaga di dalam fungsi (tamat + gerbang), diuji di 0146-as-pustaka-dwarf
+    'api_getlibrary', 'api_buybook', 'api_asgard',   // 0146/0147: Pustaka & dwarf Asgard; dijaga di dalam fungsi (tamat + gerbang), diuji di 0146-as-pustaka-dwarf
+    'api_skill'];  // 0148: dijaga di dalam fungsi (pemilik kitab), diuji di 0148-sk-dewa
   for (const fn of izin) await pre(A, fn);
   await pre(null, 'api_buy');                                    // tanpa login: bukan urusan pagar ini
   await H.sql(`select set_config('request.path', '/', false)`); await H.sql(`select public.mt_pre_request()`);
