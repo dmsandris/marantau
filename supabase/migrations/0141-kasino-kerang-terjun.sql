@@ -24,11 +24,13 @@ insert into game.config(key, value) values
   ('KasinoKerangDetik', '120')
 on conflict (key) do nothing;
 
+-- daftar penuh (bukan daftar saat migrasi ini ditulis): deploy mengulang semua migrasi di atas data
+-- hidup, jadi daftar yang lebih sempit ditolak bila sudah ada ronde turtle/poker.
 do $$
 begin
   alter table game.kasino_round drop constraint if exists kasino_round_game_type_check;
   alter table game.kasino_round add constraint kasino_round_game_type_check
-    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun'));
+    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker'));
 end $$;
 
 create or replace function game.ks_games() returns text[]
