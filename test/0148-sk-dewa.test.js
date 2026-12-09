@@ -137,6 +137,7 @@ const gagal = async (fn, re, m) => {
   ok(await cond(G) === mx, 'tanpa balasan (peluang 0)');
   ok(/Breaker's Strike turun, tiga sambaran: -\d+, -\d+, -\d+\./.test(r.message), 'teks ronde: ' + r.message);
   ok(r.skillUsed && r.skillUsed.id === 'sk_thor' && r.skillUsed.cd === CD, 'skillUsed + cooldown');
+  ok(Array.isArray(r.skillUsed.sambaran) && r.skillUsed.sambaran.length === 3 && r.skillUsed.sambaran.reduce((x, y) => x + Number(y), 0) === dmg, 'sambaran per petir untuk animasi: ' + JSON.stringify(r.skillUsed.sambaran));
   ok(Number(r.encounter.sk.jam) === 3 && Number(r.encounter.sk.siap.sk_thor) === 3 + CD, 'Jam Tempur: ' + JSON.stringify(r.encounter.sk));
   await gagal(() => G.call('api_resolveCombat', ['skill', 1]), new RegExp(`belum siap \\(${CD} dtk lagi\\)`), 'cooldown berjalan');
   await gagal(() => G.call('api_resolveCombat', ['skill', 2]), /Slot itu kosong/, 'slot kosong');
@@ -188,6 +189,20 @@ const gagal = async (fn, re, m) => {
   r = await G.call('api_resolveCombat', ['skill', 1]);
   ok(!r.ongoing && r.result === 'won' && await gold(G) > gW, 'menang lewat kitab + jarahan: ' + r.message);
   ok(!(await enc(G)), 'pertempuran selesai');
+
+  // ================= 9. Alat uji GM (0149) =================
+  await gagal(() => B.call('api_skill', ['gm_ulang']), /^Aksi tidak dikenal\.$/, 'non-GM: gm_ulang = aksi asing');
+  await gagal(() => B.call('api_skill', ['gm_status']), /^Aksi tidak dikenal\.$/, 'non-GM: gm_status = aksi asing');
+  await kota(G, 's5_p5');
+  let gs = await G.call('api_skill', ['gm_status']);
+  ok(gs.gm.buku.length === 1, 'gm_status: buku GOD tercatat');
+  const gU = await gold(G);
+  gs = await G.call('api_skill', ['gm_ulang']);
+  ok(gs.gm.buku.length === 0 && Number(gs.gm.kembali) === 15000000 && await gold(G) === gU + 15000000, 'gm_ulang: buku dihapus, gold kembali');
+  ok(Number((await one(`select count(*) n from game.sk_slot where player_id = $1`, [G.id])).n) === 0, 'gm_ulang: slot kosong');
+  ok(!('sk' in (await G.call('api_getGameState', [null]))), 'gm_ulang: state kembali tanpa kunci sk');
+  const rb2 = await G.call('api_buyBook', ['bk_god_thor']);
+  ok(rb2.sk && rb2.sk.milik[0].slot === null, 'GM bisa membeli ulang dan melihat alur pertama kali');
 
   console.log('0148 Kitab Dewa: lulus');
   process.exit(0);

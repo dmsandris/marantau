@@ -156,6 +156,7 @@
       if (combatSceneOpen) {
         var tactic = COMBAT_HOTKEYS[e.key];
         if (tactic) doCombatAction_(tactic);
+        else if (/^[7-9]$/.test(e.key) && window.Gema && Gema.aktif()) Gema.pakai(+e.key - 6);
         if ((e.key === 'Enter' || e.key === ' ') && document.getElementById('combatSummaryBackdrop').classList.contains('open')) { e.preventDefault(); finishBattleSummary_(); }
         return;
       }
@@ -2019,7 +2020,7 @@
         '<div><div class="ls-t">' + lib.owned.length + ' buku sudah dimiliki</div><div class="ls-s">' + (sum.join(' &middot; ') || 'Tanpa bonus stat') + '</div></div>' +
         '<span class="ls-tog"><span class="when-closed">Lihat semua</span><span class="when-open">Ringkas</span></span></summary>' +
         '<div class="card-grid cols-2">' + lib.owned.map(function (b) {
-        return '<div class="card book" style="--spine:' + (TIER_SPINE[b.Tier] || '#5a4526') + '"><span class="spine"></span><div><div class="bt">' + esc_(b.Name) + '</div><div class="be">' + bookEffectSummary(b) + '</div></div>' + tierBadge_(b.Tier) + '</div>';
+        return '<div class="card book" style="--spine:' + (TIER_SPINE[b.Tier] || '#5a4526') + '"><span class="spine"></span><div><div class="bt">' + esc_(b.Name) + '</div><div class="be">' + (b.Tier === 'GOD' ? (b.Desc ? '<i>' + esc_(b.Desc) + '</i>' : '') : bookEffectSummary(b)) + '</div></div>' + tierBadge_(b.Tier) + '</div>';
       }).join('') + '</div></details>';
     }
     html += '<h3>' + ic('scales') + 'Dijual di ' + esc_(state.city ? state.city.Name : 'sini') + '</h3>';
@@ -2032,7 +2033,7 @@
         var locked = !!b.Locked;
         return '<div class="card book hover' + (locked ? ' book-locked' : '') + '" style="--spine:' + (TIER_SPINE[b.Tier] || '#5a4526') + ';grid-template-columns:12px 1fr auto auto;"><span class="spine"></span>' +
           '<div><div class="bt">' + esc_(b.Name) + ' ' + tierBadge_(b.Tier) + '</div><div class="be">' + (b.Tier === 'GOD' ? '' : bookEffectSummary(b)) + '</div>' + (window.Gema ? Gema.kartuBuku(b) : '') +
-          (locked ? '<div class="be book-lock-note">' + ic('lock') + ' Rak Dalam &mdash; ' + esc_(String(b.Locked).replace(/^.*\(Rak Dalam: /, 'dimiliki ').replace(/\)$/, '')) + ' buku lain di rak ini</div>' : '') + '</div>' +
+          (locked ? '<div class="be book-lock-note">' + ic('lock') + (b.Tier === 'GOD' ? ' ' + esc_(b.Locked) : ' Rak Dalam &mdash; ' + esc_(String(b.Locked).replace(/^.*\(Rak Dalam: /, 'dimiliki ').replace(/\)$/, '')) + ' buku lain di rak ini') + '</div>' : '') + '</div>' +
           '<b class="num" style="font-family:var(--font-title);">' + formatGold(b.Price) + '</b>' +
           (locked ? '<button class="btn lib-action" disabled title="' + esc_(b.Locked) + '">' + ic('lock') + '<span class="lk-t"> Terkunci</span></button></div>'
             : '<button class="btn ' + (afford ? 'btn-gold' : '') + ' lib-action" ' + (afford ? '' : 'disabled') + ' onclick="doBuyBook(\'' + b.BookId + '\')">Beli</button></div>');
@@ -2077,12 +2078,13 @@
     google.script.run
       .withSuccessHandler(function (result) {
         txPending = false;
+        var bukuIni = null; try { bukuIni = ((panelCache['library:' + state.city.CityId] || {}).available || []).filter(function (b) { return b.BookId === bookId; })[0]; } catch (e) { }
         patchGold_(result.newGold);
         renderSidebar();
         invalidatePanelCache_();
         renderLibrary();
         showToast('Buku baru masuk rak!', 'success');
-        try { if (result && result.sk && window.Gema) Gema.baru(result.sk); } catch (e) { }
+        try { if (result && result.sk && window.Gema) Gema.baru(result.sk, bukuIni && bukuIni.Name); } catch (e) { }
         google.script.run.withSuccessHandler(function (data) { if (state) state.stats = data.stats; }).api_getCharacterStats();
       })
       .withFailureHandler(function (err) {
@@ -3029,6 +3031,7 @@
     }
     if (cvParticles.length > 1400) cvParticles.splice(0, cvParticles.length - 1400);
 
+    if (window.Gema) { try { Gema.overlay(ctx, W, H, dt); } catch (e) { } }
     // kilatan moncong meriam / ledakan
     ctx.globalCompositeOperation = 'lighter';
     for (var fi = cvFlashes.length - 1; fi >= 0; fi--) {
@@ -3104,6 +3107,7 @@
       : MTFace.svg(MTFace.npc('enemy|' + enemy.enemyName, 'bajak', 0), { bgColors: ['#5a1a14', '#1a0806'] });
     updateCombatHud_(enemy, ship);
     document.getElementById('combatLogBox').innerHTML = buildCombatLogHtml_() || '<p>' + esc_(enemy.enemyName) + ' mendekat. Pilih taktikmu, Kapten!</p>';
+    if (window.Gema) { try { Gema.tempurMulai(); } catch (e) { console.warn('[Gm] tempur', e); } }
     cvResize_();   // Tide v65: ukur ulang setelah kartu HUD & kotak log terisi
     if (!cvRafId) { cvLast = 0; cvRafId = requestAnimationFrame(cvRenderLoop_); }
   }
@@ -3117,6 +3121,7 @@
     cvParticles = []; cvProjectiles = []; cvFloatingTexts = []; cvFlashes = [];
     cvOutcome = null; cvMonV = null;
     if (window.S5MonFX) { try { S5MonFX.selesai(); } catch (e) { } }
+    if (window.Gema) { try { Gema.tempurSelesai(); } catch (e) { } }
     if (scene && !document.getElementById('scenePhoto').classList.contains('active')) scene.start();
   }
 
@@ -3148,6 +3153,7 @@
     ammoEl.innerHTML = buildAmmoPipsHtml_(maxAmmo, enemy.ammoRemaining);
     if (ammoEl.parentNode) ammoEl.parentNode.classList.toggle('ammo-dense', maxAmmo > 12);
     updateTacticButtonsState_(enemy.ammoRemaining);
+    if (window.Gema) { try { Gema.perbarui(); } catch (e) { } }
   }
 
   function buildAmmoPipsHtml_(maxAmmo, ammoRemaining) {
@@ -3216,8 +3222,9 @@
     });
   }
 
-  function doCombatAction_(tactic) {
+  function doCombatAction_(tactic, slot) {
     if (txPending || cvOutcome || combatChaining_) return;
+    if (window.Gema && Gema.sibuk()) return;
     var fireBtn = document.querySelector('.combat-action-btn[data-tactic="fire"]');
     if (tactic === 'fire' && fireBtn && fireBtn.classList.contains('disabled')) return;
 
@@ -3226,6 +3233,7 @@
     // FX optimistis
     if (tactic === 'fire') { var gp = cvGunPort_(cvPlayerShip, 1, 3); cvFlashes.push({ x: gp.x, y: gp.y, life: 0.12, max: 0.12, r: 20 }); }
     if (tactic === 'ram') { cvPlayerShip.dx += cvW * 0.05; shakeScreen_(10); }
+    if (tactic === 'skill' && window.Gema) Gema.mulai(slot);
     if (tactic === 'reload') cvSpawnSparkle_(cvPlayerShip.x, cvPlayerShip.y - 40 * cvPlayerShip.s, 'rgba(126,200,240,A)');
     if (tactic === 'bribe' || tactic === 'negotiate') cvSpawnSparkle_(cvPlayerShip.x, cvPlayerShip.y - 40 * cvPlayerShip.s, 'rgba(244,211,116,A)');
 
@@ -3258,7 +3266,7 @@
         var enc = state.voyage.encounter || {};
         applyCombatRoundFx_(prevEnemyHp, prevCondition, {
           encounter: { enemyHp: result.result === 'won' ? 0 : prevEnemyHp, ammoRemaining: 0, round: enc.round || 1, maxAmmo: enc.maxAmmo || 3 },
-          message: result.message
+          message: result.message, skillUsed: result.skillUsed
         }, tactic, true);
         var kind = result.result;
         setTimeout(function () {
@@ -3266,17 +3274,26 @@
           if (kind === 'won' && cvMonV && window.S5MonFX) { try { S5MonFX.tumbang(); } catch (e) { } }
           if (kind === 'won') { cvHpPct.enemy = 0; for (var i = 0; i < 3; i++) setTimeout(function () { cvSpawnImpactBurst_(cvEnemyShip.x + (Math.random() - 0.5) * 60 * cvEnemyShip.s, cvEnemyShip.y - 20 * cvEnemyShip.s); }, i * 220); }
           if (kind === 'sunk') { cvHpPct.player = 0; shakeScreen_(16); }
-        }, tactic === 'fire' ? 650 : 250);
-        setTimeout(function () { renderBattleSummary_(result); }, (kind === 'won' || kind === 'sunk') ? 2400 : 1600);
+        }, tactic === 'skill' ? 2900 : tactic === 'fire' ? 650 : 250);
+        setTimeout(function () { renderBattleSummary_(result); }, ((kind === 'won' || kind === 'sunk') ? 2400 : 1600) + (tactic === 'skill' ? 2600 : 0));
       })
       .withFailureHandler(function (err) {
         txPending = false;
         setCombatBarBusy_(false);
         if (tactic === 'ram') cvPlayerShip.dx = 0;
+        if (tactic === 'skill' && window.Gema) Gema.batal();
         showToast(err.message, 'error');
       })
-      .api_resolveCombat(tactic);
+      .api_resolveCombat.apply(null, tactic === 'skill' ? [tactic, slot] : [tactic]);
   }
+
+  window.MTTempur = {
+    aksi: function (t, slot) { doCombatAction_(t, slot); },
+    musuh: function () { return cvEnemyShip; }, kapal: function () { return cvPlayerShip; }, hudBawah: function () { return cvHudBottom; },
+    ledak: function (x, y) { cvSpawnImpactBurst_(x, y); }, cipratan: function (x, y) { cvSpawnSplash_(x, y); },
+    kilau: function (x, y) { cvSpawnParticle_(x, y, (Math.random() - 0.5) * 0.6, -0.6 - Math.random(), 'rgba(255,214,120,A)', 2, 0.01, -0.012, { add: true }); }, goyang: function (m) { shakeScreen_(m); },
+    teks: function (t, x, y, c) { cvFloatText_(t, x, y, c); }, popup: function (t) { spawnDamagePopup_('combatEnemyBarWrap', t, 'enemy-side'); }
+  };
 
   /* ---- Pertempuran berantai (Quest 4): musuh tenggelam, musuh berikutnya langsung datang tanpa menutup layar ---- */
   var combatChaining_ = false;
@@ -3285,12 +3302,12 @@
     if (combatBattleStats) combatBattleStats.roundsFought++;
     if (result.newGold != null) { patchGold_(result.newGold); renderSidebar(); }
     var enc = state.voyage.encounter || {};
-    applyCombatRoundFx_(prevEnemyHp, prevCondition, { encounter: { enemyHp: 0, ammoRemaining: enc.ammoRemaining || 0, round: enc.round || 1, maxAmmo: enc.maxAmmo || 3 }, message: result.message }, tactic, true);
+    applyCombatRoundFx_(prevEnemyHp, prevCondition, { encounter: { enemyHp: 0, ammoRemaining: enc.ammoRemaining || 0, round: enc.round || 1, maxAmmo: enc.maxAmmo || 3 }, message: result.message, skillUsed: result.skillUsed }, tactic, true);
     setTimeout(function () {
       cvOutcome = { kind: 'won', t: 0 }; cvHpPct.enemy = 0;
       for (var i = 0; i < 3; i++) setTimeout(function () { cvSpawnImpactBurst_(cvEnemyShip.x + (Math.random() - 0.5) * 60 * cvEnemyShip.s, cvEnemyShip.y - 20 * cvEnemyShip.s); }, i * 220);
       showChainBanner_(result);
-    }, tactic === 'fire' ? 650 : 250);
+    }, tactic === 'skill' ? 2900 : tactic === 'fire' ? 650 : 250);
     var shipDone = false, timeUp = false;
     function next() {
       if (!shipDone || !timeUp || !combatSceneOpen) return;
@@ -3308,7 +3325,7 @@
     }
     google.script.run.withSuccessHandler(function (d) { if (d && d.ship) patchShip_(d.ship, d.visual); shipDone = true; next(); })
       .withFailureHandler(function () { shipDone = true; next(); }).api_getShipState();
-    setTimeout(function () { timeUp = true; next(); }, 3200);
+    setTimeout(function () { timeUp = true; next(); }, 3200 + (tactic === 'skill' ? 2600 : 0));
   }
   function showChainBanner_(result) {
     var host = document.getElementById('combatOverlay'); if (!host) return;
@@ -3344,8 +3361,13 @@
     var conditionDelta = Math.round(ship.Condition || 0) - prevCondition;
 
     function hudUpdate() { if (!isFinalRound) updateCombatHud_(enemy, ship); }
+    var jedaBalas = tactic === 'fire' ? 700 : 250;
 
-    if (tactic === 'fire') {
+    if (tactic === 'skill' && window.Gema) {
+      // sinematik skill: angka per sambaran digambar Gema; HUD diperbarui setelah sambaran terakhir
+      var msSambar = Gema.ronde(result, enemyDamage, function () { if (enemyDamage > 0) flashBar_('combatEnemyBar'); hudUpdate(); });
+      jedaBalas = (msSambar || 2600) + 500;
+    } else if (tactic === 'fire') {
       cvVolley_(cvPlayerShip, 1, cvEnemyShip, -1, enemyDamage > 0, function (tx, ty) {
         if (enemyDamage > 0) {
           shakeScreen_(8);
@@ -3378,7 +3400,7 @@
           shakeScreen_(14);
         });
         });
-      }, tactic === 'fire' ? 700 : 250);
+      }, jedaBalas);
     } else if (conditionDelta > 0) {
       spawnDamagePopup_('combatShipBarWrap', '+' + conditionDelta, 'player-side heal');
     }

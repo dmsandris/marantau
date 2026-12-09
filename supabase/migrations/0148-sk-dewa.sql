@@ -241,6 +241,7 @@ begin
       msg := msg || ' Balasan tembakan mereka merobek lambung kapal (' || cd || ' Condition).';
     end if;
   end if;
+  perform set_config('mt.sk_hasil', v_arr::text, true);   -- per sambaran, untuk animasi klien pemilik
   return jsonb_build_object('message', msg, 'enemyDamage', v_tot, 'conditionDelta', cd, 'ammoDelta', 0,
     'skill', jsonb_build_object('id', v_sk, 'visual', c.visual, 'sambaran', v_arr));
 end $$;
@@ -307,7 +308,8 @@ begin
   perform set_config('mt.sk', v_id, true);
   r := game.api_resolvecombat_sk(jsonb_build_array('fire'));
   perform set_config('mt.sk', '', true);
-  return r || jsonb_build_object('skillUsed', jsonb_build_object('id', v_id, 'slot', v_slot, 'cd', v_cd));
+  return r || jsonb_build_object('skillUsed', jsonb_build_object('id', v_id, 'slot', v_slot, 'cd', v_cd,
+    'sambaran', coalesce(nullif(current_setting('mt.sk_hasil', true), '')::jsonb, '[]'::jsonb)));
 end $$;
 select game.expose('api_resolvecombat');
 
