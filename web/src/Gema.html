@@ -1,0 +1,124 @@
+<style>
+  .gm-fx { position: fixed; inset: 0; z-index: 9999; background: #05070d; }
+  .gm-fx canvas { width: 100%; height: 100%; display: block; }
+  .gm-fx .gm-skip { position: absolute; right: 14px; top: 14px; opacity: .7; }
+  .gm-baru h3 { margin: 0 0 4px; font: 700 18px var(--font-title, Georgia); letter-spacing: .06em; }
+  .gm-baru .gm-lbl { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; margin-bottom: 6px; }
+  .gm-baru p { font-size: 14px; margin: 8px 0 14px; }
+  .gm-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+  .gm-slot { min-height: 64px; border: 1px dashed rgba(90,69,38,.5); border-radius: 10px; padding: 8px; font-size: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 4px; }
+  .gm-slot.isi { border-style: solid; border-color: #b8923a; background: rgba(184,146,58,.12); font-weight: 700; }
+  .gm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .gm-row .gm-info { flex: 1; min-width: 150px; font-size: 13px; }
+  .gm-note { font-size: 12px; opacity: .75; margin: 6px 0 0; }
+</style>
+<script>
+/* =====================================================================
+ * Gema - tampilan untuk buku tier GOD. Berkas klien ini SENGAJA netral:
+ * tidak memuat nama/teks skill. Semua teks datang dari server dan hanya
+ * dikirim ke pemilik buku (state.sk / hasil api_buyBook / api_skill).
+ * ===================================================================== */
+var Gema = (function () {
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
+  function sk() { return (window.state && state.sk) || null; }
+  function simpan(v) { try { if (window.state) state.sk = v; } catch (e) { } }
+  function diam() { return !!matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  try { if (typeof TIER_SPINE !== 'undefined') TIER_SPINE.GOD = '#d9b44a'; } catch (e) { }
+
+  /* ---------- kalimat penjaga rak (hanya ditampilkan pada kartu buku GOD yang sedang dijual) ---------- */
+  function ucapan() { return 'Palu ini tidak diangkat oleh tangan, Kapten. Ia datang bila langit memanggilnya.'; }
+  function kartuBuku(b) {
+    if (!b || b.Tier !== 'GOD') return '';
+    return (b.Desc ? '<div class="be"><i>' + esc(b.Desc) + '</i></div>' : '') +
+      '<div class="be" style="margin-top:4px">&ldquo;' + esc(ucapan()) + '&rdquo; &mdash; Nyai Sagawati</div>';
+  }
+
+  /* ---------- sinematik singkat: petir menyambar buku ---------- */
+  function sinema(selesai) {
+    if (diam()) { selesai(); return; }
+    var wrap = document.createElement('div'); wrap.className = 'gm-fx';
+    var cv = document.createElement('canvas'); wrap.appendChild(cv);
+    var lewati = document.createElement('button'); lewati.className = 'btn gm-skip'; lewati.textContent = 'Lewati'; wrap.appendChild(lewati);
+    document.body.appendChild(wrap);
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr, g = cv.getContext('2d');
+    var t0 = performance.now(), DUR = 2600, fin = false, raf = 0, bolts = [{ at: 900, x: .5 }, { at: 1500, x: .47 }, { at: 1900, x: .53 }];
+    function selesaiSekali() { if (fin) return; fin = true; cancelAnimationFrame(raf); try { wrap.remove(); } catch (e) { } selesai(); }
+    lewati.onclick = selesaiSekali;
+    function petir(x0, y0, x1, y1, w) {
+      var n = 14, px = x0, py = y0; g.beginPath(); g.moveTo(px, py);
+      for (var i = 1; i <= n; i++) { var k = i / n; px = x0 + (x1 - x0) * k + (i < n ? (Math.random() - .5) * W * .05 : 0); py = y0 + (y1 - y0) * k; g.lineTo(px, py); }
+      g.lineWidth = w; g.stroke();
+    }
+    function frame(now) {
+      var t = now - t0; if (t >= DUR) { selesaiSekali(); return; }
+      var gelap = Math.min(1, t / 700);
+      g.fillStyle = 'rgb(' + Math.round(8 + 6 * (1 - gelap)) + ',' + Math.round(10 + 8 * (1 - gelap)) + ',' + Math.round(18 + 12 * (1 - gelap)) + ')'; g.fillRect(0, 0, W, H);
+      // buku di tengah
+      var bx = W / 2, by = H * .68, bw = Math.min(W * .28, 160 * dpr), bh = bw * .72;
+      g.fillStyle = '#4b3418'; g.fillRect(bx - bw / 2, by - bh / 2, bw, bh); g.fillStyle = '#d9b44a'; g.fillRect(bx - bw / 2, by - bh / 2, bw * .08, bh);
+      g.strokeStyle = '#d9b44a'; g.lineWidth = 2 * dpr; g.strokeRect(bx - bw / 2 + bw * .14, by - bh / 2 + bh * .14, bw * .72, bh * .72);
+      var flash = 0;
+      bolts.forEach(function (b) {
+        var d = t - b.at; if (d < 0 || d > 260) return; flash = Math.max(flash, 1 - d / 260);
+        g.strokeStyle = 'rgba(190,220,255,' + (1 - d / 260) + ')'; g.shadowColor = '#9fd0ff'; g.shadowBlur = 24 * dpr;
+        petir(W * b.x, 0, bx, by - bh / 2, 3 * dpr); g.shadowBlur = 0;
+      });
+      if (flash) { g.fillStyle = 'rgba(220,235,255,' + (flash * .35) + ')'; g.fillRect(0, 0, W, H); }
+      // bara emas di buku setelah sambaran pertama
+      if (t > 900) { g.fillStyle = 'rgba(255,214,120,' + Math.min(.55, (t - 900) / 1200) + ')'; g.beginPath(); g.arc(bx, by, bw * (.5 + (t - 900) / 3000), 0, 6.3); g.fill(); }
+      raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------- modal setelah beli ---------- */
+  function baru(v) {
+    if (!v) return;
+    simpan(v);
+    var m = (v.milik || []).filter(function (x) { return x.slot == null; })[0] || (v.milik || [])[0]; if (!m) return;
+    sinema(function () {
+      var ov = document.getElementById('modalOverlay'), box = document.getElementById('modalContent'); if (!box) return;
+      var html = '<div class="gm-baru"><div class="gm-lbl">Skill baru</div><h3>' + esc(m.nama) + '</h3><p>' + esc(m.teks) + '</p>' +
+        '<div class="gm-row"><button class="btn btn-gold" id="gmAktif">Aktifkan</button><button class="btn" id="gmNanti">Nanti saja</button></div>' +
+        '<p class="gm-note">Skill yang aktif ikut berlayar bersamamu. Kelola kapan saja di panel Galangan Kapal.</p></div>';
+      if (typeof setModal_ === 'function') setModal_(html); else box.innerHTML = html;
+      try { if (ov) ov.classList.add('open'); } catch (e) { }
+      document.getElementById('gmNanti').onclick = function () { try { renderLibrary(); } catch (e) { } };
+      document.getElementById('gmAktif').onclick = function (ev) {
+        ev.target.disabled = true;
+        google.script.run.withSuccessHandler(function (r) { if (r && r.sk) simpan(r.sk); toast((r && r.pesan) || 'Terpasang.', 'success'); try { renderLibrary(); } catch (e) { } })
+          .withFailureHandler(function (er) { toast(er && er.message ? er.message : 'Gagal.', 'error'); ev.target.disabled = false; }).api_skill('aktifkan', m.id);
+      };
+    });
+  }
+
+  /* ---------- bagian di panel Galangan (hanya bila server mengirim state.sk) ---------- */
+  function htmlPanel(v) {
+    var slots = []; (v.milik || []).forEach(function (x) { if (x.slot != null) slots[x.slot - 1] = x; });
+    var s = '<h3 class="sec-title">Skill Kapten</h3><div class="gm-slots">';
+    for (var i = 0; i < v.maks; i++) s += slots[i] ? '<div class="gm-slot isi">' + esc(slots[i].nama) + '</div>' : '<div class="gm-slot">Kosong</div>';
+    s += '</div>';
+    (v.milik || []).forEach(function (x) {
+      s += '<div class="gm-row card" style="padding:8px 10px"><div class="gm-info"><b>' + esc(x.nama) + '</b><br><span class="muted small">' + esc(x.teks) + '</span></div>' +
+        '<button class="btn ' + (x.slot == null ? 'btn-gold' : '') + '" data-gm="' + (x.slot == null ? 'aktifkan' : 'lepas') + '" data-id="' + esc(x.id) + '">' + (x.slot == null ? 'Aktifkan' : 'Lepas') + '</button></div>';
+    });
+    return s + '<p class="gm-note">Skill hanya bisa diatur saat kapal merapat.</p>';
+  }
+  function pasangShip() {
+    var v = sk(); if (!v) return;
+    var rep = document.getElementById('repairSection'), induk = rep && rep.parentElement; if (!induk || document.getElementById('gmPanel')) return;
+    var el = document.createElement('div'); el.id = 'gmPanel'; el.style.margin = '14px 0'; el.innerHTML = htmlPanel(v); induk.appendChild(el);
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button[data-gm]'); if (!b) return; b.disabled = true;
+      google.script.run.withSuccessHandler(function (r) { if (r && r.sk) { simpan(r.sk); el.innerHTML = htmlPanel(r.sk); } toast((r && r.pesan) || 'Tersimpan.', 'success'); })
+        .withFailureHandler(function (er) { toast(er && er.message ? er.message : 'Gagal.', 'error'); b.disabled = false; })
+        .api_skill(b.getAttribute('data-gm'), b.getAttribute('data-id'));
+    });
+  }
+  if (typeof wrap_ === 'function') wrap_('renderShip', function () { try { pasangShip(); } catch (e) { console.warn('[Gm] ship', e); } });
+
+  return { baru: baru, kartuBuku: kartuBuku, simpan: simpan };
+})();
+</script>
