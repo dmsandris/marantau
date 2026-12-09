@@ -21,7 +21,7 @@ insert into game.config(key, value) values
   ('SkJamFire', '2'), ('SkJamReload', '3'), ('SkJamFlee', '2'), ('SkJamBribe', '2'),
   ('SkJamNegotiate', '2'), ('SkJamRam', '2'), ('SkJamSkill', '3'),
   -- bk_god_thor (awalan SkThor)
-  ('SkThorSambaran', '3'), ('SkThorKena', '85'), ('SkThorKali', '0.8'),
+  ('SkThorSambaran', '3'), ('SkThorKena', '85'), ('SkThorKali', '1.6'),
   ('SkThorCdDasar', '20'), ('SkThorCdMin', '10'), ('SkThorCdMaks', '20'), ('SkThorCdPembagi', '40'), ('SkThorCdOffset', '200')
 on conflict (key) do nothing;
 
@@ -29,12 +29,17 @@ on conflict (key) do nothing;
 -- Buku: kolom deskripsi (teks kartu rak; kosong = klien memakai teks bawaannya)
 -- ---------------------------------------------------------------------
 alter table game.book_catalog add column if not exists deskripsi text not null default '';
+-- ucapan: kalimat penjaga rak di kartu GOD (publik di rak); lore: hanya dikirim kepada pemilik buku
+alter table game.book_catalog add column if not exists ucapan text not null default '';
+alter table game.book_catalog add column if not exists lore text not null default '';
 
 -- special_effect sengaja kosong: kartu rak tidak boleh membocorkan kode apa pun. Kaitan lewat sk_catalog.book_id.
-insert into game.book_catalog(book_id, name, tier, stat_effects, special_effect, price, source, sort, deskripsi) values
-  ('bk_god_thor', 'Thor: Hammer of the Stormbreaker', 'GOD', '{}', '', 15000000, 's5_p5', 900, 'Thor: I Sfýra tou Thyellomáchou')
+insert into game.book_catalog(book_id, name, tier, stat_effects, special_effect, price, source, sort, deskripsi, ucapan) values
+  ('bk_god_thor', 'Thor: Hammer of the Stormbreaker', 'GOD', '{}', '', 15000000, 's5_p5', 900, 'Thor: I Sfýra tou Thyellomáchou',
+   'Palu ini tidak diangkat oleh tangan, Kapten. Ia datang bila langit memanggilnya. - Nyai Sagawati')
 on conflict (book_id) do update set name = excluded.name, tier = excluded.tier, stat_effects = excluded.stat_effects,
-  special_effect = excluded.special_effect, price = excluded.price, source = excluded.source, sort = excluded.sort, deskripsi = excluded.deskripsi;
+  special_effect = excluded.special_effect, price = excluded.price, source = excluded.source, sort = excluded.sort,
+  deskripsi = excluded.deskripsi, ucapan = excluded.ucapan;
 
 -- ---------------------------------------------------------------------
 -- Katalog kitab & slot
@@ -59,7 +64,7 @@ insert into game.sk_catalog(skill_id, nama, teks, log, book_id, visual, konteks,
    'Palu raksasa turun dari awan badai. Tiga sambaran halilintar menghantam lawan.',
    'langit robek di atas {musuh}. Breaker''s Strike turun, tiga sambaran: {sambaran}.',
    'bk_god_thor', 'v1', array['pirate', 'monster'], 'damage', 'SkThor',
-   '{"Sambaran":3,"Kena":85,"Kali":0.8,"CdDasar":20,"CdMin":10,"CdMaks":20,"CdPembagi":40,"CdOffset":200,"CdStat":["Combat","Luck"]}', 10)
+   '{"Sambaran":3,"Kena":85,"Kali":1.6,"CdDasar":20,"CdMin":10,"CdMaks":20,"CdPembagi":40,"CdOffset":200,"CdStat":["Combat","Luck"]}', 10)
 on conflict (skill_id) do update set nama = excluded.nama, teks = excluded.teks, log = excluded.log, book_id = excluded.book_id,
   visual = excluded.visual, konteks = excluded.konteks, jenis = excluded.jenis, cfg = excluded.cfg, param = excluded.param, sort = excluded.sort;
 
@@ -140,7 +145,7 @@ begin
   return jsonb_build_object(
     'maks', v_maks,
     'milik', coalesce((select jsonb_agg(jsonb_build_object('id', c.skill_id, 'nama', c.nama, 'teks', c.teks, 'visual', c.visual,
-        'cd', game.sk_cd(p_pid, c.skill_id), 'slot', s.slot) order by c.sort, c.skill_id)
+        'cd', game.sk_cd(p_pid, c.skill_id), 'slot', s.slot, 'jenis', c.jenis) order by c.sort, c.skill_id)
       from game.sk_catalog c join game.player_books pb on pb.book_id = c.book_id and pb.player_id = p_pid
       left join game.sk_slot s on s.player_id = p_pid and s.skill_id = c.skill_id), '[]'::jsonb),
     'jam', jsonb_build_object('fire', game.cfg_num('SkJamFire', 2), 'reload', game.cfg_num('SkJamReload', 3),
@@ -195,6 +200,23 @@ begin
 end $$;
 revoke all on function game.voy_resolve_round_sk(text, jsonb, jsonb, jsonb, bigint) from public, anon, authenticated;
 
+-- Perisai aktif (penanda transaksi mt.sk_tameng = skill_id): semua kerusakan ke kapal pemain pada ronde ini ditahan.
+create or replace function game.sk_tahan(r jsonb, enc jsonb) returns jsonb
+language plpgsql volatile as $$
+declare v_id text := nullif(current_setting('mt.sk_tameng', true), ''); cd numeric; c game.sk_catalog; msg text;
+begin
+  if v_id is null or r is null then return r; end if;
+  cd := coalesce(game.voy_num(r -> 'conditionDelta'), 0);
+  if cd >= 0 then return r; end if;
+  select * into c from game.sk_catalog where skill_id = v_id;
+  perform set_config('mt.sk_ditahan', (-cd)::text, true);
+  msg := regexp_replace(coalesce(r ->> 'message', ''), '\(-\d+ Condition\)', '(ditahan)', 'g');
+  msg := msg || ' ' || replace(replace(coalesce(c.param ->> 'TahanLog', 'Perisai menahan serangan {musuh}.'), '{musuh}', coalesce(enc ->> 'enemyName', 'lawan')),
+    '{nilai}', (-cd)::text);
+  return r || jsonb_build_object('conditionDelta', 0, 'message', msg);
+end $$;
+revoke all on function game.sk_tahan(jsonb, jsonb) from public, anon, authenticated;
+
 create or replace function game.voy_resolve_round(p_tactic text, enc jsonb, stats jsonb, ship jsonb, p_gold bigint) returns jsonb
 language plpgsql volatile as $$
 declare
@@ -206,10 +228,16 @@ declare
   ename text := coalesce(enc ->> 'enemyName', 'lawan'); msg text;
 begin
   if v_sk is null or p_tactic <> 'fire' then
-    return game.voy_resolve_round_sk(p_tactic, enc, stats, ship, p_gold);
+    return game.sk_tahan(game.voy_resolve_round_sk(p_tactic, enc, stats, ship, p_gold), enc);
   end if;
   select * into c from game.sk_catalog where skill_id = v_sk;
   if not found then raise exception 'Taktik tidak dikenali: skill'; end if;
+  if c.jenis = 'tameng' then
+    -- ronde pemanggilan perisai: tanpa tembakan, musuh tidak sempat menyerang
+    perform set_config('mt.sk_hasil', '[]', true);
+    return jsonb_build_object('message', 'Ronde ' || coalesce(enc ->> 'round', '1') || ': ' || replace(c.log, '{musuh}', ename),
+      'enemyDamage', 0, 'conditionDelta', 0, 'ammoDelta', 0, 'skill', jsonb_build_object('id', v_sk, 'visual', c.visual));
+  end if;
 
   n := greatest(1, least(9, game.sk_p(v_sk, 'Sambaran', 3)::int));
   v_kena := game.voy_clamp(game.sk_p(v_sk, 'Kena', 85), 0, 100);
@@ -242,8 +270,8 @@ begin
     end if;
   end if;
   perform set_config('mt.sk_hasil', v_arr::text, true);   -- per sambaran, untuk animasi klien pemilik
-  return jsonb_build_object('message', msg, 'enemyDamage', v_tot, 'conditionDelta', cd, 'ammoDelta', 0,
-    'skill', jsonb_build_object('id', v_sk, 'visual', c.visual, 'sambaran', v_arr));
+  return game.sk_tahan(jsonb_build_object('message', msg, 'enemyDamage', v_tot, 'conditionDelta', cd, 'ammoDelta', 0,
+    'skill', jsonb_build_object('id', v_sk, 'visual', c.visual, 'sambaran', v_arr)), enc);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -262,19 +290,33 @@ language plpgsql security definer set search_path = game, public as $$
 declare
   v_pid uuid := game.uid(); v_t text := coalesce(game.arg(a, 0), ''); enc jsonb; sk jsonb; v_kunci text;
   v_jam numeric; v_siap numeric; v_slot int; v_id text; v_nama text; r jsonb; v_cd int; v_konteks text[];
+  v_jenis text; v_tam int; v_tamid text;
 begin
+  perform set_config('mt.sk_tameng', '', true);
+  perform set_config('mt.sk_ditahan', '', true);
   if v_t <> 'skill' then
-    -- Jam Tempur hanya dicatat untuk pemilik kitab, di pertempuran tempat kitab berlaku
+    -- Jam Tempur & perisai hanya untuk pemilik kitab, di pertempuran tempat kitab berlaku
     if game.sk_punya(v_pid) then
       select pending_encounter into enc from game.player_location where player_id = v_pid for update;
       v_kunci := game.sk_jam_kunci(v_t);
-      if v_kunci is not null and game.sk_konteks(enc) is not null then
+      if game.sk_konteks(enc) is not null then
         sk := coalesce(enc -> 'sk', '{}'::jsonb);
-        sk := sk || jsonb_build_object('jam', coalesce((sk ->> 'jam')::numeric, 0) + game.cfg_num(v_kunci, 2));
+        if v_kunci is not null then
+          sk := sk || jsonb_build_object('jam', coalesce((sk ->> 'jam')::numeric, 0) + game.cfg_num(v_kunci, 2));
+        end if;
+        v_tam := coalesce((sk ->> 'tameng')::int, 0);
+        if v_tam > 0 then
+          perform set_config('mt.sk_tameng', coalesce(sk ->> 'tamengId', ''), true);
+          sk := sk || jsonb_build_object('tameng', v_tam - 1);
+        end if;
         update game.player_location set pending_encounter = enc || jsonb_build_object('sk', sk) where player_id = v_pid;
       end if;
     end if;
-    return game.api_resolvecombat_sk(a);
+    r := game.api_resolvecombat_sk(a);
+    if coalesce(current_setting('mt.sk_ditahan', true), '') <> '' then
+      r := r || jsonb_build_object('ditahan', current_setting('mt.sk_ditahan', true)::numeric);
+    end if;
+    return r;
   end if;
 
   -- taktik kitab: bagi yang tidak berhak, sama persis dengan taktik asing
@@ -285,12 +327,12 @@ begin
     raise exception 'Tidak ada pertempuran yang sedang menunggu.';
   end if;
   v_slot := coalesce(nullif(game.arg(a, 1), '')::int, 1);
-  select s.skill_id, c.nama into v_id, v_nama from game.sk_slot s join game.sk_catalog c using (skill_id)
+  select s.skill_id, c.nama, c.jenis, c.konteks into v_id, v_nama, v_jenis, v_konteks
+    from game.sk_slot s join game.sk_catalog c using (skill_id)
    where s.player_id = v_pid and s.slot = v_slot;
   if v_id is null or not (v_id = any (game.sk_milik(v_pid))) then raise exception 'Slot itu kosong, Kapten.'; end if;
-  select konteks into v_konteks from game.sk_catalog where skill_id = v_id;
   if game.sk_konteks(enc) is null or not (game.sk_konteks(enc) = any (v_konteks)) then
-    raise exception 'Langit diam. Pertempuran ini milik takdir, bukan petir.';
+    raise exception 'Langit diam. Pertempuran ini milik takdir, bukan kitab.';
   end if;
 
   sk := coalesce(enc -> 'sk', '{}'::jsonb);
@@ -301,14 +343,24 @@ begin
   end if;
   v_cd := game.sk_cd(v_pid, v_id);
   v_jam := v_jam + game.cfg_num('SkJamSkill', 3);
-  sk := sk || jsonb_build_object('jam', v_jam,
-    'siap', coalesce(sk -> 'siap', '{}'::jsonb) || jsonb_build_object(v_id, v_jam + v_cd));
+  -- perisai yang sedang aktif tetap melindungi ronde ini (dan berkurang satu giliran)
+  v_tam := coalesce((sk ->> 'tameng')::int, 0); v_tamid := sk ->> 'tamengId';
+  if v_tam > 0 then perform set_config('mt.sk_tameng', coalesce(v_tamid, ''), true); v_tam := v_tam - 1; end if;
+  if v_jenis = 'tameng' then
+    v_tam := greatest(1, game.sk_p(v_id, 'Giliran', 2)::int); v_tamid := v_id;
+  end if;
+  sk := sk || jsonb_build_object('jam', v_jam, 'tameng', v_tam,
+    'siap', coalesce(sk -> 'siap', '{}'::jsonb) || jsonb_build_object(v_id, v_jam + v_cd))
+           || jsonb_strip_nulls(jsonb_build_object('tamengId', v_tamid));
   update game.player_location set pending_encounter = enc || jsonb_build_object('sk', sk) where player_id = v_pid;
 
   perform set_config('mt.sk', v_id, true);
   r := game.api_resolvecombat_sk(jsonb_build_array('fire'));
   perform set_config('mt.sk', '', true);
-  return r || jsonb_build_object('skillUsed', jsonb_build_object('id', v_id, 'slot', v_slot, 'cd', v_cd,
+  if coalesce(current_setting('mt.sk_ditahan', true), '') <> '' then
+    r := r || jsonb_build_object('ditahan', current_setting('mt.sk_ditahan', true)::numeric);
+  end if;
+  return r || jsonb_build_object('skillUsed', jsonb_build_object('id', v_id, 'slot', v_slot, 'cd', v_cd, 'jenis', v_jenis,
     'sambaran', coalesce(nullif(current_setting('mt.sk_hasil', true), '')::jsonb, '[]'::jsonb)));
 end $$;
 select game.expose('api_resolvecombat');
@@ -335,7 +387,8 @@ begin
     select count(*) into v_have from game.player_books pb join game.book_catalog c on c.book_id = pb.book_id
      where pb.player_id = p_pid and c.tier = 'DG' and c.source = v_src;
     if v_have < v_need then
-      return 'Nyai Sagawati menahan buku itu: "Bacalah dulu semua buku lain di rak ini, Kapten." (' || v_have || '/' || v_need || ')';
+      return case v_src when 's5_p4' then 'Eirawati' when 's5_p5' then 'Nyai Sagawati' else 'Penjaga rak' end
+        || ' menahan buku itu: "Bacalah dulu semua buku lain di rak ini, Kapten." (' || v_have || '/' || v_need || ')';
     end if;
     return null;
   end if;
@@ -359,11 +412,12 @@ declare v_pid uuid := game.uid(); r jsonb; v_city text; v_god jsonb;
 begin
   r := game.api_getlibrary_sk(a);
   -- deskripsi kartu (kitab GOD yang sudah dimiliki)
-  r := r || jsonb_build_object('owned', coalesce((select jsonb_agg(case when c.deskripsi <> '' then x || jsonb_build_object('Desc', c.deskripsi) else x end)
+  r := r || jsonb_build_object('owned', coalesce((select jsonb_agg(case when c.deskripsi <> ''
+        then x || jsonb_build_object('Desc', c.deskripsi) || jsonb_strip_nulls(jsonb_build_object('Lore', nullif(c.lore, ''))) else x end)
     from jsonb_array_elements(r -> 'owned') x left join game.book_catalog c on c.book_id = x ->> 'BookId'), '[]'::jsonb));
   if v_pid is not null and game.s5_di_seberang(v_pid) and game.s5_tamat(v_pid) and game.fitur_on(v_pid, 'SkDewaOpen') then
     v_city := game.current_city(v_pid);
-    select jsonb_agg(game.book_json(c) || jsonb_build_object('Desc', c.deskripsi)
+    select jsonb_agg(game.book_json(c) || jsonb_build_object('Desc', c.deskripsi, 'Ucapan', c.ucapan)
              || jsonb_strip_nulls(jsonb_build_object('Locked', game.book_buy_block(v_pid, c.book_id))) order by c.sort, c.book_id)
       into v_god
       from game.book_catalog c
@@ -383,7 +437,9 @@ begin
   if v_tier is distinct from 'GOD' then return game.api_buybook_sk(a); end if;
   if v_pid is null or not game.s5_di_seberang(v_pid) then raise exception 'Buku ini tidak dijual di kota ini.'; end if;
   r := game.api_buybook_as(a);   -- inti (0002); gerbang GOD di book_buy_block
-  return r || jsonb_build_object('sk', game.sk_view(v_pid));
+  return r || jsonb_build_object('sk', game.sk_view(v_pid),
+    'skBaru', (select skill_id from game.sk_catalog where book_id = game.arg(a, 0) order by sort limit 1),
+    'lore', (select nullif(lore, '') from game.book_catalog where book_id = game.arg(a, 0)));
 end $$;
 select game.expose('api_buybook');
 
