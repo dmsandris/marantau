@@ -4,6 +4,8 @@
 -- dicatat sebagai "emas titipan" (game.cb_taint). Emas titipan TIDAK bisa dipinjamkan ke
 -- coco epan, jadi tidak bisa digandakan 2x lewat akun alt.
 --   dapat dipinjam = min(saldo bank, (gold + bank) - titipan)
+-- Toleransi: total titipan <= CocoEpanTitipanToleransi (bawaan 1 jt) diabaikan, supaya hadiah kecil
+-- antar teman tidak berdampak; di atas itu seluruh titipan dihitung.
 -- Aturan permanen (tidak kedaluwarsa): menunggu N hari tidak membersihkan emas titipan.
 -- Titipan dibatasi kekayaan sekarang (gold + bank): emas yang sudah habis dipakai tidak
 -- memblokir selamanya.
@@ -12,7 +14,7 @@
 -- Aman diulang (idempotent). Pola bungkus seperti 0071/0132.
 -- =====================================================================
 
-insert into game.config(key, value) values ('CocoEpanBursaWajar', '1.3') on conflict (key) do nothing;
+insert into game.config(key, value) values ('CocoEpanBursaWajar', '1.3'), ('CocoEpanTitipanToleransi', '1000000') on conflict (key) do nothing;
 
 create table if not exists game.cb_taint (
   player_id uuid primary key references game.players(player_id) on delete cascade,
@@ -33,8 +35,9 @@ end $$;
 -- Titipan efektif: dibatasi kekayaan sekarang
 create or replace function game.cb_taint_of(p_pid uuid) returns bigint
 language sql stable as $$
-  select least(coalesce((select baseline + live from game.cb_taint where player_id = p_pid), 0),
-               coalesce((select coalesce(gold, 0) + coalesce(bank_balance, 0) from game.players where player_id = p_pid), 0))::bigint
+  select case when t.raw <= game.cfg_num('CocoEpanTitipanToleransi', 1000000) then 0
+              else least(t.raw, coalesce((select coalesce(gold, 0) + coalesce(bank_balance, 0) from game.players where player_id = p_pid), 0)) end::bigint
+    from (select coalesce((select baseline + live from game.cb_taint where player_id = p_pid), 0) raw) t
 $$;
 
 -- Batas pinjaman organik pemain

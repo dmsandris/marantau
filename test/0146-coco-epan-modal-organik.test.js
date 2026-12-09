@@ -52,8 +52,11 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // --- 3. Titipan dibatasi kekayaan sekarang: emas yang sudah habis tidak memblokir selamanya ----
   const c = await ready('alt2'), cPub = await pub(c);
   await whale.call('api_mpGift', [cPub, 1000000]);
-  await sql(c, 'update game.players set gold = 0, bank_balance = 2500000 where player_id = $1');   // 1 jt titipan terpakai, sisa hasil sendiri
-  assert((await taint(c)) === 1000000 && (await loanable(c)) === 1500000, 'organik 1,5 jt: ' + (await loanable(c)));
+  await sql(c, 'update game.players set gold = 0, bank_balance = 3000000 where player_id = $1');
+  assert((await taint(c)) === 1000000 && (await loanable(c)) === 3000000, 'titipan 1 jt (batas toleransi) diabaikan: ' + (await loanable(c)));
+  await whale.call('api_mpGift', [cPub, 500000]);
+  await sql(c, 'update game.players set gold = 0, bank_balance = 2500000 where player_id = $1');   // 1,5 jt titipan terpakai, sisa hasil sendiri
+  assert((await taint(c)) === 1500000 && (await loanable(c)) === 1000000, 'di atas toleransi seluruh titipan dihitung: ' + (await loanable(c)));
   await sql(c, 'update game.players set gold = 0, bank_balance = 600000 where player_id = $1');     // kekayaan < titipan
   assert((await loanable(c)) === 0, 'kekayaan di bawah titipan -> 0');
 
