@@ -104,6 +104,9 @@ exception when others then return false;
 end $$;
 
 -- cooldown (detik Jam Tempur) menurut stat kapten
+create or replace function game.sk_p_json(p_skill text) returns jsonb
+language sql stable as $$ select coalesce((select param from game.sk_catalog where skill_id = p_skill), '{}'::jsonb) $$;
+
 create or replace function game.sk_cd(p_pid uuid, p_skill text) returns int
 language plpgsql stable as $$
 declare s jsonb := coalesce(game.stats_json(p_pid), '{}'::jsonb); c game.sk_catalog; v_sum numeric := 0; k text; v numeric;
@@ -145,7 +148,7 @@ begin
   return jsonb_build_object(
     'maks', v_maks,
     'milik', coalesce((select jsonb_agg(jsonb_build_object('id', c.skill_id, 'nama', c.nama, 'teks', c.teks, 'visual', c.visual,
-        'cd', game.sk_cd(p_pid, c.skill_id), 'slot', s.slot, 'jenis', c.jenis) order by c.sort, c.skill_id)
+        'cd', game.sk_cd(p_pid, c.skill_id), 'slot', s.slot, 'jenis', c.jenis, 'sekali', coalesce((c.param ->> 'Sekali')::boolean, false)) order by c.sort, c.skill_id)
       from game.sk_catalog c join game.player_books pb on pb.book_id = c.book_id and pb.player_id = p_pid
       left join game.sk_slot s on s.player_id = p_pid and s.skill_id = c.skill_id), '[]'::jsonb),
     'jam', jsonb_build_object('fire', game.cfg_num('SkJamFire', 2), 'reload', game.cfg_num('SkJamReload', 3),
@@ -341,6 +344,13 @@ begin
   if v_jam < v_siap then
     raise exception '% belum siap (% dtk lagi).', v_nama, ceil(v_siap - v_jam)::int;
   end if;
+  -- skill sekali pakai: hanya sekali per pertempuran (pertempuran baru = pending_encounter baru)
+  if coalesce((game.sk_p_json(v_id) ->> 'Sekali')::boolean, false) then
+    if coalesce(sk -> 'habis', '[]'::jsonb) ? v_id then
+      raise exception '% sudah dipakai di pertempuran ini.', v_nama;
+    end if;
+    sk := sk || jsonb_build_object('habis', coalesce(sk -> 'habis', '[]'::jsonb) || to_jsonb(v_id));
+  end if;
   v_cd := game.sk_cd(v_pid, v_id);
   v_jam := v_jam + game.cfg_num('SkJamSkill', 3);
   -- perisai yang sedang aktif tetap melindungi ronde ini (dan berkurang satu giliran)
@@ -387,7 +397,7 @@ begin
     select count(*) into v_have from game.player_books pb join game.book_catalog c on c.book_id = pb.book_id
      where pb.player_id = p_pid and c.tier = 'DG' and c.source = v_src;
     if v_have < v_need then
-      return case v_src when 's5_p4' then 'Eirawati' when 's5_p5' then 'Nyai Sagawati' else 'Penjaga rak' end
+      return case v_src when 's5_p4' then 'Eirawati' when 's5_p5' then 'Nyai Sagawati' when 's5_p6' then 'Vorindah' else 'Penjaga rak' end
         || ' menahan buku itu: "Bacalah dulu semua buku lain di rak ini, Kapten." (' || v_have || '/' || v_need || ')';
     end if;
     return null;
