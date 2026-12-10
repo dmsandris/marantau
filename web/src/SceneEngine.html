@@ -4796,14 +4796,14 @@ var MTScene = (function () {
    *  - Sisanya: chip "+N kapal di teluk".
    * Urutan dipegang per pid (siapa datang duluan paling dekat dermaga), tidak ikut urutan presence.
    * Kapal yang datang saat kamu di pelabuhan berlayar masuk dari laut + memainkan rupa Kedatangan; yang pergi berlayar keluar. */
-  var G_GAP = 8, G_ARR_MS = 3600, G_LEAVE_MS = 3000;
+  var G_GAP = 8;
   function guestSync(inst, list, old) {
     var now = Date.now(), quiet = !inst._portAt || now - inst._portAt < 4500 || inst.mode !== 'port';
     var ids = {}; list.forEach(function (p) { ids[p.id] = 1; });
     var prev = (inst._berth || []).filter(function (pid) { return ids[pid]; });
     var nNew = 0, busy = (inst.others || []).filter(function (g) { return g._arr; }).length;
     inst._gNew = {};
-    list.forEach(function (p) { if (prev.indexOf(p.id) < 0 && !quiet && !old[p.id]) inst._gNew[p.id] = { u: -(busy + nNew++) * 1.6 }; });   // antre: satu per satu
+    list.forEach(function (p) { if (prev.indexOf(p.id) < 0 && !quiet && !old[p.id]) inst._gNew[p.id] = { u: -(busy + nNew++) * 2.2 }; });   // antre: satu per satu
     inst._berth = MTBerth.order(prev, list.map(function (p) { return p.id; }));
     // yang pergi: jadi "hantu" yang berlayar keluar dari posisinya sekarang
     inst._gLeave = (inst._gLeave || []).filter(function (g) { return g._lv < 1; });
@@ -4849,25 +4849,35 @@ var MTScene = (function () {
   function easeIO(u) { return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; }
   /** Maju satu frame: posisi sekarang mengejar sasaran (geser halus, tidak lompat), datang & pergi. */
   function guestStep(inst, dt) {
-    var hy = inst.horizonY, W = inst.W, k = 1 - Math.exp(-dt / ((inst._gLeave || []).length ? 900 : 380));
+    // selama ada kapal yang keluar, kapal lain menunggu di tambatannya (tidak bersilangan); sesudah itu baru merapat
+    var hy = inst.horizonY, W = inst.W, k = (inst._gLeave || []).length ? 0 : 1 - Math.exp(-dt / 420);
     (inst.others || []).forEach(function (g) {
       var tg = g._tg;
       if (!tg) { g._p = null; g._ship = null; return; }
       if (g._arr) {
-        g._arr.u += dt / G_ARR_MS;
-        var u = U.clamp(g._arr.u, 0, 1), e = easeIO(u);
-        var from = { x: tg.x - W * 0.16, y: hy + (tg.y - hy) * 0.1, s: tg.s * 0.28 };
-        g._p = { x: U.lerp(from.x, tg.x, e), y: U.lerp(from.y, tg.y, e), s: U.lerp(from.s, tg.s, e), a: U.clamp(g._arr.u * 4, 0, 1), furl: U.clamp((u - 0.62) / 0.33, 0, 1), arrive: g._arr.u < 0 ? null : u };
-        if (g._arr.u >= 1) { g._arr = null; g._tagUntil = inst.t + 3; }
+        // Sambutan (revisi): masuk dari TEPI KIRI layar, lurus di jalurnya sendiri (garis air slotnya), melambat, layar digulung, lalu parkir.
+        // Kapal baru selalu dapat slot paling kiri di barisnya, jadi tidak melewati kapal lain.
+        var e0 = guestLen(g);
+        if (g._arr.u < 0) { g._arr.u += dt / 1000; g._p = null; return; }       // antre (detik)
+        if (!g._arr.ms) { g._arr.x0 = -e0.fore * tg.s - 30; g._arr.ms = U.clamp((tg.x - g._arr.x0) / (W * 0.2) * 1000, 2600, 5600); g._arr.t = 0; }
+        g._arr.t += dt;
+        var u = U.clamp(g._arr.t / g._arr.ms, 0, 1), e = 1 - Math.pow(1 - u, 2.4);   // laju penuh -> melambat
+        g._p = { x: U.lerp(g._arr.x0, tg.x, e), y: tg.y, s: tg.s, a: 1, furl: U.clamp((u - 0.55) / 0.4, 0, 1), arrive: u, moving: 1 - U.clamp((u - 0.55) / 0.45, 0, 1), dir: 1 };
+        if (u >= 1) { g._arr = null; g._tagUntil = inst.t + 3; g._p.arrive = null; g._p.moving = null; }
         return;
       }
       if (!g._p) { g._p = { x: tg.x, y: tg.y, s: tg.s, a: 1, furl: 1, arrive: null }; return; }
-      g._p.x += (tg.x - g._p.x) * k; g._p.y += (tg.y - g._p.y) * k; g._p.s += (tg.s - g._p.s) * k; g._p.a = 1; g._p.furl = 1; g._p.arrive = null;
+      g._p.x += (tg.x - g._p.x) * k; g._p.y += (tg.y - g._p.y) * k; g._p.s += (tg.s - g._p.s) * k; g._p.a = 1; g._p.furl = 1; g._p.arrive = null; g._p.moving = null; g._p.dir = 1;
     });
     (inst._gLeave || []).forEach(function (g) {
-      g._lv = Math.min(1, g._lv + dt / G_LEAVE_MS);
-      var u = g._lv, e = U.clamp((u - 0.22) / 0.78, 0, 1), f = g._from;
-      g._p = { x: U.lerp(f.x, f.x - W * 0.05, e * e), y: U.lerp(f.y, hy + (f.y - hy) * 0.12, e * e), s: U.lerp(f.s, f.s * 0.3, e * e), a: 1 - U.clamp((u - 0.55) / 0.45, 0, 1), furl: 1 - U.clamp(u / 0.22, 0, 1), arrive: null, moving: e };
+      // Pergi (revisi): kembangkan layar, putar haluan ke kiri, geser ke jalur depan barisnya, lalu berlayar lurus keluar tepi kiri.
+      var f = g._from, e1 = guestLen(g), z = inst._gZone || { fy: f.y, by: f.y };
+      if (!g._lvMs) g._lvMs = U.clamp((f.x + e1.L * f.s + 30) / (W * 0.22) * 1000, 2200, 5200) + 1100;
+      g._lvT = (g._lvT || 0) + dt; g._lv = Math.min(1, g._lvT / g._lvMs);
+      var tt = g._lvT, back = f.y < z.fy - 2, laneY = back ? f.y + (z.fy - f.y) * 0.32 : f.y + Math.max(10, 20 * f.s);
+      var lane = U.clamp((tt - 500) / 600, 0, 1), go = U.clamp((tt - 900) / (g._lvMs - 900), 0, 1), ge = go * go;
+      g._p = { x: U.lerp(f.x, -e1.L * f.s - 40, ge), y: U.lerp(f.y, laneY, lane * lane * (3 - 2 * lane)), s: f.s, a: 1,
+        furl: 1 - U.clamp(tt / 600, 0, 1), arrive: null, moving: U.clamp(tt / 900, 0, 1), dir: tt > 650 ? -1 : 1 };
     });
     inst._gLeave = (inst._gLeave || []).filter(function (g) { return g._lv < 1; });
   }
@@ -4881,12 +4891,13 @@ var MTScene = (function () {
     ctx.restore();
     return w;
   }
-  function guestTag(ctx, x, y, g, u, hot) {
+  function guestTag(ctx, x, y, g, u, hot, W) {
     ctx.save();
     var fs = Math.max(9, Math.min(12, Math.round(u * 0.34)));
     ctx.font = '700 ' + fs + 'px Cinzel, Georgia, serif';
     var text = (g.vis && g.vis.name ? g.vis.name + ' · ' : '') + (g.name || 'Kapten'), fh = fs * 0.85, fw = fh * 1.4 * 1.2;
     var w = ctx.measureText(text).width + fw + 18, h = fs + 8;
+    if (W) x = U.clamp(x, w / 2 + 4, W - w / 2 - 4);   // papan nama tidak terpotong tepi layar
     ctx.fillStyle = 'rgba(20,12,6,0.82)'; ctx.strokeStyle = hot ? '#ffffff' : 'rgba(240,207,120,0.85)'; ctx.lineWidth = 1;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y, w, h, h / 2); else ctx.rect(x - w / 2, y, w, h); ctx.fill(); ctx.stroke();
     var fx = x - w / 2 + 8, used = miniFlag(ctx, fx, y + h / 2, fh, g);
@@ -4898,7 +4909,7 @@ var MTScene = (function () {
     var row = g._lv != null ? (g._from && g._from.y < inst._gZone.fy - 2 ? 'b' : 'f') : (g._tg ? g._tg.row : 'f');
     var s = q.s, x = q.x, bob = Math.sin(t * 1.05 + i * 1.7) * inst.H * (row === 'b' ? 0.0016 : 0.0025), y = q.y;
     var so = g.vis ? MTShip.fromVisual(g.vis) : { masts: (g.tier || 2) >= 3 ? 3 : 2, hull: '#5a3a22', trim: '#c9a04a', sail: '#efe4cc', flag: g.flag, flagType: g.flag === '#111111' ? 'skull' : 'crest' };
-    so.dir = 1; so.t = t; so.furl = q.furl; so.lit = p.lit; so.lanterns = p.lights; so.roll = Math.sin(t * 0.8 + i) * 0.012;
+    so.dir = q.dir || 1; so.t = t; so.furl = q.furl; so.lit = p.lit; so.lanterns = p.lights; so.roll = Math.sin(t * 0.8 + i) * 0.012;
     so.moving = q.moving != null ? q.moving : (q.furl < 1 ? 1 - q.furl : 0); so.arrive = q.arrive; so.docked = q.furl >= 1;
     var hot = inst.hoverPid === g.pid;
     ctx.save();
@@ -4915,7 +4926,7 @@ var MTScene = (function () {
       ctx.fillStyle = hg; ctx.fillRect(cx - rr, y - 50 * s - rr, rr * 2, rr * 2); ctx.restore();
     }
     MTShip.draw(ctx, x, y + bob, s, so);
-    MTShip.foam(ctx, x, y + bob, s, 1, t, so.moving, row === 'b' ? 0.35 : 0.5);
+    MTShip.foam(ctx, x, y + bob, s, so.dir, t, so.moving, row === 'b' ? 0.35 : 0.5);
     ctx.restore();
     if (g._lv != null) return;
     var e = guestLen(g);
@@ -4954,10 +4965,10 @@ var MTScene = (function () {
     var u = inst.walkU || 12;
     os.forEach(function (g) {
       if (!g._ship || !g._p) return;
-      var hot = inst.hoverPid === g.pid, fresh = (g._arr && g._arr.u > 0.55) || (g._tagUntil && inst.t < g._tagUntil);
+      var hot = inst.hoverPid === g.pid, fresh = (g._arr && g._arr.ms && g._arr.t > g._arr.ms * 0.55) || (g._tagUntil && inst.t < g._tagUntil);
       if (!hot && !fresh) return;
       var cx = (g._ship.xa + g._ship.xb) / 2;
-      guestTag(ctx, U.clamp(cx, 60, inst.W - 60), g._ship.y + 10 * g._ship.s + 4, g, u, hot);
+      guestTag(ctx, cx, g._ship.y + 10 * g._ship.s + 4, g, u, hot, inst.W);
     });
     if (inst._gOver > 0) {
       var z = inst._gZone, fs = Math.max(10, Math.min(12, Math.round(u * 0.36)));
