@@ -1,7 +1,9 @@
 <script>
 /* =====================================================================
- * Murka Jhonpeace dandy · Fase A (server: 0161-jd-dasar.sql, 0162-jd-tony.sql)
+ * Murka Jhonpeace dandy · Fase A (server: 0161-jd-dasar.sql, 0162-jd-tony.sql) + Fase B (0163-jd-cegat.sql)
  *   state.jd = { fase, now, gosip, mbGugur, bobby, tenang }  (dari game.jd_view; kunci hanya ada selama event)
+ *   Fase B menambah: cine.muncul (ms JdMulai, pemicu S1), usirAt (ms pengusiran terakhir, pemicu S2), cukup (pagar harian tercapai).
+ *   S1 jd_muncul diputar sekali per pemain per perangkat (penanda mt_seen_jd_muncul:<username>); S2 jd_usir setiap kali ada usirAt baru.
  *
  * Fase A hanya memuat gosip lapau (periode A 12-15 Des, periode B 16-19 Des; teks dari
  * NASKAH-Murka-Jhonpeace-Dandy.md §9 tabel A dan B). Pola persis EventKlaas.html: MTGosip.lines dibungkus,
@@ -56,6 +58,98 @@ var JD = (function () {
   }
   pasangGosip();
 
-  return { st: st, gosip: gosipKota };
+  /* =====================================================================
+   * Fase B · sinematik S1 (jd_muncul) dan S2 (jd_usir). Teks dari NASKAH §7.
+   * Pemutar = salinan pola RajaMinyak.html (tayang), dengan subtitel berjalan otomatis (min 0,06 dtk per karakter).
+   * ===================================================================== */
+  function uname() { try { return (window.state && state.username) || ''; } catch (e) { return ''; } }
+  function seenKey(k) { return 'mt_seen_jd_' + k + ':' + uname(); }
+  function sudah(k) { try { return localStorage.getItem(seenKey(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(seenKey(k), '1'); } catch (e) { } }
+  function au(n) { try { if (window.MTAudio) MTAudio.sfx(n); } catch (e) { } }
+  try { if (typeof TYPE_META !== 'undefined') TYPE_META.JdColosseum = { icon: 'skull', label: 'Panggung Agung' }; } catch (e) { }
+  var sibuk = false;
+  function adaLayar() { return !!document.querySelector('.qt-cine'); }
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function tutupModal() { try { closeModal(); } catch (e) { try { document.getElementById('modalOverlay').classList.remove('open'); } catch (e2) { } } }
+
+  var S1 = [
+    '<p><b>Jhonpeace dandy:</b> &ldquo;Mare Nusantara. Lihat ke sini.&rdquo;</p><p>&ldquo;Ya. Ke sini. Terima kasih.&rdquo;</p>',
+    '<p>&ldquo;Aku di utara sejak dulu. Tak sekali pun kusentuh layar kalian. Tak sekali pun.&rdquo;</p>',
+    '<p>&ldquo;Lalu kalian datang. Delapan kapal, satu genderang, tanpa permisi. Aku sedang minum teh, Kapten. Teh!&rdquo;</p>',
+    '<p>&ldquo;Penjaga kalian sudah tenggelam. Bukan aku yang melakukannya. Tapi sejak hari itu tak ada lagi yang berhak berkata: jangan.&rdquo;</p>',
+    '<p>&ldquo;Maka mulai hari ini, kalian akan memperhatikanku. Setiap pagi. Setiap pelayaran. Setiap kali kalian menutup mata, aku ada.&rdquo;</p>',
+    '<p>&ldquo;Laut ini panggungku. Siapa berani, silakan masuk.&rdquo;</p><p>&ldquo;Tapi tolong, jangan lupa menonton.&rdquo;</p>'
+  ];
+  var S2 = ['<p><b>Jhonpeace dandy:</b> &ldquo;Belum waktunya, Kapten. Pulanglah. Ceritakan pada semua orang bahwa panggungku sudah buka.&rdquo;</p>'];
+  function teksPolos(h) { return String(h).replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, ' '); }
+  // lama tampil tiap kartu (ms): minimal 0,06 dtk per karakter, dengan jeda wajar
+  function durasi(slides) { return slides.map(function (h) { return Math.max(2600, Math.round(teksPolos(h).length * 70 + 900)); }); }
+
+  /* o: { kind, key (penanda; null = Kenangan), opts, slides, auto: [ms per kartu], intro (ms), tail (ms setelah kartu terakhir) }
+   * Pengaman: canvas gagal -> tetap lanjut; watchdog total + 8 dtk (atau 90 dtk) -> tutup tanpa menulis penanda. */
+  function tayang(o, cb) {
+    var finished = false, natural = false; sibuk = true; tutupModal();
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine jd-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
+      '<div class="qt-cap"><div class="qt-captext"></div></div>';
+    document.body.appendChild(ov);
+    var stop = function () { };
+    try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, o.opts || {}) || stop; } catch (e) { console.warn('[JD] cine', e); }
+    var slides = o.slides || [], auto = o.auto || durasi(slides), txt = ov.querySelector('.qt-captext'), skip = ov.querySelector('.cb-skip'), timers = [];
+    function show(i) { if (finished || !txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || ''; txt.classList.add('in'); au('page'); }
+    function finish(skipKey) {
+      if (finished) return; finished = true;
+      document.removeEventListener('keydown', onKey);
+      timers.forEach(clearTimeout);
+      if (o.key && !skipKey) tandai(o.key);
+      try { stop(); } catch (e) { }
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      setTimeout(function () { sibuk = false; if (cb) { try { cb(natural); } catch (e) { console.warn('[JD]', e); } } }, 300);
+    }
+    function onKey(e) { if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); finish(); } }
+    document.addEventListener('keydown', onKey);
+    skip.onclick = function () { finish(); };
+    timers.push(setTimeout(function () { skip.classList.add('on'); }, 1000));
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    var at = o.intro || 0, total = at;
+    slides.forEach(function (h, i) { timers.push(setTimeout(function () { show(i); }, at)); at += auto[i] || 3000; });
+    total = at + (o.tail || 1800);
+    timers.push(setTimeout(function () { natural = true; finish(); }, total));
+    timers.push(setTimeout(function () { finish(true); }, total + 8000));          // penjaga waktu
+  }
+
+  function putarMuncul(ulang) {
+    var auto = durasi(S1), intro = 17500, sum = auto.reduce(function (a, b) { return a + b; }, 0);
+    // gerbang menutup sesudah kartu terakhir; kilat putih menutup adegan
+    tayang({ kind: 'jd_muncul', key: ulang ? null : 'muncul', slides: S1, auto: auto, intro: intro, tail: 1800,
+      opts: { tClose: (intro + sum) / 1000 } });
+  }
+  function putarUsir() {
+    var look = null; try { look = state.shipVisual || null; } catch (e) { }
+    tayang({ kind: 'jd_usir', key: null, slides: S2, auto: [4200], intro: 3300, tail: 800, opts: { look: look } });
+  }
+
+  function usirKey() { return 'mt_jd_usir:' + uname(); }
+  function usirTerlihat() { try { return Number(localStorage.getItem(usirKey())) || 0; } catch (e) { return 0; } }
+  function usirTandai(v) { try { localStorage.setItem(usirKey(), String(v)); } catch (e) { } }
+  function cukupKey(s) { return 'mt_jd_cukup:' + uname() + ':' + new Date(Number(s.now) + 7 * 3600000).toISOString().slice(0, 10); }
+
+  function cek() {
+    var s = st(); if (!s || sibuk || adaLayar() || modalTerbuka() || !eraKini()) return;
+    try { if (state.s5 && state.s5.dunia === 'seberang') return; } catch (e) { }       // Asgard tidak terkena
+    try { if (state.voyage && state.voyage.encounterPending) return; } catch (e) { }
+    if (s.cine && s.cine.muncul && Number(s.now) >= Number(s.cine.muncul) && !sudah('muncul')) { putarMuncul(false); return; }
+    var u = Number(s.usirAt) || 0;
+    if (u > 0 && u > usirTerlihat()) { usirTandai(u); putarUsir(); return; }
+    if (s.cukup) {                                                                       // pagar harian tercapai: satu baris, tanpa angka
+      var k = cukupKey(s), ada = false;
+      try { ada = localStorage.getItem(k) === '1'; if (!ada) localStorage.setItem(k, '1'); } catch (e) { }
+      if (!ada && typeof showToast === 'function') showToast('Layar hitam menjauh. Hari ini cukup.');
+    }
+  }
+  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[JD]', e); } });
+
+  return { st: st, gosip: gosipKota, putarMuncul: putarMuncul, putarUsir: putarUsir };
 })();
 </script>
