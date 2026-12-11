@@ -143,8 +143,10 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
     where n.nspname in ('game', 'public') and p.prosrc ~ 'CannonDmgMul|meriam_dmg_kali' order by 1`)).map(r => r.proname);
   // mk2_laut_enc (0103): Navy Tier 4 di tengah laut memakai jalur bos, pengali Meriam Warlord ditumpangkan manual (keputusan K2)
   // rm_cfg_kapal (0139): Pertempuran Jalur Utara memakai pengali Meriam Warlord x5 (keputusan K5 Raja Minyak)
-  // voy_resolve_round (0148): ronde kitab = tembakan kena kapal x pengali meriam (mesin ronde yang sama)
-  assert(JSON.stringify(pakai) === JSON.stringify(['mk2_laut_enc', 'rm_cfg_kapal', 'ship_json', 'tony_act', 'voy_resolve_round', 'voy_resolve_round_s5m']),
+  // voy_resolve_round (0148): ronde kitab = tembakan kena kapal x pengali meriam (mesin ronde yang sama).
+  // Sejak 0163 (cegatan perwira JD) badan fungsi 0148 dipindah ke voy_resolve_round_jd lewat rename, dan voy_resolve_round
+  // menjadi pembungkus JD yang tidak menyentuh pengali. Jalur kodenya tetap satu: mesin ronde yang sama.
+  assert(JSON.stringify(pakai) === JSON.stringify(['mk2_laut_enc', 'rm_cfg_kapal', 'ship_json', 'tony_act', 'voy_resolve_round_jd', 'voy_resolve_round_s5m']),
     'pengali meriam hanya dipakai mesin ronde & tony_act (bukan raid/duel/serbuan): ' + pakai);
   const ronde = (await H.sql(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('game', 'public') and p.prosrc ~ 'voy_resolve_round' order by 1`)).map(r => r.proname);
