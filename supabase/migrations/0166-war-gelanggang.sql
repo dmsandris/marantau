@@ -51,7 +51,7 @@ alter table game.war_laga enable row level security;
 create table if not exists game.war_peserta (
   laga        bigint not null references game.war_laga(id) on delete cascade,
   slot        int not null,
-  player_id   uuid references game.players(player_id) on delete set null,   -- null = kapal bot
+  player_id   uuid references game.players(player_id) on delete set null on update cascade,   -- null = kapal bot
   nama        text not null default '',
   tim         int not null default 0,
   bot         boolean not null default false,
@@ -68,7 +68,7 @@ create index if not exists war_peserta_pemain_idx on game.war_peserta (player_id
 alter table game.war_peserta enable row level security;
 
 create table if not exists game.war_antre (
-  player_id  uuid primary key references game.players(player_id) on delete cascade,
+  player_id  uuid primary key references game.players(player_id) on delete cascade on update cascade,
   mode       text not null default 'bebas',
   masuk_at   timestamptz not null default now(),
   lihat_at   timestamptz not null default now()      -- terakhir polling lobi; antrean tanpa polling gugur
