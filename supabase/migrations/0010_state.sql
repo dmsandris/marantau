@@ -108,6 +108,13 @@ begin
   exception when others then null;
   end;
 
+  -- Murka Jhonpeace dandy (0161): key 'jd' hanya selama event (tanpa hadiah / petunjuk hadiah)
+  begin
+    v_sv := game.jd_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('jd', v_sv); end if;
+  exception when others then null;
+  end;
+
   -- Buku Miss Nansy (0133): key 'nansy' hanya bila mini quest sudah dimulai
   begin
     v_sv := game.lgn_view(v_pid);
