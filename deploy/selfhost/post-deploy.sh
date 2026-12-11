@@ -11,6 +11,16 @@ echo "--- Setelan role"
 psql_admin < volumes/db/marantau.sql
 printf "alter role mt_ops_ro password '%s';\n" "$MT_OPS_RO_PASSWORD" | psql_admin
 [ -n "${MT_OPS_SANKSI_PASSWORD:-}" ] && printf "alter role mt_ops_sanksi password '%s';\n" "$MT_OPS_SANKSI_PASSWORD" | psql_admin
+# Server Gelanggang: sandi peran mt_war + rahasia tiket sebagai setelan database (app.war_tiket_secret; dibaca game.war_rahasia()).
+# Setelan database hanya terbaca koneksi BARU, jadi PostgREST dimulai ulang sekali bila nilainya berubah (aman diulang).
+[ -n "${MT_WAR_PASSWORD:-}" ] && printf "alter role mt_war password '%s';\n" "$MT_WAR_PASSWORD" | psql_admin
+if [ -n "${WAR_TIKET_SECRET:-}" ]; then
+  ada=$(psql_admin -At -c "select coalesce(current_setting('app.war_tiket_secret', true), '')")
+  if [ "$ada" != "$WAR_TIKET_SECRET" ]; then
+    printf "alter database postgres set app.war_tiket_secret = '%s';\n" "$WAR_TIKET_SECRET" | psql_admin
+    docker restart supabase-rest >/dev/null && echo "Rahasia tiket Gelanggang dipasang; PostgREST dimulai ulang."
+  fi
+fi
 psql_admin -At -c "select 'Postgres ' || current_setting('server_version') || ' | shared_buffers ' || current_setting('shared_buffers') || ' | max_connections ' || current_setting('max_connections')"
 psql_admin -At -c "select 'timeout authenticated: ' || coalesce((select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'authenticated'), '-')"
 

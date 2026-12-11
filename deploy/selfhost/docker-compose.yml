@@ -1,7 +1,7 @@
 # Marantau - Supabase self-host versi ramping (VM Biznet Gio MS 4.2, 4 GB RAM).
 # Diturunkan dari supabase/supabase docker/docker-compose.yml (Nov 2026).
 #
-# Yang aktif : db, auth (GoTrue), rest (PostgREST), realtime, api-gw (Envoy), caddy (HTTPS).
+# Yang aktif : db, auth (GoTrue), rest (PostgREST), realtime, api-gw (Envoy), ops, workbench, war (Server Gelanggang), caddy (HTTPS).
 # Yang mati  : studio, storage, imgproxy, meta, edge functions, supavisor, analytics/vector.
 #              Marantau tidak memakai semuanya (lihat PLAN-Pindah-Server-Biznet.md 1.3).
 #
@@ -275,6 +275,29 @@ services:
       WB_DATA: /data
     volumes:
       - wb-data:/data
+
+  # Server Gelanggang (Murka Jhonpeace dandy Bab 4 + War of Captains; prototipe Fase B'). Simulasi laga 20 Hz lewat WebSocket
+  # di /war/ws (Caddy). Hanya bicara ke Postgres lewat fungsi game.war_* (peran mt_war). JWT GoTrue TIDAK dibagi ke sini:
+  # klien masuk dengan tiket HMAC 120 dtk dari api_war. Tanpa docker.sock, rootfs read-only, memori 256 MB.
+  war:
+    container_name: marantau-war
+    build: ./war
+    image: marantau-war:local
+    restart: unless-stopped
+    <<: *log
+    mem_limit: 256m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    tmpfs: ["/tmp"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PORT: 8090
+      WAR_TIKET_SECRET: ${WAR_TIKET_SECRET}
+      WAR_PG_HOST: db
+      WAR_PG_USER: mt_war
+      WAR_PG_PASSWORD: ${MT_WAR_PASSWORD}
 
   caddy:
     container_name: marantau-caddy
