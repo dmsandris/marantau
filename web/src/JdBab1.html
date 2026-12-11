@@ -1,0 +1,190 @@
+<style>
+  /* ================= Murka Jhonpeace dandy · Fase C · Bab 1 (0164) ================= */
+  .jb-wrap { margin: 0 0 6px; }
+  .jb-btn { display: flex; justify-content: flex-end; margin: 2px 0 8px; }
+  .jb-jurnal { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; font: 400 14px/1.5 Georgia, serif; color: #3a2a18;
+    background: linear-gradient(180deg, rgba(60,45,30,.05), rgba(60,45,30,.12)); border: 1px solid rgba(90,60,30,.35); }
+  .jb-jurnal b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
+  .jb-jurnal span { display: block; margin-top: 4px; }
+  .jb-jurnal .jb-prog { font-style: italic; opacity: .92; }
+  .jb-jurnal .jb-tunggu { opacity: .8; }
+</style>
+<script>
+/* =====================================================================
+ * Murka Jhonpeace dandy · Fase C · Bab 1 "Papan Buruan" (server: 0164-jd-quest.sql, api_jd)
+ *   state.jd.q = { boleh, bab2, peserta, step, [target, poin] }   (dari game.jd_view; hanya sesudah JdMulai)
+ *   1.1  panel Misi (Governor's Estate) di 8 kota Mare + 6 kota Laut Jauh: tombol "Dengar kabar dari utara" (mulai JdBab1Jam)
+ *        -> kartu S5Kartu dari gubernur (Mare, 4 halaman) / ketua balai (Laut Jauh, 2 halaman ringkas, keputusan N5)
+ *   1.2  Papan Buruan: jurnal samar (tanpa nama kota) dengan progres "x dari y"; poin dihitung server dari cegatan perwira
+ *   1.3  Papan tuntas -> kartu otomatis dari gubernur / ketua balai tempat pemain merapat; Bab 2 menunggu JdBab2Buka
+ *
+ * ATURAN KERAS: tidak ada hadiah, jumlah, atau petunjuk hadiah di sini (kartu, jurnal, toast).
+ * Teks gubernur dan petunjuk: NASKAH-Murka-Jhonpeace-Dandy.md §6 Bab 1. Teks ketua balai Laut Jauh disusun untuk fase ini (belum ada di NASKAH).
+ * ===================================================================== */
+var JDB1 = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  var MARE = { sunda_empire: 1, joungjava: 1, bjorneo: 1, skitraw: 1, toogood: 1, ikn: 1, paradiso: 1, marie_regal: 1 };
+  var JAUH = { gading_island: 1, otoland: 1, empeer_depeer: 1, freeyork: 1, karang_garam: 1, sowtour: 1 };
+
+  /* ---------- teks ---------- */
+  var GUB = {
+    sunda_empire: '"Mak tak kenal orangnya, Kapten. Tapi Mak kenal rasa takut di muka orang yang menempelkan papan ini."',
+    joungjava: '"Tiga nama, Kapten. Harga kepalanya belum ditetapkan, tapi biaya reparasi kalian sudah naik. Hitung sendiri."',
+    bjorneo: '"Gunung kami batuk seribu tahun, kami tak gentar. Ini lain. Ini yang datang sambil minta ditonton."',
+    skitraw: '"Hafalkan tiga nama ini seperti kau menghafal resep, Nak. Salah satu bumbunya, rasanya berubah."',
+    toogood: '"Aku kenal jenis orang yang berdiri di belakang pria seperti itu. Jangan remehkan satu pun."',
+    ikn: '"Seumur hidupku mencetak undangan. Tak pernah yang seperti ini: daftar orang yang harus tumbang."',
+    paradiso: '"Di sini kami biasa menaruh taruhan. Hari ini tak ada satu pun yang berani."',
+    marie_regal: '"Pelikanku membawa tiga nama dan satu catatan: mereka bukan yang terkuat, hanya yang terdekat. Mulailah dari pinggir."'
+  };
+  var P2 = '<p>"Tiga nama memegang lingkaran luar Panggung Agung. <b>Gagak Sorak</b>, berisik dan berani.</p>';
+  var P3 = '<p><b>Madam Rante</b>, dingin dan hemat kata. <b>Tuan Ruyung</b>, tua dan setia. Singkirkan mereka sebelum menyentuh dindingnya."</p>';
+  // Laut Jauh (N5): satu kartu ringkas, dua halaman, dibawakan ketua balai setempat
+  var J1 = '<p>"Kabar dari Mare sampai juga ke balai kami, Kapten. Di utara ada panggung baru, dan tiga nama memegang lingkaran luarnya: <b>Gagak Sorak</b>, berisik dan berani. <b>Madam Rante</b>, dingin dan hemat kata."</p>';
+  var J2 = '<p>"<b>Tuan Ruyung</b>, tua dan setia. Singkirkan mereka sebelum menyentuh dindingnya, Kapten."</p>';
+  var HINT11 = 'Tiga nama di papan. Jalan masuk ke dinding tertutup oleh mereka.';
+  var K13_1 = '<p>Lingkaran luar Panggung Agung sudah runtuh. Tapi dindingnya masih penuh meriam.</p>';
+  var K13_2 = '<p>"Raksasa itu tidak menyerang dengan tangannya sendiri, Kapten. Ia diberi makan. Dan kabarnya hanya satu orang di Mare yang tahu dari mana."</p>';
+  var HINT13 = 'Seseorang di kota pertama tahu cara raksasa itu diberi makan. Ia tidak bicara pada sembarang orang.';
+  var TUNGGU = 'Orang yang kau cari baru bisa bicara di hari Natal.';
+
+  /* ---------- keadaan ---------- */
+  function s_() { return (window.state && state.jd) || null; }
+  function q_() { var s = s_(); return s && s.q ? s.q : null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function kotaBab1() { var c = cid(); return !!(MARE[c] || JAUH[c]); }
+  function eraKini() {
+    try { if (state.pasir && state.pasir.era && state.pasir.era !== 'kini') return false; } catch (e) { }
+    try { if (state.s5 && state.s5.dunia === 'seberang') return false; } catch (e) { }
+    return true;
+  }
+  // event berjalan dan blok quest tersedia (blok q hanya ada sesudah JdMulai)
+  function aktif() {
+    var s = s_(), q = q_();
+    if (!s || !q || !eraKini()) return false;
+    return ['off', 'gosipA', 'gosipB', 'selesai'].indexOf(s.fase) < 0;
+  }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function uname() { try { return (window.state && state.username) || ''; } catch (e) { return ''; } }
+
+  /* ---------- tokoh ---------- */
+  function wajah(ap, bg) { try { return MTFace.svg(ap, { bgColors: bg || ['#3a2a1a', '#140e08'] }); } catch (e) { return ''; } }
+  function apOf(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
+  // Pembicara kartu mengikuti NASKAH §6 (nama gubernur tiap pulau). Nama di game (NPC syahbandar) tidak semuanya sama dengan NASKAH,
+  // jadi wajah dipakai ulang dari tokoh yang sudah ada (Sv, Raja Minyak) atau dari NPC panel bila namanya memang sama.
+  var PEMBICARA = {
+    sunda_empire: { nama: 'Mak Ijah', ap: function () { return apOf('mak-ijah-sunda', 'syahbandar', 1, { age: 0.8, head: 'none' }); } },
+    joungjava: { nama: 'Bang Udin' },
+    bjorneo: { nama: 'Daeng Sore', ap: function () { return apOf('daeng-sore-toogood', 'lapau', 0, { age: 0.65, facial: 2 }); } },
+    skitraw: { nama: 'Mbok Sri' },
+    toogood: { nama: 'zafachmie', ap: function () { return apOf('zafachmie-toogood', 'kapten', 0, { age: 0.5, head: 'kapten', outfit: 'mantel' }); } },
+    ikn: { nama: 'Mama Yuli' },
+    paradiso: { nama: 'Teh Euis', ap: function () { return apOf('teh-euis-toogood', 'tukang', 1, { age: 0.6, head: 'none' }); } },
+    marie_regal: { nama: 'Ratu Marlya', ap: function () { return apOf('ratu-marlya-regal', 'syahbandar', 1, { age: 0.42, head: 'none', outfit: 'kebaya' }); } }
+  };
+  function tokoh() {
+    var c = cid(), nm = (state.city && state.city.Name) || '';
+    try {
+      var p = PEMBICARA[c];
+      if (p) return { nama: p.nama, gelar: 'Gubernur' + (nm ? ' · ' + nm : ''), wajah: wajah(p.ap ? p.ap() : npc_('syahbandar').ap) };
+      var n = npc_('syahbandar');                                   // Laut Jauh: ketua balai setempat
+      return { nama: n.name, gelar: String(n.title || '').replace(/&amp;/g, '&'), wajah: wajah(n.ap) };
+    } catch (e) { return { nama: PEMBICARA[c] ? PEMBICARA[c].nama : 'Ketua Balai', gelar: '', wajah: '' }; }
+  }
+
+  /* ---------- panel & server ---------- */
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.jb-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'jb-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function bukaModal(title, sub) {
+    currentPanel = null; setModal_(panelHeader_('scroll', title, sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) closeModal(); } catch (e) { } }
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {};
+      if (r.q && window.state && state.jd) state.jd.q = r.q;
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[JDB1]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) fail(m); else showToast(m, 'error');
+    }).api_jd.apply(null, args);
+  }
+
+  /* ---------- kartu ---------- */
+  function halaman11() { return MARE[cid()] ? ['<p>' + (GUB[cid()] || '') + '</p>', P2, P3] : [J1, J2]; }
+  function kartu11(w) {
+    S5Kartu.buka({ id: 'jd-b1-1-' + cid(), host: w, tokoh: tokoh(), halaman: halaman11(), petunjuk: HINT11, tutup: true,
+      onTutup: function () { segar(); tutupKosong(); } });
+  }
+  function kartu13(w) {
+    var q = q_(), tunggu = q && !q.bab2;
+    S5Kartu.buka({ id: 'jd-b1-3', host: w, tokoh: tokoh(), halaman: [K13_1, K13_2 + (tunggu ? '<p class="muted small">' + TUNGGU + '</p>' : '')],
+      petunjuk: HINT13, tutup: true,
+      onTutup: function () {
+        call(['dengar'], function () { segar(); tutupKosong(); }, function (m) { showToast(m, 'error'); tutupKosong(); });
+      } });
+  }
+  function mulai11(w, tombol) {
+    call(['mulai'], function () { if (tombol) tombol.remove(); kartu11(w); },
+      function (m) { showToast(m, 'error'); try { w.querySelector('button').disabled = false; } catch (e) { } });
+  }
+
+  /* ---------- jurnal (samar, tanpa nama kota) + tombol di panel Misi ---------- */
+  function jurnal(q) {
+    var prog = '<span class="jb-prog">Layar kelabu yang tumbang: ' + (q.poin || 0) + ' dari ' + (q.target || 0) + '.</span>';
+    if (q.step <= 1) return '<div class="jb-jurnal"><b>Papan Buruan</b>' + HINT11 + prog + '</div>';
+    if (q.step === 2) return '<div class="jb-jurnal"><b>Papan Buruan</b>' + prog + '<span>Lingkaran luar sudah runtuh. Singgahlah di pelabuhan: ada kabar menunggumu.</span></div>';
+    return '<div class="jb-jurnal"><b>Papan Buruan</b>' + HINT13 + (q.bab2 ? '' : '<span class="jb-tunggu">' + TUNGGU + '</span>') + '</div>';
+  }
+  function dekor() {
+    if (!aktif() || !docked()) return;
+    var q = q_(), html = '', aksi = '';
+    if (!q.peserta) { if (q.boleh && kotaBab1()) aksi = 'mulai'; }
+    else { html = jurnal(q); if (q.step === 2 && kotaBab1()) aksi = 'dengar'; }
+    if (!html && !aksi) return;
+    var w = host(); if (!w) return;
+    if (html) w.insertAdjacentHTML('beforeend', html);
+    if (!aksi) return;
+    var d = document.createElement('div'); d.className = 'jb-btn';
+    d.innerHTML = '<button class="btn btn-gold" type="button">' + (aksi === 'mulai' ? 'Dengar kabar dari utara' : 'Dengar kabar lanjutan') + '</button>';
+    w.appendChild(d);
+    d.querySelector('button').addEventListener('click', function () {
+      au('page'); this.disabled = true;
+      if (aksi === 'mulai') mulai11(w, d); else { d.remove(); kartu13(w); }
+    });
+  }
+  wrap_('setModal_', function () { if (currentPanel === 'tasks') try { dekor(); } catch (e) { console.warn('[JDB1]', e); } });
+
+  /* ---------- 1.3 otomatis: kartu dari gubernur / ketua balai tempat pemain merapat (sekali per kota per sesi) ---------- */
+  var sudahOtomatis = {};
+  function sibuk() {
+    if (modalTerbuka() || document.querySelector('.qt-cine') || S5Kartu.aktif()) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() {
+    if (!aktif() || !docked() || !kotaBab1()) return;
+    var q = q_(); if (!q || !q.peserta || q.step !== 2 || sibuk()) return;
+    var k = uname() + ':' + cid(); if (sudahOtomatis[k]) return;
+    sudahOtomatis[k] = 1;
+    var w = bukaModal('Kabar dari utara', (state.city && state.city.Name) || '');
+    if (w) kartu13(w);
+  }
+  wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[JDB1]', e); } });
+
+  return { dekor: dekor, cek: cek, halaman11: halaman11, jurnal: jurnal, GUB: GUB };
+})();
+</script>
