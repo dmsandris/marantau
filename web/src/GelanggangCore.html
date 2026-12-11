@@ -1,0 +1,407 @@
+<script>
+/* DIBUAT oleh tools/sync-gelanggang.js dari deploy/selfhost/war/core/. JANGAN diedit di sini. */
+/* ---- core/sim.js ---- */
+/* =====================================================================
+ * Server Gelanggang · inti simulasi MURNI (Fase B' prototipe)
+ *   Tanpa I/O, tanpa jam: step(S, inputs, dt) hanya bergantung pada S dan rng bibit (mulberry32).
+ *   Dipakai server (Node, module.exports) dan klien untuk prediksi (window.WarCore, lewat tools/sync-gelanggang.js).
+ *   Rancangan: claude/KONSEP-Murka-Jhonpeace-Dandy-Lanjutan.md §11.2; War of Captains §10.
+ *
+ *   Satuan dunia: 1 unit ~ 1 sisi kapal; tick 20 Hz (DT = 0,05 dtk).
+ *   Masukan klien HANYA kendali (kemudi, layar, tembak kiri/kanan), tidak pernah posisi, damage, atau stat.
+ *   Pagar bawaan: laju belok dan kecepatan dibatasi stat kapal beku, laju tembak = reload, layar berubah bertahap,
+ *   dan server mengonsumsi tepat satu masukan per tick (lihat ruang.js), jadi tak ada "lompat jarak" ataupun speedhack.
+ * ===================================================================== */
+(function (root, fac) {
+  if (typeof module === 'object' && module.exports) module.exports = fac();
+  else root.WarCore = fac();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var C = Object.freeze({
+    DT: 0.05,            // dtk per tick (20 Hz)
+    KIRIM_TIAP: 2,       // snapshot tiap 2 tick (10 Hz)
+    ARENA_R: 900,        // jari-jari arena
+    SHIP_R: 14,          // jari-jari tabrak kapal
+    BALL_R: 3,
+    BALL_V: 260,         // laju peluru (unit/dtk)
+    BALL_LIFE: 1.4,      // umur peluru (dtk) => jangkauan ±364
+    VOLLEY: 3,           // peluru per salvo
+    VOLLEY_GAP: 0.16,    // sudut antar peluru (rad)
+    SPREAD: 0.04,        // sebaran acak (rad)
+    SAIL_RATE: 0.5,      // perubahan layar per dtk (0..1)
+    ACC: 22,             // percepatan (unit/dtk^2)
+    TURN_MIN: 0.35,      // belok minimal saat diam (bagian dari laju belok penuh)
+    SPAWN_R: 620
+  });
+
+  var KFG = Object.freeze({  // stat kapal bawaan prototipe; Fase F menggantinya dengan game.jd_cfg_kapal (kapal asli)
+    hp: 3000, dmg: 88, vmax: 55, turn: 0.9, reload: 2.6, ammo: 200
+  });
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function wrap(a) { var p = Math.PI * 2; a = a % p; if (a > Math.PI) a -= p; else if (a < -Math.PI) a += p; return a; }
+  function ang(a, b) { return wrap(a - b); }
+
+  // Masukan dibersihkan: apa pun yang dikirim klien, hasilnya selalu dalam batas.
+  function bersih(i) {
+    i = i || {};
+    var t = +i.t, s = +i.s;
+    return {
+      q: (i.q | 0),
+      t: isFinite(t) ? clamp(t, -1, 1) : 0,
+      s: isFinite(s) ? clamp(s, 0, 1) : 0,
+      l: !!i.l, r: !!i.r
+    };
+  }
+
+  function cfgBersih(c) {
+    c = c || {};
+    function n(v, d, lo, hi) { v = +v; return isFinite(v) ? clamp(v, lo, hi) : d; }
+    return {
+      hp: n(c.hp, KFG.hp, 100, 20000), dmg: n(c.dmg, KFG.dmg, 1, 2000), vmax: n(c.vmax, KFG.vmax, 10, 120),
+      turn: n(c.turn, KFG.turn, 0.2, 2), reload: n(c.reload, KFG.reload, 0.5, 20), ammo: n(c.ammo, KFG.ammo, 0, 9999) | 0
+    };
+  }
+
+  // Bagian gerak + reload: SATU fungsi untuk server dan prediksi klien.
+  function stepShip(sh, inp, dt) {
+    var cf = sh.cfg, mx = C.SAIL_RATE * dt, ds = inp.s - sh.sail;
+    sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
+    var ma = C.ACC * dt, dv = cf.vmax * sh.sail - sh.v;
+    sh.v += dv > ma ? ma : dv < -ma ? -ma : dv;
+    sh.h = wrap(sh.h + inp.t * cf.turn * (C.TURN_MIN + (1 - C.TURN_MIN) * (sh.v / cf.vmax)) * dt);
+    sh.x += Math.cos(sh.h) * sh.v * dt;
+    sh.y += Math.sin(sh.h) * sh.v * dt;
+    var d = Math.sqrt(sh.x * sh.x + sh.y * sh.y), lim = C.ARENA_R - C.SHIP_R;
+    if (d > lim) { var k = lim / d; sh.x *= k; sh.y *= k; sh.v *= 0.6; }
+    sh.rl0 = sh.rl0 > dt ? sh.rl0 - dt : 0;
+    sh.rl1 = sh.rl1 > dt ? sh.rl1 - dt : 0;
+  }
+
+  /* peserta: [{slot, tim, nama, bot, cfg}], dikembalikan S dengan kapal diletakkan di tepi arena, menghadap tengah.
+   *   tim 0 di kiri, tim 1 di kanan; 3+ tim tersebar melingkar. */
+  function buat(seed, peserta, durasi) {
+    var tims = [], ships = [];
+    peserta.forEach(function (p) { if (tims.indexOf(p.tim) < 0) tims.push(p.tim); });
+    tims.sort(function (a, b) { return a - b; });
+    var perTim = {};
+    peserta.forEach(function (p) { perTim[p.tim] = (perTim[p.tim] || 0) + 1; });
+    var urut = {};
+    peserta.forEach(function (p) {
+      var ti = tims.indexOf(p.tim), n = perTim[p.tim], k = urut[p.tim] = (urut[p.tim] || 0) + 1;
+      var dasar = tims.length === 2 ? (ti === 0 ? Math.PI : 0) : (ti / tims.length) * Math.PI * 2;
+      var buka = n > 1 ? (k - 1 - (n - 1) / 2) * Math.min(0.42, 1.6 / n) : 0;
+      var a = wrap(dasar + buka), cf = cfgBersih(p.cfg);
+      ships.push({
+        slot: p.slot, tim: p.tim, nama: p.nama || '', bot: !!p.bot, cfg: cf,
+        x: Math.cos(a) * C.SPAWN_R, y: Math.sin(a) * C.SPAWN_R, h: wrap(a + Math.PI), v: 0, sail: 0.5,
+        hp: cf.hp, rl0: 0, rl1: 0, ammo: cf.ammo, hidup: true,
+        dmg: 0, kena: 0, tenggelamkan: 0, tenggelamTick: -1, ack: 0
+      });
+    });
+    return {
+      tick: 0, seed: seed | 0, rng: mulberry32(seed | 0), ships: ships, bullets: [], nextB: 1,
+      durasi: durasi || 300, over: null, ev: []
+    };
+  }
+
+  function bySlot(S, slot) {
+    for (var i = 0; i < S.ships.length; i++) if (S.ships[i].slot === slot) return S.ships[i];
+    return null;
+  }
+
+  function tembak(S, sh, sisi) {
+    if (sh.ammo <= 0) return;
+    sh.ammo -= 1;
+    if (sisi === 0) sh.rl0 = sh.cfg.reload; else sh.rl1 = sh.cfg.reload;
+    var base = sh.h + (sisi === 0 ? -Math.PI / 2 : Math.PI / 2);
+    for (var j = 0; j < C.VOLLEY; j++) {
+      var a = base + (j - (C.VOLLEY - 1) / 2) * C.VOLLEY_GAP + (S.rng() - 0.5) * 2 * C.SPREAD;
+      S.bullets.push({
+        id: S.nextB++, x: sh.x + Math.cos(base) * 10, y: sh.y + Math.sin(base) * 10,
+        vx: Math.cos(a) * C.BALL_V + Math.cos(sh.h) * sh.v, vy: Math.sin(a) * C.BALL_V + Math.sin(sh.h) * sh.v,
+        life: C.BALL_LIFE, own: sh.slot, tim: sh.tim, dmg: sh.cfg.dmg
+      });
+    }
+    S.ev.push(['f', sh.slot, sisi]);
+  }
+
+  // jarak titik (px,py) ke segmen (ax,ay)-(bx,by)
+  function jarakSeg(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var cx = ax + dx * t - px, cy = ay + dy * t - py;
+    return Math.sqrt(cx * cx + cy * cy);
+  }
+
+  /* Satu tick. inputs: {slot: masukan}. Mengembalikan S (diubah di tempat). */
+  function step(S, inputs, dt) {
+    dt = dt || C.DT;
+    if (S.over) return S;
+    S.ev = [];
+    var i, j, sh;
+    for (i = 0; i < S.ships.length; i++) {
+      sh = S.ships[i];
+      if (!sh.hidup) continue;
+      var inp = bersih(inputs[sh.slot]);
+      stepShip(sh, inp, dt);
+      if (inp.l && sh.rl0 <= 0) tembak(S, sh, 0);
+      if (inp.r && sh.rl1 <= 0) tembak(S, sh, 1);
+    }
+    // tabrakan kapal: saling dorong (tanpa damage)
+    for (i = 0; i < S.ships.length; i++) {
+      var a = S.ships[i]; if (!a.hidup) continue;
+      for (j = i + 1; j < S.ships.length; j++) {
+        var b = S.ships[j]; if (!b.hidup) continue;
+        var dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, m = C.SHIP_R * 2;
+        if (d2 < m * m) {
+          var d = Math.sqrt(d2) || 0.001, p = (m - d) / 2, nx = dx / d, ny = dy / d;
+          a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+        }
+      }
+    }
+    // peluru
+    var sisa = [];
+    for (i = 0; i < S.bullets.length; i++) {
+      var bl = S.bullets[i], ox = bl.x, oy = bl.y;
+      bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.life -= dt;
+      var kena = null, tmin = 1e9;
+      for (j = 0; j < S.ships.length; j++) {
+        sh = S.ships[j];
+        if (!sh.hidup || sh.tim === bl.tim) continue;
+        var dj = jarakSeg(sh.x, sh.y, ox, oy, bl.x, bl.y);
+        if (dj <= C.SHIP_R + C.BALL_R) {
+          var dd = (sh.x - ox) * (sh.x - ox) + (sh.y - oy) * (sh.y - oy);
+          if (dd < tmin) { tmin = dd; kena = sh; }
+        }
+      }
+      if (kena) {
+        var asli = kena.hp, nyata = Math.min(bl.dmg, asli), pem = bySlot(S, bl.own);
+        kena.hp = asli - nyata; kena.kena += nyata;
+        if (pem) pem.dmg += nyata;
+        S.ev.push(['h', kena.slot, bl.own, Math.round(nyata)]);
+        if (kena.hp <= 0) {
+          kena.hidup = false; kena.v = 0; kena.tenggelamTick = S.tick + 1;
+          if (pem) pem.tenggelamkan += 1;
+          S.ev.push(['x', kena.slot, bl.own]);
+        }
+      } else if (bl.life > 0) sisa.push(bl);
+    }
+    S.bullets = sisa;
+    S.tick += 1;
+    // akhir laga: tinggal satu tim, atau waktu habis (menang = sisa HP tim terbesar; seri = -1)
+    var hidupTim = {}, nTim = 0, hpTim = {};
+    for (i = 0; i < S.ships.length; i++) {
+      sh = S.ships[i];
+      hpTim[sh.tim] = (hpTim[sh.tim] || 0) + (sh.hidup ? sh.hp : 0);
+      if (sh.hidup && !hidupTim[sh.tim]) { hidupTim[sh.tim] = 1; nTim++; }
+    }
+    if (nTim <= 1) {
+      var mn = -1; for (var k in hidupTim) mn = +k;
+      S.over = { tim: mn, why: 'tenggelam' };
+    } else if (S.tick * dt >= S.durasi) {
+      var best = -1, bv = -1, seri = false;
+      for (var t in hpTim) { if (hpTim[t] > bv) { bv = hpTim[t]; best = +t; seri = false; } else if (hpTim[t] === bv) seri = true; }
+      S.over = { tim: seri ? -1 : best, why: 'waktu' };
+    }
+    return S;
+  }
+
+  /* Potret untuk satu penerima: kapal [slot,x,y,h,v,sail,hp,rl0,rl1,hidup,ammo], peluru [id,x,y,vx,vy,life,own], ack. */
+  function r1(x) { return Math.round(x * 10) / 10; }
+  function r3(x) { return Math.round(x * 1000) / 1000; }
+  function potret(S, ack) {
+    var sh = [], b = [], i;
+    for (i = 0; i < S.ships.length; i++) {
+      var s = S.ships[i];
+      sh.push([s.slot, r1(s.x), r1(s.y), r3(s.h), r1(s.v), r3(s.sail), Math.round(s.hp), r1(s.rl0), r1(s.rl1), s.hidup ? 1 : 0, s.ammo]);
+    }
+    for (i = 0; i < S.bullets.length; i++) {
+      var q = S.bullets[i];
+      b.push([q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own]);
+    }
+    return { t: 's', k: S.tick, a: ack | 0, sh: sh, b: b, ev: S.ev };
+  }
+
+  return {
+    C: C, KFG: KFG, mulberry32: mulberry32, clamp: clamp, wrap: wrap, ang: ang, bersih: bersih, cfgBersih: cfgBersih,
+    stepShip: stepShip, buat: buat, step: step, potret: potret, bySlot: bySlot
+  };
+});
+
+/* ---- core/bot.js ---- */
+/* Server Gelanggang · AI sederhana (kapal bot server dan klien bot uji beban).
+ * putuskan(me, ships) -> {t, s, l, r}. Deterministik: tanpa acak. Murni: tidak menyentuh jam atau I/O. */
+(function (root, fac) {
+  if (typeof module === 'object' && module.exports) module.exports = fac(require('./sim'));
+  else root.WarBot = fac(root.WarCore);
+})(typeof self !== 'undefined' ? self : this, function (Core) {
+  'use strict';
+  var PI2 = Math.PI / 2;
+  function putuskan(me, ships) {
+    var tgt = null, bd = 1e18, i, s;
+    for (i = 0; i < ships.length; i++) {
+      s = ships[i];
+      if (!s.hidup || s.tim === me.tim) continue;
+      var d2 = (s.x - me.x) * (s.x - me.x) + (s.y - me.y) * (s.y - me.y);
+      if (d2 < bd) { bd = d2; tgt = s; }
+    }
+    if (!tgt) return { t: 0, s: 0.5, l: false, r: false };
+    // bidik titik depan sasaran (waktu terbang peluru), supaya orbit tidak terus meleset
+    var tf = Math.sqrt(bd) / Core.C.BALL_V;
+    var px = tgt.x + Math.cos(tgt.h) * tgt.v * tf, py = tgt.y + Math.sin(tgt.h) * tgt.v * tf;
+    var dx = px - me.x, dy = py - me.y, d = Math.sqrt(dx * dx + dy * dy), b = Math.atan2(dy, dx);
+    var sisi = Math.abs(Core.ang(b, me.h - PI2)) < Math.abs(Core.ang(b, me.h + PI2)) ? 0 : 1;
+    var campur = Core.clamp((d - 260) / 200, 0, 1);
+    var want = b + (sisi === 0 ? PI2 : -PI2) * (1 - campur);
+    if (Math.sqrt(me.x * me.x + me.y * me.y) > 740) want = Math.atan2(-me.y, -me.x);
+    var t = Core.clamp(Core.ang(want, me.h) * 2.5, -1, 1);
+    var aim = Core.ang(b, me.h + (sisi === 0 ? -PI2 : PI2));
+    var ok = Math.abs(aim) < 0.3 && d < 330;
+    return { t: t, s: d < 120 ? 0.5 : 1, l: ok && sisi === 0 && me.rl0 <= 0, r: ok && sisi === 1 && me.rl1 <= 0 };
+  }
+  return { putuskan: putuskan };
+});
+
+/* ---- core/klien.js ---- */
+/* Server Gelanggang · jaringan sisi klien (prediksi, rekonsiliasi, interpolasi). Murni: jam disuntikkan lewat argumen.
+ * Dipakai peramban (window.WarKlien, lewat tools/sync-gelanggang.js) dan klien bot uji beban (tools/war-beban.js).
+ *   - masukan(inp)  : dipanggil 20x/dtk; memajukan kapal sendiri lokal dengan inti yang sama dengan server, mengembalikan pesan kirim
+ *                     (3 masukan terakhir bertumpuk, supaya kehilangan paket tidak membuat server kehabisan masukan).
+ *   - terima(msg, nowMs): snapshot 10 Hz -> rekonsiliasi (reset ke posisi resmi + putar ulang masukan yang belum di-ack).
+ *   - lihat(nowMs)  : pandangan untuk digambar; kapal lain diinterpolasi 100 ms ke belakang.
+ */
+(function (root, fac) {
+  if (typeof module === 'object' && module.exports) module.exports = fac(require('./sim'));
+  else root.WarKlien = fac(root.WarCore);
+})(typeof self !== 'undefined' ? self : this, function (Core) {
+  'use strict';
+  var C = Core.C, TICK_MS = C.DT * 1000, INTERP_TICK = 2, LOMPAT = 60;
+
+  function Klien(opt) {
+    this.you = opt.you;
+    this.meta = {};
+    for (var i = 0; i < opt.ships.length; i++) this.meta[opt.ships[i].slot] = opt.ships[i];
+    this.cfg = Core.cfgBersih(opt.cfg);
+    this.own = null;
+    this.seq = 0; this.ack = 0; this.pending = [];
+    this.buf = [];
+    this.offs = [];
+    this.off = null;
+    this.viewOff = { x: 0, y: 0 };
+    this.lastLihat = null;
+    this.evq = [];
+    this.stat = { snap: 0, n: 0, lompat: 0, maks: 0, corr: [], terlambat: 0 };
+  }
+
+  function langkah(sh, inp) {
+    Core.stepShip(sh, inp, C.DT);
+    if (inp.l && sh.rl0 <= 0 && sh.ammo > 0) { sh.rl0 = sh.cfg.reload; sh.ammo -= 1; }
+    if (inp.r && sh.rl1 <= 0 && sh.ammo > 0) { sh.rl1 = sh.cfg.reload; sh.ammo -= 1; }
+  }
+
+  Klien.prototype.masukan = function (inp) {
+    if (!this.own) return null;
+    var bi = Core.bersih(inp); bi.q = ++this.seq;
+    if (this.own.hidup) langkah(this.own, bi);
+    this.pending.push(bi);
+    if (this.pending.length > 60) this.pending.shift();
+    var n = this.pending.length, kirim = this.pending.slice(Math.max(0, n - 3)).map(function (p) {
+      return { q: p.q, t: p.t, s: p.s, l: p.l ? 1 : 0, r: p.r ? 1 : 0 };
+    });
+    return { t: 'in', i: kirim };
+  };
+
+  Klien.prototype.terima = function (m, nowMs) {
+    if (m.t !== 's') return;
+    var peta = {}, i;
+    for (i = 0; i < m.sh.length; i++) peta[m.sh[i][0]] = m.sh[i];
+    this.buf.push({ k: m.k, sh: peta, b: m.b });
+    if (m.ev && m.ev.length) { for (i = 0; i < m.ev.length; i++) this.evq.push(m.ev[i]); if (this.evq.length > 200) this.evq.splice(0, this.evq.length - 200); }
+    if (this.buf.length > 20) this.buf.shift();
+    this.offs.push(nowMs - m.k * TICK_MS);
+    if (this.offs.length > 40) this.offs.shift();
+    var mn = this.offs[0]; for (i = 1; i < this.offs.length; i++) if (this.offs[i] < mn) mn = this.offs[i];
+    this.off = mn;
+    var me = peta[this.you];
+    if (!me) return;
+    var lama = this.own, hid = !!me[9];
+    var baru = {
+      cfg: this.cfg, slot: this.you, x: me[1], y: me[2], h: me[3], v: me[4], sail: me[5], hp: me[6], rl0: me[7], rl1: me[8],
+      hidup: hid, ammo: me[10]
+    };
+    this.ack = m.a;
+    while (this.pending.length && this.pending[0].q <= this.ack) this.pending.shift();
+    if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i]);
+    if (lama) {
+      var ex = lama.x - baru.x, ey = lama.y - baru.y, err = Math.sqrt(ex * ex + ey * ey);
+      this.stat.n += 1; this.stat.corr.push(err); if (this.stat.corr.length > 6000) this.stat.corr.shift();
+      if (err > this.stat.maks) this.stat.maks = err;
+      if (err > LOMPAT) { this.stat.lompat += 1; this.viewOff.x = 0; this.viewOff.y = 0; }
+      else { this.viewOff.x += ex; this.viewOff.y += ey; }
+    }
+    this.own = baru;
+  };
+
+  // Pandangan untuk digambar pada waktu lokal nowMs.
+  Klien.prototype.lihat = function (nowMs) {
+    if (this.off === null || !this.buf.length) return null;
+    var rt = (nowMs - this.off) / TICK_MS - INTERP_TICK, b = this.buf, a0 = null, a1 = null, i;
+    for (i = 0; i < b.length; i++) { if (b[i].k <= rt) a0 = b[i]; if (b[i].k >= rt) { a1 = b[i]; break; } }
+    var last = b[b.length - 1];
+    if (!a0) a0 = b[0];
+    if (!a1) a1 = last;
+    var f = a1.k > a0.k ? Core.clamp((rt - a0.k) / (a1.k - a0.k), 0, 1) : 0, ships = [];
+    var ekstra = a1 === a0 ? Core.clamp(rt - a0.k, 0, 4) * C.DT : 0;
+    for (var slot in a1.sh) {
+      var q = a1.sh[slot], p = a0.sh[slot] || q, m = this.meta[slot] || {};
+      var s = {
+        slot: +slot, tim: m.tim, nama: m.nama, bot: m.bot,
+        x: p[1] + (q[1] - p[1]) * f, y: p[2] + (q[2] - p[2]) * f, h: Core.wrap(p[3] + Core.wrap(q[3] - p[3]) * f),
+        v: q[4], sail: q[5], hp: q[6], rl0: q[7], rl1: q[8], hidup: !!q[9], ammo: q[10], hpMaks: m.hpMaks || q[6]
+      };
+      if (ekstra) { s.x += Math.cos(s.h) * s.v * ekstra; s.y += Math.sin(s.h) * s.v * ekstra; }
+      ships.push(s);
+    }
+    var dtv = this.lastLihat === null ? 0 : (nowMs - this.lastLihat) / 1000;
+    this.lastLihat = nowMs;
+    var pk = Math.pow(0.0005, dtv);   // viewOff meluruh ~ 130 ms
+    this.viewOff.x *= pk; this.viewOff.y *= pk;
+    var saya = null;
+    if (this.own) {
+      saya = {
+        slot: this.you, tim: (this.meta[this.you] || {}).tim, nama: (this.meta[this.you] || {}).nama, hpMaks: this.cfg.hp,
+        x: this.own.x + this.viewOff.x, y: this.own.y + this.viewOff.y, h: this.own.h, v: this.own.v, sail: this.own.sail,
+        hp: this.own.hp, rl0: this.own.rl0, rl1: this.own.rl1, hidup: this.own.hidup, ammo: this.own.ammo
+      };
+      for (i = 0; i < ships.length; i++) if (ships[i].slot === this.you) { ships[i] = saya; break; }
+    }
+    var peluru = [], dt2 = Math.max(0, (rt + INTERP_TICK - last.k)) * C.DT;
+    for (i = 0; i < last.b.length; i++) {
+      var q2 = last.b[i], lf = q2[5] - dt2;
+      if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6] });
+    }
+    return { tick: rt, ships: ships, bullets: peluru, me: saya };
+  };
+
+  // kejadian baru sejak panggilan terakhir: ['f', slot, sisi] · ['h', korban, penembak, dmg] · ['x', korban, penembak]
+  Klien.prototype.ambilKejadian = function () { var e = this.evq; this.evq = []; return e; };
+
+  Klien.prototype.ringkas = function () {
+    var c = this.stat.corr.slice().sort(function (a, b) { return a - b; }), n = c.length;
+    function pc(p) { return n ? c[Math.min(n - 1, Math.floor(n * p))] : 0; }
+    return { snapshot: this.stat.n, p50: pc(0.5), p99: pc(0.99), maks: this.stat.maks, lompat: this.stat.lompat };
+  };
+
+  return { Klien: Klien, langkah: langkah, TICK_MS: TICK_MS };
+});
+</script>

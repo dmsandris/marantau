@@ -66,6 +66,15 @@ begin
   end if;
 end $$;
 
+-- 0166 Server Gelanggang: role mt_war hanya boleh memanggil empat fungsi game.war_* (pola 0132)
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'mt_war') and to_regprocedure('game.war_heartbeat(text,bigint[])') is not null then
+    grant usage on schema game to mt_war;
+    grant execute on function game.war_heartbeat(text,bigint[]), game.war_laga_ambil(bigint), game.war_simpan_hp(bigint,bigint,int), game.war_selesai(bigint,jsonb) to mt_war;
+  end if;
+end $$;
+
 -- 0144 Raja Minyak: batas pesan Realtime. Bawaan self-host 100 pesan/dtk untuk SELURUH server
 -- (kirim + terima). Tempur 8 kapten menembusnya ("MessagePerSecondRateLimitReached", 8 Des 2026),
 -- siaran posisi berhenti dan kapten lain tampak diam. Naikkan; Realtime perlu restart agar terbaca.

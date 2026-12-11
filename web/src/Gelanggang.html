@@ -1,0 +1,268 @@
+<style>
+  #gelOv { position: fixed; inset: 0; z-index: 8995; background: #061018; color: #e8eef2; font: 14px/1.4 system-ui, sans-serif; display: none; touch-action: none; user-select: none; }
+  #gelOv.on { display: block; }
+  #gelOv .gel-x { position: absolute; top: 8px; right: 10px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #4a6272; background: #0b1a24; color: #e8eef2; font-size: 20px; cursor: pointer; }
+  #gelLobi { position: absolute; inset: 0; overflow: auto; padding: 18px 16px 40px; display: none; }
+  #gelLobi h2 { margin: 0 0 4px; font-size: 20px; }
+  #gelLobi .gel-kotak { max-width: 520px; margin: 14px auto; padding: 14px; border: 1px solid #284050; border-radius: 10px; background: #0b1a24; }
+  #gelLobi button { padding: 9px 14px; margin: 4px 6px 4px 0; border-radius: 8px; border: 1px solid #4a6272; background: #12303f; color: #e8eef2; font-size: 14px; cursor: pointer; }
+  #gelLobi button.gel-utama { background: #1b6e5a; border-color: #2fa88a; }
+  #gelLobi input { width: 64px; padding: 7px; border-radius: 6px; border: 1px solid #4a6272; background: #061018; color: #e8eef2; }
+  #gelLobi .gel-kecil { color: #8aa2b2; font-size: 12px; }
+  #gelCv { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  #gelHasil { position: absolute; inset: 0; display: none; overflow: auto; background: rgba(6,16,24,.94); padding: 20px 14px; }
+  #gelHasil table { margin: 10px auto; border-collapse: collapse; min-width: 320px; }
+  #gelHasil td, #gelHasil th { padding: 5px 10px; border-bottom: 1px solid #284050; text-align: right; }
+  #gelHasil td:first-child, #gelHasil th:first-child { text-align: left; }
+  #gelKontrol { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; display: none; pointer-events: none; }
+  #gelKontrol .gel-t { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid #4a6272; background: rgba(18,48,63,.6); color: #e8eef2; font-size: 22px; pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+  #gelKontrol .gel-t.on { background: rgba(47,168,138,.7); }
+</style>
+<div id="gelOv" role="dialog" aria-label="Gelanggang">
+  <button class="gel-x" id="gelX" aria-label="Tutup">&#10005;</button>
+  <div id="gelLobi"></div>
+  <canvas id="gelCv"></canvas>
+  <div id="gelKontrol">
+    <div class="gel-t" data-k="kiri" style="left:10px;bottom:76px">&#9664;</div>
+    <div class="gel-t" data-k="kanan" style="left:84px;bottom:76px">&#9654;</div>
+    <div class="gel-t" data-k="naik" style="left:47px;bottom:6px;width:56px;height:56px">&#9650;</div>
+    <div class="gel-t" data-k="tl" style="right:84px;bottom:20px">L</div>
+    <div class="gel-t" data-k="tr" style="right:10px;bottom:20px">R</div>
+    <div class="gel-t" data-k="surut" style="right:10px;bottom:94px;width:48px;height:48px">&#9660;</div>
+  </div>
+  <div id="gelHasil"></div>
+</div>
+<script>
+/* =====================================================================
+ * Gelanggang · klien prototipe (Fase B'): lobi/antrean (polling api_war 3 dtk), WebSocket laga, prediksi + interpolasi
+ * (WarKlien dari GelanggangCore.html, kode sama dengan server), HUD sederhana, layar hasil. Tanpa hadiah.
+ * Pintu uji: tambahkan #gelanggang pada alamat, atau panggil MTGel.buka() dari konsol. Server: marantau-war (/war/ws).
+ * ===================================================================== */
+var MTGel = (function () {
+  var C = WarCore.C;
+  var ov, cv, ctx, lobiEl, hasilEl, kontrolEl;
+  var buka_ = false, pollT = null, ws = null, kl = null, meta = null, hi = null, rafId = null, inputT = null, pingT = null;
+  var tiketInfo = null, coba = 0, selesai = false, sambungUlang = 0, srvOff = 0, rtt = 0, lastLaga = 0;
+  var keys = {}, sailT = 0.5, sentuh = {}, feed = [], sedangGM = null, hasilPesan = null, lastSnapAt = 0;
+
+  function rpc(name, args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r[name].apply(r, args || []); }); }
+  function E(s) { return typeof esc_ === 'function' ? esc_(s) : String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function wsUrl(path) { var u = String((window.MT_CONFIG && MT_CONFIG.supabaseUrl) || location.origin).replace(/\/+$/, ''); return u.replace(/^http/, 'ws') + path; }
+
+  function pasang() {
+    if (ov) return;
+    ov = document.getElementById('gelOv'); cv = document.getElementById('gelCv'); ctx = cv.getContext('2d');
+    lobiEl = document.getElementById('gelLobi'); hasilEl = document.getElementById('gelHasil'); kontrolEl = document.getElementById('gelKontrol');
+    document.getElementById('gelX').onclick = tutup;
+    window.addEventListener('resize', ukur);
+    window.addEventListener('keydown', function (e) { if (!buka_ || !ws) return; keys[e.code] = true; if (/^(Arrow|Space|Key[WASDQEJL])/.test(e.code)) e.preventDefault(); });
+    window.addEventListener('keyup', function (e) { keys[e.code] = false; });
+    Array.prototype.forEach.call(kontrolEl.querySelectorAll('.gel-t'), function (b) {
+      var k = b.getAttribute('data-k');
+      function on(e) { e.preventDefault(); sentuh[k] = true; b.classList.add('on'); }
+      function off(e) { e.preventDefault(); sentuh[k] = false; b.classList.remove('on'); }
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+    });
+  }
+  function ukur() { if (!cv) return; var d = window.devicePixelRatio || 1; cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }
+
+  /* ---------------- buka / tutup ---------------- */
+  function buka() {
+    pasang(); buka_ = true; ov.classList.add('on'); selesai = false; hasilPesan = null; hasilEl.style.display = 'none';
+    tampilLobi(); poll();
+  }
+  function tutup() {
+    buka_ = false; if (ov) ov.classList.remove('on');
+    clearTimeout(pollT); stopMatch(true);
+    try { rpc('api_war', ['keluar']); } catch (e) { }
+    if (location.hash === '#gelanggang') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
+  }
+
+  /* ---------------- lobi ---------------- */
+  function tampilLobi() { cv.style.display = 'none'; kontrolEl.style.display = 'none'; hasilEl.style.display = 'none'; lobiEl.style.display = 'block'; }
+  function poll() {
+    clearTimeout(pollT);
+    if (!buka_ || ws) return;
+    rpc('api_war', ['lobi']).then(function (v) {
+      if (!buka_ || ws) return;
+      if (v && v.laga && !selesai) { lastLaga = v.laga.id; return mulaiSambung(); }
+      gambarLobi(v);
+      pollT = setTimeout(poll, 3000);
+    }, function (e) { lobiEl.innerHTML = '<div class="gel-kotak">' + E(e.message || e) + '</div>'; pollT = setTimeout(poll, 5000); });
+  }
+  function gambarLobi(v) {
+    var h = '<div class="gel-kotak"><h2>Gelanggang</h2><div class="gel-kecil">Prototipe uji · laga kapten lawan kapten lewat server khusus</div>';
+    if (!v.on) h += '<p>Gelanggang belum dibuka untuk umum.</p>';
+    else if (v.antre) h += '<p>Menunggu lawan… ' + v.nAntre + ' kapten di antrean (minimal ' + v.min + ').</p><button id="gelKeluar">Keluar antrean</button>';
+    else h += '<p>' + v.nAntre + ' kapten menunggu.</p><button class="gel-utama" id="gelAntre">Masuk antrean</button>';
+    h += '</div><div class="gel-kotak" id="gelGM" style="display:none"></div>';
+    if (hasilPesan) h += '<div class="gel-kotak"><button id="gelLihatHasil">Lihat hasil laga terakhir</button></div>';
+    lobiEl.innerHTML = h;
+    var a = document.getElementById('gelAntre'), k = document.getElementById('gelKeluar'), lh = document.getElementById('gelLihatHasil');
+    if (a) a.onclick = function () { rpc('api_war', ['antre']).then(function (x) { poll(); }, function (e) { lobiEl.insertAdjacentHTML('afterbegin', '<div class="gel-kotak">' + E(e.message) + '</div>'); }); };
+    if (k) k.onclick = function () { rpc('api_war', ['keluar']).then(function () { poll(); }); };
+    if (lh) lh.onclick = function () { tampilHasil(hasilPesan); };
+    gmPanel();
+  }
+  function gmPanel() {
+    if (sedangGM === false) return;
+    rpc('api_gmWar', ['status']).then(function (s) {
+      sedangGM = true;
+      var el = document.getElementById('gelGM'); if (!el) return;
+      el.style.display = 'block';
+      var h = '<b>Panel GM</b> <span class="gel-kecil">WarOn=' + (s.on ? '1' : '0') + ' · rahasia tiket ' + (s.rahasia ? 'terpasang' : 'BELUM') + ' · maks ' + s.maks + ' laga</span><br>' +
+        '<button id="gelOn">' + (s.on ? 'Matikan' : 'Nyalakan') + ' WarOn</button> Bot <input id="gelBot" type="number" min="0" max="31" value="3"> Durasi dtk <input id="gelDur" type="number" min="30" max="1800" value="120">' +
+        '<button class="gel-utama" id="gelUji">Mulai laga uji dari antrean + bot</button>';
+      h += '<div class="gel-kecil">Antrean: ' + (s.antre.length ? s.antre.map(E).join(', ') : '(kosong)') + '</div>';
+      s.laga.forEach(function (l) { h += '<div>Laga #' + l.id + ' · ' + l.status + ' · ' + l.manusia + '/' + l.peserta + ' kapten · tick ' + l.tick + ' · hb ' + (l.hbDtk == null ? '-' : l.hbDtk + ' dtk') + ' <button data-b="' + l.id + '">Batal</button></div>'; });
+      el.innerHTML = h;
+      document.getElementById('gelOn').onclick = function () { rpc('api_gmWar', ['on', s.on ? 0 : 1]).then(function () { poll(); }); };
+      document.getElementById('gelUji').onclick = function () {
+        rpc('api_gmWar', ['uji', { bot: +document.getElementById('gelBot').value || 0, durasi: +document.getElementById('gelDur').value || 120 }]).then(function () { poll(); }, function (e) { el.insertAdjacentHTML('beforeend', '<div>' + E(e.message) + '</div>'); });
+      };
+      Array.prototype.forEach.call(el.querySelectorAll('button[data-b]'), function (b) { b.onclick = function () { rpc('api_gmWar', ['batal', +b.getAttribute('data-b')]).then(function () { poll(); }); }; });
+    }, function (e) { if (/khusus GM/i.test(e.message || '')) sedangGM = false; });
+  }
+
+  /* ---------------- sambungan laga ---------------- */
+  function mulaiSambung() {
+    lobiEl.innerHTML = '<div class="gel-kotak">Menyambung ke laga #' + lastLaga + '…</div>';
+    rpc('api_war', ['tiket']).then(function (t) { tiketInfo = t; bukaWs(); }, function (e) {
+      if (/tidak sedang berada/.test(e.message || '')) { pollT = setTimeout(poll, 1500); return; }
+      lobiEl.innerHTML = '<div class="gel-kotak">' + E(e.message || e) + '</div>'; pollT = setTimeout(poll, 4000);
+    });
+  }
+  function bukaWs() {
+    var w = new WebSocket(wsUrl(tiketInfo.ws)); ws = w; var dapatHi = false;
+    w.onopen = function () { w.send(JSON.stringify({ t: 'masuk', k: tiketInfo.tiket })); };
+    w.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      var now = Date.now();
+      if (m.t === 'hi') { dapatHi = true; coba = 0; masukMatch(m, now); }
+      else if (m.t === 's') { if (kl) kl.terima(m, now); lastSnapAt = now; }
+      else if (m.t === 'pong') { rtt = now - m.c; }
+      else if (m.t === 'akhir') { selesai = true; hasilPesan = m.hasil; stopMatch(false); tampilHasil(m.hasil); }
+      else if (m.t === 'batal') { selesai = true; stopMatch(false); tampilLobi(); lobiEl.innerHTML = '<div class="gel-kotak">Laga dibatalkan (' + E(m.alasan) + ').</div><div class="gel-kotak"><button id="gelKembali">Kembali ke lobi</button></div>'; document.getElementById('gelKembali').onclick = function () { selesai = false; poll(); }; }
+      else if (m.t === 'err') { /* tutup akan menyusul */ }
+    };
+    w.onclose = function () {
+      if (ws !== w) return;
+      ws = null;
+      if (!buka_ || selesai) return;
+      if (!dapatHi && coba < 8) { coba++; setTimeout(function () { if (buka_ && !ws) mulaiSambung(); }, 1000); return; }   // server belum mengklaim laga: coba lagi
+      if (dapatHi && sambungUlang < 6) { sambungUlang++; setTimeout(function () { if (buka_ && !ws && !selesai) mulaiSambung(); }, 800); return; }
+      stopMatch(false); tampilLobi(); lobiEl.innerHTML = '<div class="gel-kotak">Koneksi ke laga terputus.</div><div class="gel-kotak"><button id="gelKembali">Kembali ke lobi</button></div>'; document.getElementById('gelKembali').onclick = function () { poll(); };
+    };
+    w.onerror = function () { };
+  }
+  function masukMatch(m, now) {
+    hi = m; srvOff = (m.sNow || now) - now; meta = {};
+    m.ships.forEach(function (s) { meta[s.slot] = s; });
+    kl = new WarKlien.Klien({ you: m.you, ships: m.ships, cfg: m.cfg });
+    lobiEl.style.display = 'none'; cv.style.display = 'block'; kontrolEl.style.display = ('ontouchstart' in window) ? 'block' : 'none';
+    ukur(); feed = [];
+    if (!inputT) inputT = setInterval(kirimInput, WarCore.C.DT * 1000);
+    if (!pingT) pingT = setInterval(function () { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'ping', c: Date.now() })); }, 2000);
+    if (!rafId) rafId = requestAnimationFrame(gambar);
+  }
+  function stopMatch(tutupWs) {
+    clearInterval(inputT); inputT = null; clearInterval(pingT); pingT = null; if (rafId) cancelAnimationFrame(rafId); rafId = null;
+    if (tutupWs && ws) { var w = ws; ws = null; try { w.close(); } catch (e) { } }
+    kl = null; cv && (cv.style.display = 'none'); kontrolEl && (kontrolEl.style.display = 'none');
+  }
+
+  /* ---------------- masukan ---------------- */
+  function bacaKendali() {
+    var kiri = keys.ArrowLeft || keys.KeyA || sentuh.kiri, kanan = keys.ArrowRight || keys.KeyD || sentuh.kanan;
+    var naik = keys.ArrowUp || keys.KeyW || sentuh.naik, turun = keys.ArrowDown || keys.KeyS || sentuh.surut;
+    var dt = C.DT;
+    if (naik) sailT = Math.min(1, sailT + 0.6 * dt); if (turun) sailT = Math.max(0, sailT - 0.6 * dt);
+    return { t: (kanan ? 1 : 0) - (kiri ? 1 : 0), s: sailT, l: !!(keys.KeyQ || keys.KeyJ || sentuh.tl), r: !!(keys.KeyE || keys.KeyL || sentuh.tr || keys.Space) };
+  }
+  function kirimInput() {
+    if (!kl || !ws || ws.readyState !== 1) return;
+    var m = kl.masukan(bacaKendali());
+    if (m) ws.send(JSON.stringify(m));
+    var ev = kl.ambilKejadian();
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i], a, b;
+      if (e[0] === 'x') { a = meta[e[2]] || {}; b = meta[e[1]] || {}; feed.push({ t: Date.now(), s: (a.nama || '?') + ' menenggelamkan ' + (b.nama || '?') }); }
+    }
+    while (feed.length > 5) feed.shift();
+  }
+
+  /* ---------------- gambar ---------------- */
+  var WARNA = ['#3da5ff', '#ff6b5c', '#ffd166', '#7ddc8a'];
+  function gambar() {
+    rafId = requestAnimationFrame(gambar);
+    if (!kl || !cv || cv.style.display === 'none') return;
+    var d = window.devicePixelRatio || 1, W = cv.width, H = cv.height, now = Date.now();
+    var v = kl.lihat(now);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0a2a3a'; ctx.fillRect(0, 0, W, H);
+    if (!v || !v.me) { ctx.fillStyle = '#8aa2b2'; ctx.font = (16 * d) + 'px system-ui'; ctx.fillText('Menunggu data laga…', 20 * d, 40 * d); return; }
+    var skala = Math.min(W, H) / 560, cx = v.me.x, cy = v.me.y;
+    ctx.setTransform(skala, 0, 0, skala, W / 2 - cx * skala, H / 2 - cy * skala);
+    // tepi arena + kisi
+    ctx.strokeStyle = '#1d4a60'; ctx.lineWidth = 1;
+    for (var g = -1000; g <= 1000; g += 100) { ctx.beginPath(); ctx.moveTo(g, -1000); ctx.lineTo(g, 1000); ctx.moveTo(-1000, g); ctx.lineTo(1000, g); ctx.stroke(); }
+    ctx.strokeStyle = '#ff6b5c'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, C.ARENA_R, 0, 6.2832); ctx.stroke();
+    ctx.fillStyle = '#f5e9b8';
+    v.bullets.forEach(function (b) { ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, 6.2832); ctx.fill(); });
+    v.ships.forEach(function (s) {
+      var wr = WARNA[(s.tim || 0) % WARNA.length];
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.h);
+      ctx.globalAlpha = s.hidup ? 1 : 0.35;
+      ctx.fillStyle = wr; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-14, 10); ctx.lineTo(-10, 0); ctx.lineTo(-14, -10); ctx.closePath(); ctx.fill();
+      if (s.slot === kl.you) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.restore(); ctx.globalAlpha = 1;
+      if (s.hidup) {
+        ctx.fillStyle = '#0008'; ctx.fillRect(s.x - 18, s.y - 26, 36, 4);
+        ctx.fillStyle = wr; ctx.fillRect(s.x - 18, s.y - 26, 36 * Math.max(0, s.hp / (s.hpMaks || 1)), 4);
+        ctx.fillStyle = '#e8eef2'; ctx.font = '9px system-ui'; ctx.textAlign = 'center'; ctx.fillText(s.nama || '', s.x, s.y - 30);
+      }
+    });
+    // HUD
+    ctx.setTransform(d, 0, 0, d, 0, 0); ctx.textAlign = 'left';
+    var me = v.me, mx = meta[kl.you] || {}, srv = now + srvOff, sisa = (hi.mulaiMs - srv) / 1000;
+    ctx.fillStyle = '#0009'; ctx.fillRect(8, 8, 230, 92);
+    ctx.fillStyle = '#e8eef2'; ctx.font = '13px system-ui';
+    ctx.fillText((mx.nama || '') + ' · tim ' + (mx.tim + 1), 14, 26);
+    ctx.fillText('HP ' + Math.round(me.hp) + ' / ' + me.hpMaks, 14, 44);
+    ctx.fillStyle = '#284050'; ctx.fillRect(14, 50, 150, 6); ctx.fillStyle = '#7ddc8a'; ctx.fillRect(14, 50, 150 * Math.max(0, me.hp / me.hpMaks), 6);
+    var rl = kl.cfg.reload; ctx.fillStyle = '#284050'; ctx.fillRect(14, 62, 72, 6); ctx.fillRect(92, 62, 72, 6);
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(14, 62, 72 * (1 - Math.min(1, me.rl0 / rl)), 6); ctx.fillRect(92, 62, 72 * (1 - Math.min(1, me.rl1 / rl)), 6);
+    ctx.fillStyle = '#8aa2b2'; ctx.font = '11px system-ui';
+    ctx.fillText('Kiri (Q)', 14, 80); ctx.fillText('Kanan (E)', 92, 80);
+    ctx.fillText('layar ' + Math.round(me.sail * 100) + '% · peluru ' + me.ammo + ' · ping ' + Math.round(rtt) + ' ms', 14, 94);
+    var rk = kl.ringkas(); ctx.fillText('koreksi p99 ' + rk.p99.toFixed(1) + ' u · lompat ' + rk.lompat, 250, 20);
+    if (sisa > 0) { ctx.fillStyle = '#fff'; ctx.font = '48px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(sisa), innerWidth / 2, innerHeight / 2 - 60); ctx.textAlign = 'left'; }
+    else { var s2 = Math.max(0, hi.durasi - (-sisa)); ctx.fillStyle = '#e8eef2'; ctx.font = '14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.floor(s2 / 60) + ':' + ('0' + Math.floor(s2 % 60)).slice(-2), innerWidth / 2, 26); ctx.textAlign = 'left'; }
+    if (!me.hidup) { ctx.fillStyle = '#ff6b5c'; ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Kapalmu tenggelam. Menonton sampai laga selesai.', innerWidth / 2, innerHeight - 40); ctx.textAlign = 'left'; }
+    ctx.font = '12px system-ui'; ctx.fillStyle = '#e8eef2';
+    for (var i = 0; i < feed.length; i++) { if (now - feed[i].t > 8000) continue; ctx.fillText(feed[i].s, 14, 120 + i * 16); }
+    if (now - lastSnapAt > 1500 && lastSnapAt) { ctx.fillStyle = '#ff6b5c'; ctx.fillText('Koneksi tersendat…', innerWidth / 2 - 50, 50); }
+  }
+
+  /* ---------------- hasil (tanpa hadiah) ---------------- */
+  function tampilHasil(h) {
+    lobiEl.style.display = 'none'; cv.style.display = 'none'; kontrolEl.style.display = 'none';
+    var nama = {}; var tim = {}; if (hi) hi.ships.forEach(function (s) { nama[s.slot] = s.nama; tim[s.slot] = s.tim; });
+    var rows = h.peserta.slice().sort(function (a, b) { return b.dmg - a.dmg; });
+    var maks = function (k) { var m = -1, s = null; h.peserta.forEach(function (p) { if (p[k] > m) { m = p[k]; s = p.slot; } }); return m > 0 ? nama[s] || ('#' + s) : '-'; };
+    var menang = h.timMenang < 0 ? 'Seri' : 'Tim ' + (h.timMenang + 1) + ' menang';
+    var t = '<div style="max-width:560px;margin:0 auto;text-align:center"><h2 style="margin:0 0 4px">' + E(menang) + '</h2><div class="gel-kecil" style="color:#8aa2b2">' + (h.sebab === 'waktu' ? 'Waktu habis' : 'Semua kapal lawan tenggelam') + ' · ' + Math.round(h.durasiMs / 1000) + ' dtk</div>' +
+      '<p>Damage terbanyak: <b>' + E(maks('dmg')) + '</b> · Tenggelamkan terbanyak: <b>' + E(maks('tenggelamkan')) + '</b> · Tameng terbesar: <b>' + E(maks('ditahan')) + '</b></p>' +
+      '<table><tr><th>Kapten</th><th>Tim</th><th>Damage</th><th>Diterima</th><th>Tenggelamkan</th><th></th></tr>';
+    rows.forEach(function (p) { t += '<tr><td>' + E(nama[p.slot] || '#' + p.slot) + '</td><td>' + ((tim[p.slot] || 0) + 1) + '</td><td>' + p.dmg + '</td><td>' + p.ditahan + '</td><td>' + p.tenggelamkan + '</td><td>' + (p.selamat ? '✓' : '✗') + '</td></tr>'; });
+    t += '</table><button id="gelBalik" style="padding:10px 18px;border-radius:8px;border:1px solid #2fa88a;background:#1b6e5a;color:#fff;font-size:15px;cursor:pointer">Kembali ke lobi</button></div>';
+    hasilEl.innerHTML = t; hasilEl.style.display = 'block';
+    document.getElementById('gelBalik').onclick = function () { hasilEl.style.display = 'none'; selesai = false; tampilLobi(); poll(); };
+  }
+
+  /* ---------------- pintu uji: #gelanggang ---------------- */
+  function cekHash() { if (location.hash === '#gelanggang' && !buka_ && window.state && state.player) buka(); }
+  window.addEventListener('hashchange', cekHash);
+  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { if (!window.__gelCek) { window.__gelCek = true; cekHash(); } });
+  return { buka: buka, tutup: tutup, _kl: function () { return kl; } };
+})();
+</script>

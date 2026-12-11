@@ -52,6 +52,9 @@ ensure OPS_MCP_TOKEN "$(openssl rand -hex 32)"
 ensure OPS_TELEGRAM_TOKEN ""
 ensure OPS_TELEGRAM_CHAT_ID ""
 ensure MT_OPS_SANKSI_PASSWORD "$(openssl rand -hex 24)"
+# Server Gelanggang: rahasia tiket HMAC (dipakai api_war dan marantau-war) dan sandi peran DB mt_war
+ensure WAR_TIKET_SECRET "$(openssl rand -hex 32)"
+ensure MT_WAR_PASSWORD "$(openssl rand -hex 24)"
 
 chmod 600 .env
 [ -n "$added" ] && echo "Ditambahkan ke .env:$added"

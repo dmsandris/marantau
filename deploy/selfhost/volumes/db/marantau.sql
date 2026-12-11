@@ -51,3 +51,21 @@ begin
     execute 'grant execute on function game.ops_sanksi(jsonb) to mt_ops_sanksi';
   end if;
 end $$;
+
+-- Server Gelanggang (migrasi 0166): role tulis sempit, HANYA boleh memanggil fungsi game.war_* yang dipakainya.
+-- Tanpa akses tabel, tanpa BYPASSRLS. Sandi diatur post-deploy.sh (MT_WAR_PASSWORD).
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'mt_war') then
+    create role mt_war login nosuperuser nocreatedb nocreaterole noinherit;
+  end if;
+end $$;
+alter role mt_war set statement_timeout = '5s';
+alter role mt_war connection limit 4;
+do $$
+begin
+  if to_regprocedure('game.war_heartbeat(text,bigint[])') is not null then
+    execute 'grant usage on schema game to mt_war';
+    execute 'grant execute on function game.war_heartbeat(text,bigint[]), game.war_laga_ambil(bigint), game.war_simpan_hp(bigint,bigint,int), game.war_selesai(bigint,jsonb) to mt_war';
+  end if;
+end $$;
