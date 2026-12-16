@@ -141,10 +141,13 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert((await qv(A)).poin === 1 && (await qv(A)).target === 3, 'view: 1 dari 3');
   // kalah (tenggelam) tidak menambah poin
   await cfg('JdPerwiraPaksa', 'gs');
-  await tiba(A, 'sunda_empire', 'joungjava');
+  await H.sql(`delete from game.jd_cegat_hari where player_id = $1`, [A.id]);
+  const vKalah = await tiba(A, 'sunda_empire', 'joungjava');
+  assert(isJd(vKalah) && vKalah.encounter.perwira === 'gs', 'kalah: dicegat gs, pagar harian bersih: ' + JSON.stringify((await q1('select game.jd_hilang_hari($1) h, game.jd_pagar($1) p', [A.id]))));
   await H.sql(`update game.player_location set pending_encounter = pending_encounter || '{"enemyHp": 1000000, "enemyMaxHp": 1000000}'::jsonb where player_id = $1`, [A.id]);
   await H.sql(`update game.ships set condition = 1 where player_id = $1`, [A.id]);
-  // [FLAKY-11] gagal sekitar 1 dari 7 putaran (juga di main murni): "Tidak ada pertempuran yang sedang menunggu" di sini; penyebab belum diketahui
+  // [FLAKY-11] diperbaiki: serangan balasan perwira berkisar 0,7 sampai 1,3 kali, jadi kerugian dari menangVs di atas kadang sudah
+  // menyentuh pagar harian (jd_cukup = true) dan cegat tidak muncul sama sekali ("Tidak ada pertempuran..."). Pagar direset sebelum tiba dan cegatnya diperiksa.
   r = await sampai(A, () => 'reload');
   assert(r.result === 'sunk', 'kalah: sunk');
   bq = await baris(A);
