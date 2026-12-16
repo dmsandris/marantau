@@ -188,11 +188,12 @@ end $$;
 
 -- ---------------------------------------------------------------------
 -- Fungsi untuk Server Gelanggang (peran mt_war). Dicabut dari public/anon/authenticated di bawah.
+-- Keempat fungsi ini SECURITY DEFINER: peran mt_war tidak punya hak atas tabel war_*, hanya hak menjalankan fungsinya (lihat 0172).
 -- ---------------------------------------------------------------------
 -- Heartbeat: klaim laga lobi (server membuat ruang lebih awal, simulasi baru jalan di mulai_at), tandai laga mati, laporkan pembatalan.
 -- Anggapan: satu proses server. Laga 'jalan' milik server_id lain (kontainer yang sudah diganti) dianggap mati seketika.
 create or replace function game.war_heartbeat(p_server text, p_aktif bigint[]) returns jsonb
-language plpgsql as $$
+language plpgsql security definer set search_path = game, public as $$
 declare v_mulai bigint[]; v_batal bigint[]; v_aktif bigint[] := coalesce(p_aktif, '{}');
 begin
   update game.war_laga set status = 'batal_server', akhir_at = now(),
@@ -213,7 +214,7 @@ begin
 end $$;
 
 create or replace function game.war_laga_ambil(p_laga bigint) returns jsonb
-language plpgsql stable as $$
+language plpgsql stable security definer set search_path = game, public as $$
 declare l game.war_laga;
 begin
   select * into l from game.war_laga where id = p_laga;
@@ -226,7 +227,7 @@ end $$;
 
 -- Simpan kemajuan. HP global (mode jd) tidak pernah mundur: least(lama, baru).
 create or replace function game.war_simpan_hp(p_laga bigint, p_hp bigint default null, p_tick int default 0) returns jsonb
-language plpgsql as $$
+language plpgsql security definer set search_path = game, public as $$
 begin
   update game.war_laga set tick = greatest(tick, coalesce(p_tick, 0)), hb_at = now(),
     jhon_hp_awal = case when p_hp is null then jhon_hp_awal else coalesce(jhon_hp_awal, p_hp) end,
@@ -237,7 +238,7 @@ end $$;
 
 -- Hasil laga dari server. Idempotent: panggilan kedua tidak mengubah apa pun. Prototipe: tanpa hadiah.
 create or replace function game.war_selesai(p_laga bigint, p_hasil jsonb) returns jsonb
-language plpgsql as $$
+language plpgsql security definer set search_path = game, public as $$
 declare l game.war_laga; e jsonb;
 begin
   select * into l from game.war_laga where id = p_laga for update;
