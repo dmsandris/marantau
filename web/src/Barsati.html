@@ -525,13 +525,25 @@ var BX = (function () {
 
   /* ================= BABAK 2b: Titik Buta (peta malam) ================= */
   var HIDDEN_QC = ['titik_buta', 'pusaran'];
+  // Server hanya mengirim kota yang sudah dikenal pemain. Bila cache belum memuatnya, ambil ulang lalu gambar lagi.
+  var mengambilKota_ = false;
+  function ambilKota_(id, options) {
+    if (mengambilKota_) return;
+    mengambilKota_ = true;
+    google.script.run.withSuccessHandler(function (res) {
+      mengambilKota_ = false;
+      if (!res || !(res.cities || []).some(function (x) { return x.CityId === id; })) return;   // tidak ada: jangan berulang
+      setCachedCities_(res.version, res.cities);
+      if (currentPanel === 'setsail' && docked()) renderSetSailWith_(options);
+    }).withFailureHandler(function () { mengambilKota_ = false; }).api_getCities();
+  }
   function syncHiddenCities(options) {
     try {
       if (!state || !options) return;
       var ids = options.map(function (o) { return o.cityId; }), cache = (getCachedCities_() || {}).cities || [];
       HIDDEN_QC.forEach(function (id) {
         var inOpts = ids.indexOf(id) >= 0, have = !!cityById_(id);
-        if (inOpts && !have) { var c = cache.filter(function (x) { return x.CityId === id; })[0]; if (c) { state.cities = state.cities.concat([c]); state.unlocks = (state.unlocks || []).concat([id]); } }
+        if (inOpts && !have) { var c = cache.filter(function (x) { return x.CityId === id; })[0]; if (c) { state.cities = state.cities.concat([c]); state.unlocks = (state.unlocks || []).concat([id]); } else ambilKota_(id, options); }
         if (!inOpts && have && cid() !== id) { state.cities = state.cities.filter(function (x) { return x.CityId !== id; }); if (state.unlocks) state.unlocks = state.unlocks.filter(function (x) { return x !== id; }); }
       });
     } catch (e) { }
