@@ -1,0 +1,88 @@
+# Pulihkan backup VM Biznet (Google Drive, terenkripsi age) ke Supabase cloud - dipakai saat Biznet tidak bisa dihubungi.
+# MANUAL saja. Tidak mengubah DB_TARGET dan tidak memasang game: setelah hijau, ganti DB_TARGET lalu jalankan "Deploy web".
+# Secret yang dibutuhkan: SUPABASE_DB_URL, RCLONE_CONF (sudah ada), BACKUP_AGE_KEY (kunci PRIVAT age, isi file
+# marantau-backup-kunci.txt, pasang sementara dan HAPUS sesudah selesai).
+# Repo PUBLIK: dump tidak pernah jadi artifact/cache/commit; kunci dan dump hanya ada di disk runner selama run.
+name: Pulihkan ke Supabase
+on:
+  workflow_dispatch:
+    inputs:
+      konfirmasi:
+        description: 'Ketik PULIHKAN (isi game & akun di Supabase DITIMPA dengan backup)'
+        required: true
+        type: string
+      berkas:
+        description: 'Nama berkas backup di Drive (kosong = yang terbaru di marantau-backup/vps)'
+        required: false
+        type: string
+        default: ''
+      siaga:
+        description: 'Nyalakan mode pemeliharaan sesudah pulih (hanya GM yang bisa masuk)'
+        required: false
+        type: boolean
+        default: true
+permissions: { contents: read }
+concurrency: { group: pulihkan-supabase, cancel-in-progress: false }
+jobs:
+  pulihkan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: Cek masukan & secret
+        env:
+          KONF: ${{ inputs.konfirmasi }}
+          BERKAS: ${{ inputs.berkas }}
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          KEY: ${{ secrets.BACKUP_AGE_KEY }}
+          RC: ${{ secrets.RCLONE_CONF }}
+        run: |
+          [ "$KONF" = "PULIHKAN" ] || { echo "::error::Konfirmasi harus persis: PULIHKAN"; exit 1; }
+          if [ -n "$BERKAS" ] && ! printf '%s' "$BERKAS" | grep -qE '^marantau-vps-db-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}\.tar\.age$'; then
+            echo "::error::Nama berkas tidak dikenali (harus marantau-vps-db-YYYY-MM-DD-HHMM.tar.age)."; exit 1
+          fi
+          [ -n "$DB" ]  || { echo "::error::Secret SUPABASE_DB_URL kosong."; exit 1; }
+          [ -n "$RC" ]  || { echo "::error::Secret RCLONE_CONF kosong."; exit 1; }
+          if ! printf '%s' "$KEY" | grep -q 'AGE-SECRET-KEY-'; then
+            echo "::error::Secret BACKUP_AGE_KEY belum diisi kunci privat age (baris AGE-SECRET-KEY-...). Isi dari file marantau-backup-kunci.txt."; exit 1
+          fi
+          echo "W=$RUNNER_TEMP/pulihkan" >> "$GITHUB_ENV"
+      - name: Pasang pg 17, age, rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 age rclone >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Ambil backup dari Drive & buka (age)
+        env:
+          BERKAS: ${{ inputs.berkas }}
+          KEY: ${{ secrets.BACKUP_AGE_KEY }}
+          RC: ${{ secrets.RCLONE_CONF }}
+        run: |
+          umask 077; mkdir -p "$W/isi"
+          printf '%s\n' "$RC" > "$W/rclone.conf"
+          printf '%s\n' "$KEY" > "$W/kunci.txt"
+          R="rclone --config $W/rclone.conf --retries 3"
+          REMOTE=gdrive:marantau-backup/vps
+          echo "Berkas di Drive (10 terakhir):"; $R lsf "$REMOTE" --files-only | grep -E '^marantau-vps-db-.*\.tar\.age$' | sort | tail -10 | sed 's/^/  /' || true
+          f="$BERKAS"
+          [ -n "$f" ] || f=$($R lsf "$REMOTE" --files-only | grep -E '^marantau-vps-db-.*\.tar\.age$' | sort | tail -1 || true)
+          [ -n "$f" ] || { echo "::error::Tidak ada berkas backup di $REMOTE"; exit 1; }
+          echo "Dipakai: $f"
+          $R copyto "$REMOTE/$f" "$W/b.tar.age"
+          age -d -i "$W/kunci.txt" -o "$W/b.tar" "$W/b.tar.age" || { echo "::error::Gagal membuka backup: kunci age tidak cocok dengan berkas ini."; exit 1; }
+          shred -u "$W/kunci.txt" 2>/dev/null || rm -f "$W/kunci.txt"
+          tar -xf "$W/b.tar" -C "$W/isi"
+          rm -f "$W/b.tar" "$W/b.tar.age" "$W/rclone.conf"
+          (cd "$W/isi" && grep -E '^[0-9a-f]{64}  ' manifest.txt | sha256sum -c - >/dev/null) || { echo "::error::Checksum isi backup tidak cocok."; exit 1; }
+          echo "::notice::Backup terbuka dan checksum cocok: $f"
+      - name: Pulihkan ke Supabase
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          ISI: ${{ env.W }}/isi
+          MAINT: ${{ inputs.siaga && '1' || '0' }}
+        run: bash tools/pulihkan/pulihkan-supabase.sh
+      - name: Bersihkan
+        if: always()
+        run: rm -rf "$W"
