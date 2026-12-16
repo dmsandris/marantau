@@ -5,6 +5,9 @@
  *   Fase B menambah: cine.muncul (ms JdMulai, pemicu S1), usirAt (ms pengusiran terakhir, pemicu S2), cukup (pagar harian tercapai).
  *   S1 jd_muncul diputar sekali per pemain per perangkat (penanda mt_seen_jd_muncul:<username>); S2 jd_usir setiap kali ada usirAt baru.
  *
+ *   Fase D menambah: cine.umpan {at, hadir, nama[]} (pemicu S3 jd_umpan, Malam Umpan 26 Des 20.00; sekali per pemain per perangkat, key mt_seen_jd_umpan),
+ *   lumbung {barat,tengah,timur} (persen), putus, serbu {sisaHari, jedaMs, aktif}, q {step, bab2, umpan, putus}. Kartu 2.1/2.2/serbu ada di JdBab2.html dan JdSerbu.html.
+ *
  * Fase A hanya memuat gosip lapau (periode A 12-15 Des, periode B 16-19 Des; teks dari
  * NASKAH-Murka-Jhonpeace-Dandy.md §9 tabel A dan B). Pola persis EventKlaas.html: MTGosip.lines dibungkus,
  * gosip event ditaruh paling depan, dua gosip biasa menyusul.
@@ -43,9 +46,31 @@ var JD = (function () {
       toogood: '"Awan hitamnya sudah berlayar, Kapten. Aku tidak sempat menghentikan lukisan itu."'
     }
   };
+  // Fase D · gosip susulan: hanya baris yang ada di NASKAH §9 "Susulan"; kota lain memakai gosip standar. Tanpa hadiah dan tanpa angka.
+  function hariJkt(s) { try { return new Date(Number(s.now) + 7 * 3600000).toISOString().slice(0, 10); } catch (e) { return ''; } }
+  var SUSULAN = {
+    cegat: { joungjava: '"Kapalku diperiksa tiga kali dalam satu pelayaran, Kapten. Tiga. Dan mereka minta tanda tangan."' },                 // 20-24 Des
+    natal: { sunda_empire: '"Hari ini laut tenang, Kapten. Layar hitam itu pun rupanya libur Natal. Minum dulu. Besok lain cerita."' },        // 25 Des
+    pulang: { bjorneo: '"Layar hitamnya pulang dari libur, Nak. Dan mereka bawa rasa lapar."' },                                               // 26 Des sebelum Malam Umpan
+    duka: { joungjava: '"Hari ini aku tidak menawar, Kapten. Aku menunduk."' },                                                                  // sesudah Malam Umpan
+    bobby: { sunda_empire: '"Kapten! Kopi? Saya Bobby. Yang baru. Silakan duduk, jangan pedulikan gelas terbalik itu."' }                        // sejak 27 Des
+  };
+  function gosipLanjut(c, s) {
+    var d = hariJkt(s), tahap = null;
+    if (s.bobby) tahap = SUSULAN.bobby[c] ? 'bobby' : null;
+    if (!tahap && s.mbGugur) tahap = SUSULAN.duka[c] ? 'duka' : null;
+    if (!tahap && !s.mbGugur) {
+      if (d >= '2026-12-26') tahap = SUSULAN.pulang[c] ? 'pulang' : null;
+      else if (d === '2026-12-25') tahap = SUSULAN.natal[c] ? 'natal' : null;
+      else if (d >= '2026-12-20' && d <= '2026-12-24') tahap = SUSULAN.cegat[c] ? 'cegat' : null;
+    }
+    return tahap ? SUSULAN[tahap][c] : null;
+  }
   function gosipKota(c) {
     var s = st(); if (!s || !eraKini()) return null;
-    var t = GOSIP[s.gosip]; return (t && t[c]) || null;
+    var t = GOSIP[s.gosip], g = (t && t[c]) || null;
+    if (!g && !(s.gosip > 0)) g = gosipLanjut(c, s);
+    return g;
   }
   function pasangGosip() {
     if (!window.MTGosip || MTGosip.__jd) return;
@@ -97,7 +122,12 @@ var JD = (function () {
     var stop = function () { };
     try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, o.opts || {}) || stop; } catch (e) { console.warn('[JD] cine', e); }
     var slides = o.slides || [], auto = o.auto || durasi(slides), txt = ov.querySelector('.qt-captext'), skip = ov.querySelector('.cb-skip'), timers = [];
-    function show(i) { if (finished || !txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || ''; txt.classList.add('in'); au('page'); }
+    var capBox = ov.querySelector('.qt-cap');
+    function show(i) {
+      if (finished || !txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || '';
+      if (capBox) { capBox.style.transition = 'opacity .25s ease'; capBox.style.opacity = slides[i] ? '1' : '0'; }
+      if (slides[i]) { txt.classList.add('in'); au('page'); }
+    }
     function finish(skipKey) {
       if (finished) return; finished = true;
       document.removeEventListener('keydown', onKey);
@@ -125,6 +155,25 @@ var JD = (function () {
     tayang({ kind: 'jd_muncul', key: ulang ? null : 'muncul', slides: S1, auto: auto, intro: intro, tail: 1800,
       opts: { tClose: (intro + sum) / 1000 } });
   }
+  // S3 · Malam Umpan (NASKAH §7). Slide kosong = adegan sunyi tanpa kotak subtitel. Jeda total mengikuti jam adegan di CinemaJd.html (jd_umpan).
+  var S3 = [
+    '<p><b>Mas Bhims:</b> &ldquo;Bang&hellip; aku selalu bilang laut itu jahat. Bohong. Aku yang takut.&rdquo;</p>',
+    '<p><b>Bang Togar:</b> &ldquo;Pulanglah.&rdquo;</p>',
+    '<p><b>Mas Bhims:</b> &ldquo;Mungkin minggu depan, Bang.&rdquo;</p>',
+    '',
+    '<p>Mas Bhims. Pelaut.</p>',
+    '<p><b>K-11:</b> LAPORAN. Penyintas tercatat: satu. Unit ini mengubah catatan. Mas Bhims bukan penyintas. Mas Bhims pelaut.</p>',
+    '<p>Pasokan Panggung Agung terbuka.</p>'
+  ];
+  var S3_AUTO = [5000, 2200, 3000, 11800, 3000, 6800, 3200];
+  function putarUmpan(ulang) {
+    var s = st(), u = (s && s.cine && s.cine.umpan) || {}, look = null; try { look = state.shipVisual || null; } catch (e) { }
+    tayang({ kind: 'jd_umpan', key: ulang ? null : 'umpan', slides: S3, auto: S3_AUTO, intro: 3500, tail: 1800,
+      opts: { look: look, hadir: !!u.hadir, nama: (u.nama || []).slice(0, 12) } }, function () {
+      // kartu "Serbu lumbung" muncul sendiri sesudah sinematik (sekali, untuk peserta yang sudah ikut barisan); ditangani JdSerbu.html
+      if (!ulang) setTimeout(function () { try { if (window.JDSerbu && JDSerbu.kartuSesudahUmpan) JDSerbu.kartuSesudahUmpan(); } catch (e) { console.warn('[JD]', e); } }, 700);   // layar sinematik baru lepas dari DOM ±450 ms sesudah selesai
+    });
+  }
   function putarUsir() {
     var look = null; try { look = state.shipVisual || null; } catch (e) { }
     tayang({ kind: 'jd_usir', key: null, slides: S2, auto: [4200], intro: 3300, tail: 800, opts: { look: look } });
@@ -140,6 +189,8 @@ var JD = (function () {
     try { if (state.s5 && state.s5.dunia === 'seberang') return; } catch (e) { }       // Asgard tidak terkena
     try { if (state.voyage && state.voyage.encounterPending) return; } catch (e) { }
     if (s.cine && s.cine.muncul && Number(s.now) >= Number(s.cine.muncul) && !sudah('muncul')) { putarMuncul(false); return; }
+    var um = s.cine && s.cine.umpan;
+    if (um && Number(um.at) > 0 && Number(s.now) >= Number(um.at) && !sudah('umpan')) { putarUmpan(false); return; }
     var u = Number(s.usirAt) || 0;
     if (u > 0 && u > usirTerlihat()) { usirTandai(u); putarUsir(); return; }
     if (s.cukup) {                                                                       // pagar harian tercapai: satu baris, tanpa angka
@@ -150,6 +201,6 @@ var JD = (function () {
   }
   if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[JD]', e); } });
 
-  return { st: st, gosip: gosipKota, putarMuncul: putarMuncul, putarUsir: putarUsir };
+  return { st: st, gosip: gosipKota, putarMuncul: putarMuncul, putarUsir: putarUsir, putarUmpan: putarUmpan, sibuk: function () { return sibuk; }, uname: uname };
 })();
 </script>

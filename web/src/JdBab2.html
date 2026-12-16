@@ -1,0 +1,265 @@
+<style>
+  /* ================= Murka Jhonpeace dandy · Fase D · Bab 2 "Tali yang Dipotong" (0165) ================= */
+  .jd2-wrap { margin: 0 0 6px; }
+  .jd2-btn { display: flex; justify-content: flex-end; margin: 2px 0 8px; }
+  .jd2-note { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; font: italic 400 14px/1.5 Georgia, serif; color: #3a2a18;
+    background: linear-gradient(180deg, rgba(60,45,30,.05), rgba(60,45,30,.12)); border: 1px solid rgba(90,60,30,.35); }
+</style>
+<script>
+/* =====================================================================
+ * Murka Jhonpeace dandy · Fase D · Bab 2 (server: 0165-jd-serbu-bab2.sql, api_jd bhims / togar)
+ *   state.jd.q = { boleh, bab2, umpan, putus, peserta, step }
+ *   2.1 "Gelas yang Tak Dilap": Lapau Sunda, step 3, sejak JdBab2Buka (25 Des) sampai Malam Umpan -> tombol "Tanyakan kabar dari utara" -> kartu Mas Bhims -> api_jd bhims
+ *   2.2 "Lunas yang Menunggu": Galangan FreeYork, step 4, sebelum Malam Umpan -> tombol "Sampaikan pesan Mas Bhims" -> kartu Bang Togar
+ *       -> mini game "Menegakkan Ramai-Ramai" (tempa dipakai ulang; retak = ulang) -> api_jd togar
+ *   2.3 Malam Umpan: sinematik S3 (CinemaJd.html jd_umpan, diputar JhonpeaceDandy.html)
+ *   2.4 Putus Tiga Lumbung: kartu penutup zafachmie (otomatis, sekali per perangkat) sesudah pasokan putus (step 7)
+ *   Bobby (Lapau Sunda): kartu perkenalan sekali per perangkat sejak 27 Des (state.jd.bobby); sapaan siang/malam; "Tanya soal penjaga lama"
+ *   Jurnal Bab 2 (JDB1.jurnal mendelegasikan ke sini untuk step >= 4 atau sesudah Malam Umpan)
+ *
+ * ATURAN KERAS: tidak ada hadiah, jumlah, atau petunjuk hadiah di sini (kartu, jurnal, toast).
+ * Teks: NASKAH-Murka-Jhonpeace-Dandy.md §6 Bab 2 dan §5 (Bobby). Bingkai kosong dan bendera cawan emas tidak dijelaskan.
+ * ===================================================================== */
+var JDB2 = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  /* ---------- teks ---------- */
+  var K21 = [
+    '<p><i>Mas Bhims tidak mengelap gelas. Mantel pelaut tua di bahunya.</i></p><p>"Aku kenal cara makannya, Kapten. Ia tidak merampok lalu pergi. Ia mengumpulkan."</p>',
+    '<p>"Panggung itu diberi makan dari tiga lumbung yang mengapung, lewat jalur yang dulu kuhafal. Putus itu, dan raksasa itu lapar."</p>',
+    '<p>"Kapal pemasok tidak berhenti untuk kapal asing. Mereka berhenti untuk satu hal."</p><p><i>Ia membuka laci. Selembar kain biru tua bersulam cawan emas.</i> "Ia mengambil semuanya malam itu. Hampir semuanya."</p>',
+    '<p>"Pergilah ke nakhodaku dulu. Ia akan marah. Biarkan."</p>'
+  ];
+  var HINT21 = 'Satu kain tua yang tak sempat terampas. Nakhodanya menunggu di tempat tungku tak pernah padam.';
+  var K22 = [
+    '<p><i>Kau menyampaikan pesan Mas Bhims. Bang Togar diam lama sekali.</i></p><p>"Tidak."</p>',
+    '<p>"Dua puluh tahun aku membawa kapal orang lain supaya tak perlu membawa kapal kami sendiri."</p>',
+    '<p>"Kalau ia harus pergi, ia pergi di kapal yang pantas. Lunasnya masih di dok belakang. Bantu aku menegakkannya."</p>'
+  ];
+  var K22_OK = '<p><i>Lunas tua itu berdiri. Bang Togar mengusapnya sekali, lalu berpaling supaya kau tak melihat wajahnya.</i></p>';
+  var KERANG = 'Kapal itu sudah berangkat.';
+  var HINT_LUMBUNG = 'Panggung itu diberi makan dari tiga lumbung yang mengapung. Putus semuanya.';
+  var K24 = [
+    '<p>"Raksasa itu mulai lapar. Tapi lapar bukan berarti lemah."</p>',
+    '<p>"Datanglah ke TooGood. Semua yang masih berdiri harus kudengar langsung."</p>'
+  ];
+  var HINT24 = 'Semua kapten dipanggil ke satu balai.';
+  var BOBBY = [
+    '<p><i>Seorang pemuda berdiri di balik meja, memegang celemek yang masih terlipat.</i></p><p>"Kapten! Saya Bobby. Yang baru. Gubernur bilang lapau ini tidak boleh kosong terlalu lama."</p>',
+    '<p>"Satu hal diwariskan ke saya: ada satu gelas terbalik di ujung meja. Jangan disentuh, katanya. Saya tidak tahu kenapa. Tapi saya menurut."</p>',
+    '<p>"Silakan duduk. Kopinya... belum tentu enak. Tapi panas."</p>'
+  ];
+  var BOBBY_SIANG = '"Kapten! Kopi? Saya lagi coba gula aren dibakar. Hasilnya... berani."';
+  var BOBBY_MALAM = '"Malam, Kapten. Lapau ini enak kalau malam. Sepi, tapi seperti ada yang mendengarkan."';
+  var BOBBY_LAMA = '<p>"Penjaga lama? Saya tidak kenal. Tapi semua orang di sini menunduk sedikit kalau lewat meja itu."</p>';
+
+  /* ---------- keadaan ---------- */
+  function s_() { return (window.state && state.jd) || null; }
+  function q_() { var s = s_(); return s && s.q ? s.q : null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return (window.state && state.username) || ''; } catch (e) { return ''; } }
+  function eraKini() {
+    try { if (state.pasir && state.pasir.era && state.pasir.era !== 'kini') return false; } catch (e) { }
+    try { if (state.s5 && state.s5.dunia === 'seberang') return false; } catch (e) { }
+    return true;
+  }
+  // event berjalan dan blok quest tersedia
+  function aktif() {
+    var s = s_(), q = q_();
+    if (!s || !q || !eraKini()) return false;
+    return ['off', 'gosipA', 'gosipB', 'selesai'].indexOf(s.fase) < 0;
+  }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function seenKey(k) { return 'mt_seen_jd_' + k + ':' + uname(); }
+  function sudah(k) { try { return localStorage.getItem(seenKey(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(seenKey(k), '1'); } catch (e) { } }
+  function jam(s) { try { return new Date(Number(s.now) + 7 * 3600000).getUTCHours(); } catch (e) { return 12; } }
+  function hari(s) { try { return new Date(Number(s.now) + 7 * 3600000).toISOString().slice(0, 10); } catch (e) { return ''; } }
+
+  /* ---------- tokoh ---------- */
+  function wajah(ap, bg) { try { return MTFace.svg(ap, { bgColors: bg || ['#3a2a1a', '#140e08'] }); } catch (e) { return ''; } }
+  function apOf(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
+  function tMas() {
+    try { var n = npc_('lapau'); return { nama: 'Mas Bhims', gelar: 'Penjaga Lapau · Sunda Empire', wajah: wajah(n.ap) }; }
+    catch (e) { return { nama: 'Mas Bhims', gelar: 'Penjaga Lapau · Sunda Empire', wajah: '' }; }
+  }
+  function tTogar() {
+    var ap = null; try { ap = apOf('bang-togar-freeyork', 'kapten', 0, { age: 0.7, facial: 2 }); } catch (e) { }
+    return { nama: 'Bang Togar', gelar: 'Nakhoda tua · FreeYork', wajah: ap ? wajah(ap) : '' };
+  }
+  function tBobby() {
+    var ap = null; try { ap = apOf('bobby-lapau-sunda', 'lapau', 0, { age: 0.22, head: 'none' }); } catch (e) { }
+    return { nama: 'Bobby', gelar: 'Penjaga Lapau · Sunda Empire', wajah: ap ? wajah(ap) : '' };
+  }
+  function tZafa() {
+    var ap = null; try { ap = apOf('zafachmie-toogood', 'kapten', 0, { age: 0.5, head: 'kapten', outfit: 'mantel' }); } catch (e) { }
+    return { nama: 'zafachmie', gelar: 'Kabar lewat pelikan', wajah: ap ? wajah(ap) : '' };
+  }
+
+  /* ---------- panel & server ---------- */
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.jd2-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'jd2-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function bukaModal(title, sub) {
+    currentPanel = null; setModal_(panelHeader_('scroll', title, sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function wadah(title, sub) { return modalTerbuka() && document.querySelector('#modalContent .jd2-wrap') ? host() : bukaModal(title, sub); }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) closeModal(); } catch (e) { } }
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {};
+      if (r.q && window.state && state.jd) state.jd.q = r.q;
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[JDB2]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) fail(m); else showToast(m, 'error');
+    }).api_jd.apply(null, args);
+  }
+  function tombol(w, label, fn) {
+    var d = document.createElement('div'); d.className = 'jd2-btn';
+    d.innerHTML = '<button class="btn btn-gold" type="button">' + label + '</button>';
+    w.appendChild(d);
+    d.querySelector('button').addEventListener('click', function () { au('page'); this.disabled = true; d.remove(); fn(); });
+  }
+
+  /* ---------- 2.1 Gelas yang Tak Dilap ---------- */
+  function kartu21(w) {
+    S5Kartu.buka({ id: 'jd-b2-1', host: w, tokoh: tMas(), halaman: K21, petunjuk: HINT21, tutup: true,
+      onTutup: function () {
+        call(['bhims'], function () { segar(); tutupKosong(); }, function (m) { showToast(m, 'error'); tutupKosong(); });
+      } });
+  }
+
+  /* ---------- 2.2 Lunas yang Menunggu + mini game "Menegakkan Ramai-Ramai" ---------- */
+  var TEMPA = {
+    kicker: 'FreeYork &middot; Dok belakang', title: 'Menegakkan Ramai-Ramai', strikes: 6, zoneK: 1, cardTitle: 'Lunas Ramai-Ramai',
+    intro: '<b>Bang Togar:</b> "Tungku sudah kunyalakan. Panaskan, pukul, celup. Jangan buru-buru. Kapal ini sudah cukup lama menunggu."',
+    voice: { hot: 'Besinya hangus! Kau memasak, bukan menempa.', cold: 'Dingin. Besi dingin tak mau diajak bicara.', streak: 'Nah. Begitu. Lunas ini mulai ingat cara berdiri.',
+      start: 'Warnanya pas. Pukul sampai lunas ini ingat berdirinya.', quench: 'Celup sekarang. Jangan terlalu lama.' },
+    grades: { sempurna: ['Tegak', '"Ia berdiri seperti baru dilahirkan."'], baik: ['Tegak', '"Cukup. Ia akan berlayar."'],
+      kasar: ['Miring sedikit', '"Miring sedikit. Tapi ia akan sampai."'], retak: ['Retak', '"Retak. Kita ulangi dari awal."'] },
+    okBtn: 'Lunas tegak', failBtn: 'Lunas retak'
+  };
+  var gameOpen = false;
+  function game(opts, cb) {
+    var L = window.MTGames4;
+    function fin(res) { gameOpen = false; try { cb(res || { cancelled: true }); } catch (e) { console.warn('[JDB2] game', e); } }
+    if (L && typeof L.open === 'function') {
+      gameOpen = true;
+      try { L.open('tempa', opts || {}, fin); return; } catch (e) { gameOpen = false; console.warn('[JDB2] game', e); }
+    }
+    fin({ win: true, grade: 'baik', duration: 60000 });          // mini game tidak termuat di perangkat ini: cerita tetap bisa lanjut
+  }
+  function kartu22(w) {
+    S5Kartu.buka({ id: 'jd-b2-2', host: w, tokoh: tTogar(), halaman: K22, tutup: true,
+      aksi: { label: 'Bantu menegakkan lunas', fn: function () { tempa(); } } });
+  }
+  function berangkatTeks(s) { return hari(s) === '2026-12-26' ? 'Malam ini ia berangkat.' : 'Esok malam ia berangkat.'; }
+  function tempa() {
+    if (gameOpen) return;
+    game(Object.assign({}, TEMPA), function (res) {
+      var s = s_() || {};
+      if (!res || res.cancelled) { showToast('Bang Togar: "Tungkunya tetap menyala untukmu."', 'info'); return; }
+      if (res.win === false || res.grade === 'retak') {
+        showToast('Lunasnya retak. Bang Togar mengangguk: "Ulangi."', 'info');
+        kartu22(wadah('Dok belakang', 'FreeYork')); return;
+      }
+      call(['togar'], function () {
+        au('success');
+        S5Kartu.buka({ id: 'jd-b2-2-ok', host: wadah('Dok belakang', 'FreeYork'), tokoh: tTogar(), halaman: [K22_OK],
+          petunjuk: 'Kapal tua tegak lagi. ' + berangkatTeks(s_() || s), tutup: true, onTutup: function () { segar(); tutupKosong(); } });
+      }, function (m) { showToast(m, 'error'); tutupKosong(); });
+    });
+  }
+
+  /* ---------- 2.4 kartu penutup (otomatis, sekali per perangkat) ---------- */
+  function kartu24() {
+    var w = bukaModal('Kabar lewat pelikan', 'TooGood');
+    if (!w) return;
+    S5Kartu.buka({ id: 'jd-b2-4', host: w, tokoh: tZafa(), halaman: K24, petunjuk: HINT24, tutup: true,
+      onTutup: function () { tandai('tutup'); segar(); tutupKosong(); } });
+  }
+  function sibuk() {
+    if (modalTerbuka() || document.querySelector('.qt-cine') || document.querySelector('.jd-arena') || S5Kartu.aktif() || gameOpen) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    try { if (window.JD && JD.sibuk && JD.sibuk()) return true; } catch (e) { }
+    return false;
+  }
+  var sudahTutupSesi = false;
+  function cek() {
+    if (!aktif() || !docked() || sibuk()) return;
+    var q = q_();
+    if (q.peserta && q.step === 7 && q.putus && !sudah('tutup') && !sudahTutupSesi) { sudahTutupSesi = true; kartu24(); }
+  }
+  wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[JDB2]', e); } });
+
+  /* ---------- Bobby, Lapau Sunda ---------- */
+  function lapauSunda() {
+    var s = s_(); if (!s) return;
+    var q = q_(), w = null;
+    // 2.1
+    if (aktif() && q.peserta && q.step === 3 && q.bab2 && !q.umpan && !s.mbGugur) {
+      w = host(); if (!w) return;
+      tombol(w, 'Tanyakan kabar dari utara', function () { kartu21(w); });
+    }
+    // Bobby: sapaan + kartu perkenalan sekali per perangkat
+    if (s.bobby && eraKini()) {
+      w = w || host(); if (!w) return;
+      if (!sudah('bobby')) {
+        S5Kartu.buka({ id: 'jd-bobby', host: w, tokoh: tBobby(), halaman: BOBBY, tutup: true, onTutup: function () { tandai('bobby'); } });
+        return;
+      }
+      var d = document.createElement('div'); d.className = 'jd2-note';
+      d.textContent = (jam(s) >= 5 && jam(s) < 18 ? BOBBY_SIANG : BOBBY_MALAM);
+      w.appendChild(d);
+      var b = document.createElement('div'); b.className = 'jd2-btn';
+      b.innerHTML = '<button class="btn btn-ghost-ink btn-sm" type="button">Tanya soal penjaga lama</button>';
+      w.appendChild(b);
+      b.querySelector('button').addEventListener('click', function () {
+        b.remove(); S5Kartu.buka({ id: 'jd-bobby-lama', host: w, tokoh: tBobby(), halaman: [BOBBY_LAMA], tutup: true });
+      });
+    }
+  }
+
+  /* ---------- Galangan FreeYork: 2.2 ---------- */
+  function galanganFreeYork() {
+    if (!aktif()) return;
+    var q = q_(), s = s_(); if (!q.peserta || q.step !== 4) return;
+    var w = host(); if (!w) return;
+    if (q.umpan || (s && s.mbGugur)) { w.insertAdjacentHTML('beforeend', '<div class="jd2-note">' + KERANG + '</div>'); return; }
+    tombol(w, 'Sampaikan pesan Mas Bhims', function () { kartu22(w); });
+  }
+
+  wrap_('setModal_', function () {
+    try {
+      if (!docked() || !eraKini()) return;
+      if (currentPanel === 'tavern' && cid() === 'sunda_empire') lapauSunda();
+      else if (currentPanel === 'ship' && cid() === 'freeyork') galanganFreeYork();
+    } catch (e) { console.warn('[JDB2]', e); }
+  });
+
+  /* ---------- jurnal Bab 2 (dipanggil JDB1.jurnal untuk step >= 4 atau sesudah Malam Umpan) ---------- */
+  function jurnal(q) {
+    var s = s_() || {}, isi;
+    if (q.putus || q.step >= 7) isi = HINT24;
+    else if (q.umpan || q.step >= 6) isi = HINT_LUMBUNG;
+    else if (q.step === 5) isi = 'Kapal tua tegak lagi. ' + berangkatTeks(s);
+    else if (q.step === 4) isi = HINT21;
+    else isi = null;
+    return isi ? '<div class="jb-jurnal"><b>Papan Buruan</b>' + isi + '</div>' : null;
+  }
+
+  return { jurnal: jurnal, cek: cek, kartu21: kartu21, kartu22: kartu22, kartu24: kartu24, TEMPA: TEMPA, HINT_LUMBUNG: HINT_LUMBUNG };
+})();
+</script>
