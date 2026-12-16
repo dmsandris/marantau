@@ -51,6 +51,22 @@ const sampai = async (f, ket) => { for (let i = 0; i < 150; i++) { if (f()) retu
   w.send('bukan json'); assert((await w.tutup) === 4003, 'JSON rusak diputus (4003)');
   const st = s.stat();
   assert(st.tick > 5 && st.durasiMs.p99 < 30, 'statistik: ' + JSON.stringify(st));
+  const kes = (await req(port, 'GET', '/war/healthz')).json.db;
+  assert(kes && kes.ok === true && kes.gagalBeruntun === 0, 'healthz memuat kesehatan database: ' + JSON.stringify(kes));
   await s.henti();
+
+  // heartbeat DB yang menggantung sekali tidak boleh menghentikan heartbeat selamanya: batas 300 ms, ulang tiap 2 dtk, laga tetap dimulai
+  {
+    let n = 0; const dbm = require('../db').memori();
+    const db = Object.assign({}, dbm, { heartbeat: (sid, ids) => (++n === 1 ? new Promise(() => { }) : dbm.heartbeat(sid, ids)) });
+    const s2 = buatServer({ WAR_DB: 'memori', WAR_UJI: '1', WAR_TIKET_SECRET: RAHASIA, WAR_DB_BATAS_MS: '300' }, { log: () => { }, db });
+    const p2 = await s2.mulai(0);
+    const o2 = (await req(p2, 'POST', '/war/uji', { tim: [{ manusia: 1 }, { bot: 1 }], durasi: 30, seed: 5 })).json;
+    assert(o2.laga, 'laga uji kedua dibuat');
+    await sampai(() => s2.stat().laga === 1, 'laga dimulai walau heartbeat pertama menggantung');
+    const k2 = (await req(p2, 'GET', '/war/healthz')).json.db;
+    assert(k2.ok === true && k2.gagal === 1 && k2.sukses >= 1, 'kesehatan DB sesudah pulih: ' + JSON.stringify(k2));
+    await s2.henti();
+  }
   console.log('server OK');
 })().catch((e) => { console.error(e); process.exit(1); });

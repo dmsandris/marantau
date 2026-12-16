@@ -13,6 +13,7 @@ const Tiket = require('./tiket');
 const { Ruang } = require('./ruang');
 const Core = require('./core/sim');
 const Dbm = require('./db');
+const Pantau = require('./dbpantau');
 
 const C = Core.C, TICK_MS = C.DT * 1000;
 
@@ -22,7 +23,7 @@ function buatServer(env, opsi) {
   const rahasia = env.WAR_TIKET_SECRET || '';
   const memori = env.WAR_DB === 'memori';
   const uji = memori && env.WAR_UJI === '1';
-  const db = opsi.db || (memori ? Dbm.memori() : Dbm.pg(env));
+  const db = Pantau.bungkus(opsi.db || (memori ? Dbm.memori() : Dbm.pg(env)), { batasMs: Number(env.WAR_DB_BATAS_MS || 6000) });
   const serverId = crypto.randomBytes(6).toString('hex');
   const maksKlien = Number(env.WAR_MAKS_KLIEN || 64);
   const rooms = new Map();
@@ -37,7 +38,7 @@ function buatServer(env, opsi) {
   function stat() {
     const n = st.n, cpu = process.cpuUsage(st.cpu0), detik = (Date.now() - st.mulai) / 1000;
     return {
-      laga: rooms.size, klien: klienN, tick: n,
+      laga: rooms.size, klien: klienN, tick: n, db: db.kesehatan(),
       durasiMs: { p50: persen(dur, n, 0.5), p99: persen(dur, n, 0.99), maks: persen(dur, n, 1) },
       telatMs: { p50: persen(telat, n, 0.5), p99: persen(telat, n, 0.99), maks: persen(telat, n, 1) },
       cpuPersenSatuCore: Math.round(((cpu.user + cpu.system) / 1000) / (detik * 10) * 10) / 10,
@@ -94,7 +95,7 @@ function buatServer(env, opsi) {
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     const json = (kode, o) => { res.writeHead(kode, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
-    if (u.pathname === '/healthz' || u.pathname === '/war/healthz') return json(200, { ok: true, laga: rooms.size });
+    if (u.pathname === '/healthz' || u.pathname === '/war/healthz') { const kes = db.kesehatan(); return json(kes.sehat ? 200 : 503, { ok: kes.sehat, laga: rooms.size, db: kes }); }   // 503 -> Docker menandai unhealthy -> terlihat di Panel Ops
     if (u.pathname === '/war/stat') { if (uji && u.searchParams.get('reset')) resetStat(); return json(200, stat()); }
     if (u.pathname === '/war/uji' && uji && req.method === 'POST') {
       try {
