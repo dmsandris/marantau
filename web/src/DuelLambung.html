@@ -301,13 +301,19 @@
     try { if (window.MTAudio) MTAudio.setScene({ combat: false }); } catch (e) {}
     if (wasDone && typeof loadState === 'function') loadState();
   }
-  var pollBusy = false;
+  // Satu jawaban yang macet di jaringan tidak boleh membekukan duel (giliran cuma 9 detik):
+  // lewat 4 detik tanpa jawaban, keadaan ditanyakan lagi. Jawaban lama yang menyusul disaring apply().
+  var pollAt = 0, pollNo = 0;
   function poll() {
-    if (!L.open || !L.v || pollBusy) return;
+    if (!L.open || !L.v || (pollAt && Date.now() - pollAt < 4000)) return;
     if (L.v.status === 'done' && L.endShown) return;
     if (L.F && L.F.started && L.v.status === 'active' && Date.now() % 3 !== 0) return; // saat realtime: lebih jarang
-    pollBusy = true;
-    rpc('api_mpDuelState', [L.v.id], function (x) { pollBusy = false; apply(x); }, function () { pollBusy = false; });
+    var id = L.v.id, no = ++pollNo;
+    pollAt = Date.now();
+    rpc('api_mpDuelState', [id], function (x) {
+      if (no === pollNo) pollAt = 0;
+      if (L.v && L.v.id === id) apply(x);
+    }, function () { if (no === pollNo) pollAt = 0; });
   }
 
   /* ---------- terapkan tampilan dari server ---------- */
@@ -471,8 +477,27 @@
     if (!canPlan() || !L.draft) return;
     L.locking = true; buttons(); sfx('click');
     var v = L.v;
-    rpc('api_mpDuelAct', [v.id, v.round, L.draft], function (x) { L.locking = false; apply(x); }, function (e) { L.locking = false; buttons(); toast(e.message, 'error'); });
+    kirimPerintah(v.id, v.round, Object.assign({}, L.draft), 1);
     if (auto === true) flash('Waktu hampir habis: perintahmu dikirim otomatis.');
+  }
+  // Belum ada jawaban 2,5 detik: kirim ulang (maks. 3 kali). Aman, server hanya menerima perintah
+  // pertama tiap giliran dan mengabaikan perintah untuk giliran yang sudah lewat.
+  function kirimPerintah(id, ronde, ord, ke) {
+    var dijawab = false;
+    function masihSama() { return L.open && L.v && L.v.id === id && L.v.round === ronde; }
+    rpc('api_mpDuelAct', [id, ronde, ord], function (x) {
+      dijawab = true;
+      if (!L.v || L.v.id !== id) return;
+      if (L.v.round === ronde) L.locking = false;
+      apply(x);
+    }, function (e) {
+      dijawab = true;
+      if (!masihSama()) return;
+      L.locking = false; buttons(); toast(e.message, 'error');
+    });
+    setTimeout(function () {
+      if (!dijawab && ke < 3 && masihSama() && L.locking && !(L.v.lb && L.v.lb.locked)) kirimPerintah(id, ronde, ord, ke + 1);
+    }, 2500);
   }
   function flee() {
     var b = $('lbFlee');
@@ -496,7 +521,7 @@
     M.wake = (L.show.you || {}).wake || []; R.wake = (L.show.foe || {}).wake || [];
     L.show.you = M; L.show.foe = R;
     L.F = { M: M, R: R, w: st.w, startAt: v.lb.finalTs, endAt: v.lb.finalEnd, started: false, inp: { left: false, right: false },
-      chan: null, live: false, outbox: [], seen: {}, seq: 0, relayBusy: false, relayT: 0, sendT: 0, lastRecv: 0, rt: null,
+      chan: null, live: false, outbox: [], seen: {}, seq: 0, relayAt: 0, relayNo: 0, relayGot: 0, relayOut: [], relayT: 0, sendT: 0, lastRecv: 0, rt: null,
       shotN: 0, reported: false, boardN: 0, board: null, boardCd: 3, foeScore: {}, hullStart: M.hull, done: false, reefCd: 0 };
     $('lbOverlay').classList.add('final'); measure();
     flashBanner('PERTARUNGAN TERAKHIR', 'Maks 5 menit · lambung tertinggi menang. Tahan ◄ ► berbelok, Q / E menembak.', true);
@@ -528,16 +553,19 @@
   }
   function stateMsg() { var M = L.F.M; return { k: 'st', x: +M.x.toFixed(1), y: +M.y.toFixed(1), h: +M.h.toFixed(4), v: +M.v.toFixed(2), hull: +M.hull.toFixed(1), sail: +M.sail.toFixed(1), crew: +M.crew.toFixed(1), rlL: +M.rlL.toFixed(2), rlR: +M.rlR.toFixed(2), sails: M.sails, ammo: M.ammo, rud: M.rud || 0 }; }
   function relay() {
-    var F = L.F; if (!F || F.relayBusy) return;
-    F.relayBusy = true;
-    var out = F.outbox.splice(0, 12), st = stateMsg();
+    var F = L.F; if (!F || (F.relayAt && Date.now() - F.relayAt < 2500)) return;
+    // permintaan sebelumnya macet: kejadiannya ikut dikirim ulang (penerima membuang yang kembar lewat id)
+    if (F.relayAt) F.outbox = F.relayOut.concat(F.outbox);
+    var no = ++F.relayNo, out = F.outbox.splice(0, 12), st = stateMsg();
+    F.relayAt = Date.now(); F.relayOut = out;
     rpc('api_mpDuelRt', [L.v.id, st, out, F.seq], function (r) {
-      if (L.F !== F) return; F.relayBusy = false;
-      if (r.foe) recvState(r.foe, r.foeTs);
+      if (L.F !== F) return;
+      if (no === F.relayNo) F.relayAt = 0;
+      if (no > F.relayGot) { F.relayGot = no; if (r.foe) recvState(r.foe, r.foeTs); }   // posisi lawan: jangan mundur
       (r.ev || []).forEach(function (e) { recv(e.ev); });
-      if (r.seq) F.seq = r.seq;
+      if (r.seq) F.seq = Math.max(F.seq, Number(r.seq));
       if (r.status === 'done' || r.phase !== 'final') poll();
-    }, function () { if (L.F === F) { F.relayBusy = false; F.outbox = out.concat(F.outbox); } });
+    }, function () { if (L.F === F && no === F.relayNo) { F.relayAt = 0; F.outbox = out.concat(F.outbox); } });
   }
   function recv(m) {
     var F = L.F; if (!F || !m || m.from === L.me) return;
