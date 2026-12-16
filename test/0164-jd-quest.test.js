@@ -144,6 +144,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await tiba(A, 'sunda_empire', 'joungjava');
   await H.sql(`update game.player_location set pending_encounter = pending_encounter || '{"enemyHp": 1000000, "enemyMaxHp": 1000000}'::jsonb where player_id = $1`, [A.id]);
   await H.sql(`update game.ships set condition = 1 where player_id = $1`, [A.id]);
+  // [FLAKY-11] gagal sekitar 1 dari 7 putaran (juga di main murni): "Tidak ada pertempuran yang sedang menunggu" di sini; penyebab belum diketahui
   r = await sampai(A, () => 'reload');
   assert(r.result === 'sunk', 'kalah: sunk');
   bq = await baris(A);

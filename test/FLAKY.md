@@ -14,6 +14,7 @@ Sumber: log GitHub Actions "Deploy database" (30 Sep - 8 Des 2026). Cari tag `[F
 | FLAKY-08 | 0090-sorotan-pulau | "event Skitraw macet" | Event dunia acak | Diperbaiki |
 | FLAKY-10 | 0082-ragam-lawan | "Fatrabbit bisa terpilih" | Bergantung peluang cegat acak | Diperbaiki (peluang 60%) |
 | FLAKY-09 | 0003_voyage | `ongoing` false saat menembak | **Belum diketahui** (tidak muncul di 1.200 tembakan ulang) | Dipantau; pesan diagnosa dipasang |
+| FLAKY-11 | 0164-jd-quest | "Tidak ada pertempuran yang sedang menunggu" di skenario "kalah: sunk" (`sampai` dengan `reload`) | **Belum diketahui**. Gagal ±1 dari 7 putaran, juga di main murni (f071dcb, 7/8 lulus). Mirip FLAKY-06 (karam saat reload) | Dipantau; belum diperbaiki |
 
 Sudah diperbaiki sebelum audit ini: 0014 (hari Rabu), 0018 (Kabar Pasar per jam), 0035 (barang Natal), 0077 (batas harian).
 
