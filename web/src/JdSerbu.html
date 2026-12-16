@@ -17,6 +17,9 @@
   .jds-tbl td.r { width: 30px; text-align: right; opacity: .7; } .jds-tbl td.p { width: 56px; text-align: right; font-weight: 700; }
   .jds-tbl tr.aku td { background: rgba(232,191,85,.22); }
   .jds-tbl small { display: block; opacity: .7; }
+  .jds-tab { display: flex; gap: 8px; margin: 0 0 10px; }
+  .jds-tab .btn { flex: 1 1 0; min-height: 36px; }
+  .jds-tab .btn.on { background: linear-gradient(180deg, #e8bf55, #c99a2e); color: #2a1a08; }
 
   .jd-arena { position: fixed; inset: 0; z-index: 99990; background: #06121c; touch-action: none; user-select: none; -webkit-user-select: none; font-family: Georgia, serif; color: #f3ead6; }
   .jd-arena canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -53,6 +56,9 @@
  *   - Arena serbu: ringkas, mandiri, 120 dtk; kapal dengan dua sisi meriam (isi ulang 2,6 dtk, sama dengan pagar server),
  *     lumbung diam, kroco mengitari dan menembak. Klien melapor damage mentah tiap ±2 dtk; server menimbang (JdDmgKali) dan mengikis HP bersama.
  *   - Papan Penyerbu: "Catatan para penyerbu" (polling 10 dtk): peringkat, nama kapten, nama kapal, jumlah serbu, % kontribusi. Tanpa angka HP, tanpa hadiah.
+ *
+ *   Fase E (0170): arena mode "col" (dinding Panggung Agung dengan menara yang menembak balik; sasaran = api_jd serbu_mulai 'col'),
+ *   Papan bertab Lumbung / Colosseum (api_jd penyerbu 'lumbung' | 'colosseum'). Panel Panggung Agung ada di JdBab3.html.
  *
  * ATURAN KERAS: tidak ada HP mentah, hadiah, atau petunjuk hadiah di sini (panel, arena, hasil, papan).
  * ===================================================================== */
@@ -172,11 +178,11 @@ var JDSerbu = (function () {
   /* ---------- arena (mandiri, ringkas) ---------- */
   function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function arena(r) {
-    var A = r.arena, sesi = r.sesi, tgt = A.target, rng = mulberry(Number(A.seed) || 7);
+    var A = r.arena, sesi = r.sesi, tgt = A.target, rng = mulberry(Number(A.seed) || 7), COL = tgt === 'col';
     var DUR = Math.max(10, (Number(A.detik) || 120) - 1.5) * 1000, HP0 = Math.max(100, Number(A.hp) || 3000), DMG = Math.max(1, Number(A.dmg) || 88);
-    var pct = (A.lumbung && A.lumbung[tgt] != null) ? Number(A.lumbung[tgt]) : 100;
+    var pct = COL ? (A.col != null ? Number(A.col) : 100) : ((A.lumbung && A.lumbung[tgt] != null) ? Number(A.lumbung[tgt]) : 100);
     var ov = document.createElement('div'); ov.className = 'jd-arena';
-    ov.innerHTML = '<canvas></canvas><div class="jd-hud"><div class="kiri"><div class="nm">Lumbung ' + esc(NAMA[tgt] || tgt) + '</div><div class="bar"><i class="pl"></i></div><div class="bar aku"><i class="pa"></i></div></div>' +
+    ov.innerHTML = '<canvas></canvas><div class="jd-hud"><div class="kiri"><div class="nm">' + (COL ? 'Dinding Panggung Agung' : 'Lumbung ' + esc(NAMA[tgt] || tgt)) + '</div><div class="bar"><i class="pl"></i></div><div class="bar aku"><i class="pa"></i></div></div>' +
       '<div class="wkt">0:00</div><button class="jd-mundur" type="button">Mundur</button></div>' +
       '<div class="jd-ctl"><div class="grp"><button class="jd-b" type="button" data-k="kiri">&#9664;</button><button class="jd-b" type="button" data-k="kanan">&#9654;</button></div>' +
       '<div class="grp"><button class="jd-b kecil" type="button" data-k="laju">Pelan</button><button class="jd-b tembak" type="button" data-k="tembak">Tembak</button></div></div>';
@@ -188,9 +194,10 @@ var JDSerbu = (function () {
     }
     ukur(); window.addEventListener('resize', ukur);
 
-    var P = { x: -330, y: 240, th: -0.7, v: 50, hp: HP0, cd: 0, cepat: false, kena: 0 }, BG = { x: 0, y: 0, r: 58, flash: 0, rot: 0 };
+    var P = { x: -330, y: 240, th: -0.7, v: 50, hp: HP0, cd: 0, cepat: false, kena: 0 }, BG = { x: 0, y: 0, r: COL ? 86 : 58, flash: 0, rot: 0 };
     var guards = [], balls = [], fx = [], pend = 0, inflight = false, selesai = false, akhirDikirim = false, mulaiMs = Date.now(), lastRep = 0, gagal = 0, raf = 0;
-    for (var i = 0; i < 4; i++) guards.push({ a: rng() * 6.283, rad: 150 + i * 20, dir: i % 2 ? 1 : -1, hp: DMG * 2.2, mati: 0, cd: 1 + rng() * 2, x: 0, y: 0, th: 0 });
+    if (COL) { for (var i = 0; i < 4; i++) { var ang = -2.35 + i * 1.57; guards.push({ a: ang, rad: 150, dir: 0, hp: 1e12, mati: 0, cd: 1 + rng() * 2, x: Math.cos(ang) * 150, y: Math.sin(ang) * 150, th: 0, menara: true }); } }
+    else for (var i = 0; i < 4; i++) guards.push({ a: rng() * 6.283, rad: 150 + i * 20, dir: i % 2 ? 1 : -1, hp: DMG * 2.2, mati: 0, cd: 1 + rng() * 2, x: 0, y: 0, th: 0 });
     var key = { kiri: false, kanan: false, tembak: false };
 
     function tekan(k, v) { key[k] = v; }
@@ -232,9 +239,10 @@ var JDSerbu = (function () {
       if (key.tembak) tembak();
       guards.forEach(function (g) {
         if (g.mati > 0) { g.mati -= dt; if (g.mati <= 0) { g.hp = DMG * 2.2; g.a = rng() * 6.283; } return; }
-        var a0 = g.a; g.a += g.dir * 0.32 * dt; g.x = Math.cos(g.a) * g.rad; g.y = Math.sin(g.a) * g.rad; g.th = Math.atan2(Math.sin(g.a) - Math.sin(a0), Math.cos(g.a) - Math.cos(a0));
+        if (g.menara) { g.th = Math.atan2(P.y - g.y, P.x - g.x); }
+        else { var a0 = g.a; g.a += g.dir * 0.32 * dt; g.x = Math.cos(g.a) * g.rad; g.y = Math.sin(g.a) * g.rad; g.th = Math.atan2(Math.sin(g.a) - Math.sin(a0), Math.cos(g.a) - Math.cos(a0)); }
         var dp = Math.hypot(P.x - g.x, P.y - g.y);
-        if (dp < 300) { g.cd -= dt; if (g.cd <= 0) { var an = Math.atan2(P.y - g.y, P.x - g.x) + (Math.random() - 0.5) * 0.25; balls.push({ x: g.x, y: g.y, vx: Math.cos(an) * 230, vy: Math.sin(an) * 230, t: 0, life: 1.3, own: false }); g.cd = 2.4 + Math.random() * 1.4; } }
+        if (dp < 300) { g.cd -= dt; if (g.cd <= 0) { var an = Math.atan2(P.y - g.y, P.x - g.x) + (Math.random() - 0.5) * 0.25; balls.push({ x: g.x, y: g.y, vx: Math.cos(an) * 230, vy: Math.sin(an) * 230, t: 0, life: 1.3, own: false }); g.cd = (g.menara ? 2.0 : 2.4) + Math.random() * 1.4; } }
       });
       for (var i = balls.length - 1; i >= 0; i--) {
         var b = balls[i]; b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt;
@@ -244,7 +252,7 @@ var JDSerbu = (function () {
           var hit = false;
           for (var j = 0; j < guards.length; j++) { var g = guards[j]; if (g.mati <= 0 && Math.hypot(b.x - g.x, b.y - g.y) < 22) { g.hp -= DMG; ledak(b.x, b.y, 'rgba(255,150,90,A)'); if (g.hp <= 0) { g.mati = 8; ledak(g.x, g.y, 'rgba(255,230,160,A)'); } hit = true; break; } }
           if (hit) balls.splice(i, 1);
-        } else if (Math.hypot(b.x - P.x, b.y - P.y) < 24) { kenaPlayer(HP0 * 0.03); ledak(b.x, b.y, 'rgba(255,110,80,A)'); balls.splice(i, 1); }
+        } else if (Math.hypot(b.x - P.x, b.y - P.y) < 24) { kenaPlayer(HP0 * (COL ? 0.035 : 0.03)); ledak(b.x, b.y, 'rgba(255,110,80,A)'); balls.splice(i, 1); }
       }
       for (var f = fx.length - 1; f >= 0; f--) { fx[f].t += dt; if (fx[f].t > fx[f].life) fx.splice(f, 1); }
     }
@@ -269,13 +277,30 @@ var JDSerbu = (function () {
       }
       // kabut di tepi arena
       ctx.strokeStyle = 'rgba(200,215,225,0.22)'; ctx.lineWidth = 26; ctx.beginPath(); ctx.arc(0, 0, 665, 0, 6.283); ctx.stroke();
+      if (COL) {
+        // dinding Panggung Agung: busur batu dengan celah, keretakan membesar sesuai sisa, menara di empat sudut
+        ctx.save(); var retak = 1 - Math.max(0, Math.min(100, pct)) / 100;
+        ctx.fillStyle = '#2c302b'; ctx.strokeStyle = '#151714'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-96, 52); ctx.lineTo(-96, -26); ctx.quadraticCurveTo(0, -78, 96, -26); ctx.lineTo(96, 52); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1b1d1b'; for (var m = 0; m < 5; m++) { ctx.beginPath(); ctx.moveTo(-72 + m * 36, 30); ctx.lineTo(-72 + m * 36, 2); ctx.quadraticCurveTo(-60 + m * 36, -12, -48 + m * 36, 2); ctx.lineTo(-48 + m * 36, 30); ctx.closePath(); ctx.fill(); }
+        ctx.strokeStyle = 'rgba(232,191,85,' + (0.25 + 0.5 * retak).toFixed(2) + ')'; ctx.lineWidth = 2;
+        for (var k = 0; k < 2 + Math.round(retak * 6); k++) { var rx = -80 + ((k * 61) % 160); ctx.beginPath(); ctx.moveTo(rx, -30 + (k % 3) * 8); ctx.lineTo(rx + 10, -6); ctx.lineTo(rx - 4, 14); ctx.lineTo(rx + 8, 40); ctx.stroke(); }
+        if (BG.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (0.4 * BG.flash).toFixed(2) + ')'; ctx.beginPath(); ctx.moveTo(-96, 52); ctx.lineTo(-96, -26); ctx.quadraticCurveTo(0, -78, 96, -26); ctx.lineTo(96, 52); ctx.closePath(); ctx.fill(); }
+        ctx.restore();
+      } else {
       // lumbung
       ctx.save(); ctx.rotate(BG.rot); ctx.fillStyle = '#4a321c'; ctx.fillRect(-52, -34, 104, 68); ctx.strokeStyle = '#2c1c0e'; ctx.lineWidth = 3; ctx.strokeRect(-52, -34, 104, 68);
       for (var s = 0; s < 14; s++) { ctx.fillStyle = s % 3 ? '#c9a45a' : '#a8803a'; ctx.beginPath(); ctx.arc(-40 + (s % 7) * 13.3, -14 + Math.floor(s / 7) * 28, 8, 0, 6.283); ctx.fill(); }
       if (BG.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (0.45 * BG.flash).toFixed(2) + ')'; ctx.fillRect(-52, -34, 104, 68); }
       ctx.restore();
       var gl = ctx.createRadialGradient(0, 0, 4, 0, 0, 90); gl.addColorStop(0, 'rgba(255,200,110,.22)'); gl.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = gl; ctx.fillRect(-90, -90, 180, 180);
-      guards.forEach(function (g) { if (g.mati <= 0) kapal(g.x, g.y, g.th, 1.2, '#2a2a30', '#b8b8c0', '#a83a28'); });
+      }
+      guards.forEach(function (g) {
+        if (g.mati > 0) return;
+        if (g.menara) { ctx.save(); ctx.translate(g.x, g.y); ctx.fillStyle = '#242723'; ctx.fillRect(-13, -13, 26, 26); ctx.fillStyle = '#171917'; ctx.beginPath(); ctx.moveTo(-17, -13); ctx.lineTo(0, -30); ctx.lineTo(17, -13); ctx.closePath(); ctx.fill();
+          ctx.rotate(g.th); ctx.fillStyle = '#6a1a14'; ctx.fillRect(2, -2.5, 20, 5); ctx.restore(); }
+        else kapal(g.x, g.y, g.th, 1.2, '#2a2a30', '#b8b8c0', '#a83a28');
+      });
       // pedoman bidik: dua sisi meriam
       ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.th); ctx.strokeStyle = P.cd > 0 ? 'rgba(255,230,160,.16)' : 'rgba(255,230,160,.42)'; ctx.setLineDash([6, 8]); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, 12 + 250); ctx.moveTo(0, -12); ctx.lineTo(0, -12 - 250); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
@@ -296,7 +321,7 @@ var JDSerbu = (function () {
       if (inflight) return; var h = pend; inflight = true;
       call(['serbu_hit', sesi, { h: h, mundur: !!mundur, akhir: !!akhir }], function (x) {
         inflight = false; gagal = 0; pend = Math.max(0, pend - h);
-        if (x.lumbung && x.lumbung[tgt] != null) pct = Number(x.lumbung[tgt]);
+        if (COL) { if (x.col != null) pct = Number(x.col); } else if (x.lumbung && x.lumbung[tgt] != null) pct = Number(x.lumbung[tgt]);
         if (x.selesai) hasil(x);
         else if (akhir || mundur) hasil({ hasil: null });
       }, function (m) {
@@ -313,15 +338,16 @@ var JDSerbu = (function () {
       if (selesai) return; selesai = true; cancelAnimationFrame(raf);
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', ukur);
       var hs = x.hasil || {}, jd = hs.alasan, t, ket = '';
-      if (jd === 'jatuh') t = 'Lumbung ' + (NAMA[tgt] || tgt) + ' jatuh.'; else if (jd === 'mundur') t = 'Kapalmu mundur dengan lambung berbekas.'; else if (jd === 'waktu') t = 'Waktu habis. Kapalmu mundur.'; else t = 'Serbuan selesai.';
-      if (hs.persen > 0) ket = '<p>Kikisanmu tercatat <b>' + esc(hs.persen) + '%</b> dari seluruh catatan, peringkat <b>' + esc(hs.peringkat) + '</b> dari ' + esc(hs.penyerbu) + ' penyerbu.</p>';
-      else if (hs.persen === 0) ket = '<p>Belum ada kikisanmu yang tercatat.</p>';
+      if (jd === 'jatuh') t = COL ? 'Dinding Panggung Agung runtuh.' : 'Lumbung ' + (NAMA[tgt] || tgt) + ' jatuh.'; else if (jd === 'mundur') t = 'Kapalmu mundur dengan lambung berbekas.'; else if (jd === 'waktu') t = 'Waktu habis. Kapalmu mundur.'; else t = 'Serbuan selesai.';
+      if (COL && jd === 'jatuh') ket = '<p>Dindingnya runtuh di depan matamu. Catatan para penyerbu dibekukan.</p>';
+      if (hs.persen > 0) ket += '<p>Kikisanmu tercatat <b>' + esc(hs.persen) + '%</b> dari seluruh catatan, peringkat <b>' + esc(hs.peringkat) + '</b> dari ' + esc(hs.penyerbu) + ' penyerbu.</p>';
+      else if (hs.persen === 0) ket += '<p>Belum ada kikisanmu yang tercatat.</p>';
       var d = document.createElement('div'); d.className = 'jd-hasil';
       d.innerHTML = '<h3>' + esc(t) + '</h3>' + ket + '<div class="jds-act"><button class="btn btn-ghost-ink btn-sm" type="button" data-h="papan">Catatan para penyerbu</button><button class="btn btn-gold btn-sm" type="button" data-h="tutup">Tutup</button></div>';
       ov.appendChild(d); ov.querySelector('.jd-ctl').style.display = 'none';
       function bubar() { ov.remove(); segar(); }
       d.querySelector('[data-h=tutup]').addEventListener('click', bubar);
-      d.querySelector('[data-h=papan]').addEventListener('click', function () { bubar(); setTimeout(papan, 250); });
+      d.querySelector('[data-h=papan]').addEventListener('click', function () { bubar(); setTimeout(function () { papan(COL ? 'colosseum' : 'lumbung'); }, 250); });
     }
 
     var tPrev = performance.now();
@@ -340,15 +366,28 @@ var JDSerbu = (function () {
   }
 
   /* ---------- Papan Penyerbu ("Catatan para penyerbu"; hanya kehormatan, tanpa angka HP dan tanpa hadiah) ---------- */
-  function papan() {
-    var w = bukaModal('Catatan para penyerbu', 'Lumbung terapung'); if (!w) return;
+  // tab: 'lumbung' (bawaan) atau 'colosseum'. Sesudah dinding runtuh catatan Colosseum beku (server).
+  function papan(tab) {
+    var cur = tab === 'colosseum' ? 'colosseum' : 'lumbung', col = !!(s_() && s_().col != null);
+    var w = bukaModal('Catatan para penyerbu', cur === 'colosseum' ? 'Panggung Agung' : 'Lumbung terapung'); if (!w) return;
     var box = document.createElement('div'); box.className = 'jds-box jds-papan'; box.innerHTML = '<p class="jds-info">Membuka catatan&hellip;</p>'; w.appendChild(box);
     var tmr = 0;
+    function tabs() {
+      if (!col && cur !== 'colosseum') return '';
+      return '<div class="jds-tab"><button class="btn btn-sm' + (cur === 'lumbung' ? ' on' : '') + '" type="button" data-tab="lumbung">Lumbung</button><button class="btn btn-sm' + (cur === 'colosseum' ? ' on' : '') + '" type="button" data-tab="colosseum">Colosseum</button></div>';
+    }
+    function pasangTab() {
+      box.querySelectorAll('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-tab'); if (t === cur) return; clearTimeout(tmr); cur = t; au('page'); box.innerHTML = tabs() + '<p class="jds-info">Membuka catatan&hellip;</p>'; pasangTab(); muat(); }); });
+    }
     function render(r) {
       if (r.off) { box.innerHTML = '<p class="jds-info">Catatan ini belum dibuka, Kapten.</p>'; return; }
-      var L = r.lumbung || {}, h = '<h4>Catatan para penyerbu</h4><p class="jds-info">' +
-        ORD.map(function (id) { var p = Number(L[id]); return NAMA[id] + ' ' + (isNaN(p) ? '' : (p > 0 ? p + '%' : 'jatuh')); }).join(' · ') + '</p>';
-      if (!r.baris || !r.baris.length) h += '<p class="jds-info">Belum ada catatan. Lumbung masih utuh.</p>';
+      var h = tabs() + '<h4>Catatan para penyerbu</h4><p class="jds-info">';
+      if (cur === 'colosseum') { h += 'Dinding Panggung Agung ' + (r.col > 0 ? Number(r.col) + '%' : 'runtuh') + (r.beku ? ' · catatan dibekukan' : '') + '</p>'; }
+      else {
+        var L = r.lumbung || {};
+        h += ORD.map(function (id) { var p = Number(L[id]); return NAMA[id] + ' ' + (isNaN(p) ? '' : (p > 0 ? p + '%' : 'jatuh')); }).join(' · ') + '</p>';
+      }
+      if (!r.baris || !r.baris.length) h += '<p class="jds-info">' + (cur === 'colosseum' ? 'Belum ada catatan. Dindingnya masih utuh.' : 'Belum ada catatan. Lumbung masih utuh.') + '</p>';
       else {
         h += '<table class="jds-tbl">';
         r.baris.forEach(function (b) {
@@ -356,16 +395,17 @@ var JDSerbu = (function () {
         });
         h += '</table><p class="jds-info">' + esc(r.n) + ' penyerbu tercatat. Menampilkan 50 teratas dan barismu.</p>';
       }
-      box.innerHTML = h;
+      box.innerHTML = h; pasangTab();
     }
     function muat() {
       if (!document.body.contains(box)) return;
-      call(['penyerbu', 'lumbung'], function (r) { render(r); tmr = setTimeout(muat, 10000); },
-        function (m) { box.innerHTML = '<p class="jds-info">' + esc(m) + '</p>'; tmr = setTimeout(muat, 10000); });
+      var mine = cur;
+      call(['penyerbu', cur], function (r) { if (mine !== cur) return; render(r); tmr = setTimeout(muat, r.beku ? 30000 : 10000); },
+        function (m) { box.innerHTML = tabs() + '<p class="jds-info">' + esc(m) + '</p>'; pasangTab(); tmr = setTimeout(muat, 10000); });
     }
     muat();
   }
 
-  return { dekor: dekor, kartuSesudahUmpan: kartuSesudahUmpan, papan: papan, pilih: pilih, mulai: mulai };
+  return { dekor: dekor, kartuSesudahUmpan: kartuSesudahUmpan, papan: papan, pilih: pilih, mulai: mulai, bukaModal: bukaModal, host: host, call: call, esc: esc };
 })();
 </script>
