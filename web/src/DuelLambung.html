@@ -214,7 +214,7 @@
   var L = { open: false, built: false, v: null, me: 'a', fo: 'b', skew: null, poll: 0, raf: 0, lastF: 0, t: 0,
     anim: null, lastR: 0, draft: null, draftR: 0, locking: false, show: { you: null, foe: null },
     balls: [], fx: [], smoke: [], shake: 0, cam: { x: AW / 2, y: AH / 2, s: 0.5, oy: 0 }, waves: null,
-    F: null, endShown: false, endTimer: 0, hint: '', hintT: 0, saluted: false, autoSent: 0, cols: {} };
+    F: null, ch: null, sk: [], bellAt: 0, endShown: false, endTimer: 0, hint: '', hintT: 0, saluted: false, autoSent: 0, cols: {} };
   function now() { return Date.now() - (L.skew || 0); }
   function sideOf(x) { return x === L.me ? 'you' : 'foe'; }
 
@@ -281,7 +281,7 @@
     build();
     if (L.open && L.v && L.v.id === d.id) { apply(d); return; }
     L.open = true; L.v = null; L.lastR = 0; L.anim = null; L.draft = null; L.draftR = 0; L.F = null; L.endShown = false; L.saluted = false;
-    L.balls = []; L.fx = []; L.smoke = []; L.skew = null; L.autoSent = 0; L.touchR = 0; L.show = { you: null, foe: null }; L.lastFinal = null; L.letter = null; clearInterval(L.letterT);
+    L.balls = []; L.fx = []; L.smoke = []; L.skew = null; L.sk = []; dropChannel(); L.autoSent = 0; L.touchR = 0; L.show = { you: null, foe: null }; L.lastFinal = null; L.letter = null; clearInterval(L.letterT);
     if (!L.waves) { L.waves = []; for (var i = 0; i < 900; i++) L.waves.push({ x: Math.random() * (AW + 800) - 400, y: Math.random() * (AH + 800) - 400, p: Math.random() * TAU, s: rnd(0.6, 1.4) }); }
     var ov = $('lbOverlay'); ov.classList.add('open'); ov.classList.remove('final');
     $('lbEnd').hidden = true; $('lbBoard').hidden = true; $('lbWait').hidden = true;
@@ -290,12 +290,12 @@
     try { if (window.MTAudio) MTAudio.setScene({ combat: true }); } catch (e) {}
     resize(); apply(d);
     cancelAnimationFrame(L.raf); L.lastF = 0; L.raf = requestAnimationFrame(frame);
-    clearInterval(L.poll); L.poll = setInterval(poll, 1200);
+    clearInterval(L.poll); L.poll = setInterval(function () { poll(); }, 1200);
   }
   function close() {
     var ov = $('lbOverlay'); if (ov) ov.classList.remove('open');
     var wasDone = L.v && L.v.status === 'done';
-    L.open = false; clearInterval(L.poll); cancelAnimationFrame(L.raf); stopFinal(); L.v = null;
+    L.open = false; clearInterval(L.poll); cancelAnimationFrame(L.raf); stopFinal(); dropChannel(); L.v = null;
     try { MPc.duelId = null; } catch (e) {}
     try { if (window.scene) scene.setThrottle(typeof currentPanel !== 'undefined' && currentPanel ? 3 : 1); } catch (e) {}
     try { if (window.MTAudio) MTAudio.setScene({ combat: false }); } catch (e) {}
@@ -303,17 +303,37 @@
   }
   // Satu jawaban yang macet di jaringan tidak boleh membekukan duel (giliran cuma 9 detik):
   // lewat 4 detik tanpa jawaban, keadaan ditanyakan lagi. Jawaban lama yang menyusul disaring apply().
-  var pollAt = 0, pollNo = 0;
-  function poll() {
-    if (!L.open || !L.v || (pollAt && Date.now() - pollAt < 4000)) return;
+  var pollAt = 0, pollNo = 0, pollLast = 0;
+  function poll(force) {
+    if (!L.open || !L.v) return;
+    if (!force && pollAt && Date.now() - pollAt < 4000) return;
     if (L.v.status === 'done' && L.endShown) return;
-    if (L.F && L.F.started && L.v.status === 'active' && Date.now() % 3 !== 0) return; // saat realtime: lebih jarang
+    // saat realtime jalan, kanal & relay sudah membawa posisi: tanya server lebih jarang (bel dari server tetap langsung)
+    if (!force && L.F && L.F.started && L.v.status === 'active' && Date.now() - pollLast < 3600) return;
     var id = L.v.id, no = ++pollNo;
-    pollAt = Date.now();
+    pollAt = pollLast = Date.now();
     rpc('api_mpDuelState', [id], function (x) {
       if (no === pollNo) pollAt = 0;
       if (L.v && L.v.id === id) apply(x);
     }, function () { if (no === pollNo) pollAt = 0; });
+  }
+  // Bel dari server (kanal player:<pub>, event 'duel'): ada yang berubah di duel ini -> tanya keadaan SEKARANG,
+  // tanpa menunggu putaran 1,2 detik. Permintaan yang sedang jalan mungkin dibaca sebelum perubahan itu, jadi tetap diulang.
+  function bell(m) {
+    if (!L.open || !L.v || (L.v.status !== 'active' && L.v.status !== 'invited')) return;
+    if (m && m.duelId && m.duelId !== L.v.id) return;
+    if (L.bellAt && Date.now() - L.bellAt < 250) return;   // bel beruntun cukup satu pertanyaan
+    L.bellAt = Date.now();
+    poll(true);
+  }
+
+  /* ---------- selisih jam klien-server ---------- */
+  // Selisih = jam beda + lama jawaban di jalan. Jawaban yang tertahan hanya bisa menambah, tidak mengurangi,
+  // jadi yang dipakai sampel TERKECIL dari 8 jawaban terakhir. Geser pelan (maks 80 ms per jawaban) agar animasi tidak melompat.
+  function syncSkew(sk) {
+    L.sk.push(sk); if (L.sk.length > 8) L.sk.shift();
+    var best = Math.min.apply(null, L.sk);
+    L.skew = L.skew == null ? best : L.skew + Math.max(-80, Math.min(80, best - L.skew));
   }
 
   /* ---------- terapkan tampilan dari server ---------- */
@@ -324,7 +344,7 @@
       if (prev.status === 'done' && d.status !== 'done') return;
       if (d.t && prev.t && d.t < prev.t - 30 && d.status === prev.status) return;   // respons lama datang terlambat
     }
-    var sk = Date.now() - d.t; L.skew = L.skew == null ? sk : Math.min(L.skew + 400, lerp(L.skew, sk, 0.3));
+    if (d.t) syncSkew(Date.now() - d.t);
     L.v = d;
     if (d.status === 'invited') { showLetter('wait'); return; }
     if (L.letter === 'wait') { $('lbWait').hidden = true; L.letter = null; }
@@ -333,6 +353,7 @@
       close(); return;
     }
     var lb = d.lb; if (!lb) return;
+    if (d.status === 'active') warmChannel();   // kanal realtime dibuka sejak duel aktif, bukan baru di Pertarungan Terakhir
     L.me = lb.me; L.fo = lb.me === 'a' ? 'b' : 'a';
     shipColors(d);
     if (!L.saluted && lb.st && d.round === 1 && !lb.ev && now() < lb.planStart - 600) { L.saluted = true; showLetter('open'); setTimeout(salute, 300); }
@@ -526,24 +547,39 @@
     $('lbOverlay').classList.add('final'); measure();
     flashBanner('PERTARUNGAN TERAKHIR', 'Maks 5 menit · lambung tertinggi menang. Tahan ◄ ► berbelok, Q / E menembak.', true);
     sfx('horn');
-    joinChannel();
+    warmChannel();   // biasanya sudah tersambung sejak giliran pertama
+    if (L.ch) { L.F.chan = L.ch.chan; L.F.live = L.ch.live; }
   }
   function stopFinal() {
     if (!L.F) return;
     L.lastFinal = { you: L.F.M.hull, foe: L.F.R.hull };
-    try { if (L.F.chan && window.MTSB) MTSB.removeChannel(L.F.chan); } catch (e) {}
     L.F = null; $('lbOverlay').classList.remove('final'); measure();
   }
-  function joinChannel() {
-    var F = L.F;
+  // Kanal duel:<id> dipegang L.ch, tidak terikat pada Pertarungan Terakhir: sambungannya (izin + join) butuh waktu,
+  // jadi dibuka begitu duel aktif dan sudah hangat ketika fase akhir mulai. Sebelum itu pesannya diabaikan.
+  function warmChannel() {
+    var v = L.v;
+    if (!v || v.status !== 'active') return;
+    if (L.ch && L.ch.id === v.id) return;
+    dropChannel();
     if (!window.MTSB || typeof MTSB.channel !== 'function') return;
+    var C = { id: v.id, chan: null, live: false };
+    L.ch = C;
     try {
-      var ch = MTSB.channel('duel:' + L.v.id, { config: { private: true, broadcast: { self: false } } });
-      ch.on('broadcast', { event: 'm' }, function (p) { if (L.F === F && p && p.payload) recv(p.payload); });
-      F.chan = ch;
-      var go = function () { ch.subscribe(function (s) { F.live = s === 'SUBSCRIBED'; }); };
+      var ch = MTSB.channel('duel:' + v.id, { config: { private: true, broadcast: { self: false } } });
+      ch.on('broadcast', { event: 'm' }, function (p) { if (L.ch === C && L.F && p && p.payload) recv(p.payload); });
+      C.chan = ch;
+      var go = function () {
+        if (L.ch !== C) return;
+        ch.subscribe(function (s) { C.live = s === 'SUBSCRIBED'; if (L.F && L.ch === C) L.F.live = C.live; });
+      };
       if (MTSB.realtime && typeof MTSB.realtime.setAuth === 'function') Promise.resolve(MTSB.realtime.setAuth()).then(go, go); else go();
-    } catch (e) { F.chan = null; }
+    } catch (e) { C.chan = null; }
+  }
+  function dropChannel() {
+    var C = L.ch; L.ch = null;
+    if (!C) return;
+    try { if (C.chan && window.MTSB) MTSB.removeChannel(C.chan); } catch (e) {}
   }
   function send(msg) {
     var F = L.F; if (!F) return;
@@ -1038,7 +1074,7 @@
     if (me) { c.save(); c.fillStyle = 'rgba(242,230,201,.75)'; c.font = '700 11px "EB Garamond", Georgia, serif'; c.textAlign = 'center'; var f = wf(me.h, w); c.fillText('Angin · ' + (f < 0.3 ? 'melawan' : f > 0.85 ? 'paling cepat' : 'sedang'), x, y + r + 13); c.restore(); }
   }
 
-  window.MTLB = { open: open, close: close, isOpen: function () { return L.open; }, apply: function (d) { if (L.open) apply(d); }, _L: L };
+  window.MTLB = { open: open, close: close, bell: bell, isOpen: function () { return L.open; }, apply: function (d) { if (L.open) apply(d); }, _L: L };
 
   // sambungkan ke alur duel yang ada (JavaScript.html): duel kapal 'lambung' memakai arena ini
   var origOpen = window.openDuel_;
