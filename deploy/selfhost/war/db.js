@@ -10,7 +10,8 @@ function pg(env) {
   const pool = new Pool({
     host: env.WAR_PG_HOST || 'db', port: Number(env.WAR_PG_PORT || 5432), user: env.WAR_PG_USER || 'mt_war',
     password: env.WAR_PG_PASSWORD, database: env.WAR_PG_DB || 'postgres', max: 2, idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 4000, statement_timeout: 5000
+    connectionTimeoutMillis: 4000, statement_timeout: 5000, query_timeout: 5500,
+    keepAlive: true, keepAliveInitialDelayMillis: 10000   // soket mati diam-diam (kontainer DB dibuat ulang) terdeteksi, bukan menggantung
   });
   pool.on('error', (e) => console.error('pg pool:', e.message));
   const q = async (sql, args) => (await pool.query(sql, args)).rows[0].r;
