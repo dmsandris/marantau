@@ -587,7 +587,7 @@ declare v_me game.players := game.me(); v_pid uuid := v_me.player_id; v_act text
 begin
   perform game.jd_cek();
   v_f := game.jd_fase();
-  if v_act = 'status' then return jsonb_build_object('q', game.jd_quest_view(v_pid)); end if;
+  if v_act = 'status' then return jsonb_build_object('q', game.jd_quest_view(v_pid), 'now', game.jd_now(), 'gerbang', game.jd_gerbang_view(), 'col', game.jd_col_pct()); end if;
 
   -- Papan Penyerbu: publik (non-peserta boleh melihat)
   if v_act = 'penyerbu' then
