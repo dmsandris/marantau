@@ -72,9 +72,18 @@ var KLAAS = (function () {
   function pengguna() { try { return (window.MTNet && MTNet.user && MTNet.user()) || (state && state.username) || (state && state.player && state.player.characterName) || 'x'; } catch (e) { return 'x'; } }
   function ck(k) { return 'mt_seen_klaas_' + k + ':' + pengguna(); }
   function sudah(k) { try { return localStorage.getItem(ck(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(ck(k), '1'); } catch (e) { } }
+  // sembunyikan / tampilkan lagi kartu sapaan biasa milik satu tokoh di panel yang sedang terbuka
+  function sapaan(nama, tampil) {
+    var c = document.getElementById('modalContent'); if (!c) return;
+    Array.prototype.forEach.call(c.querySelectorAll('.npc'), function (n) {
+      var t = n.querySelector('.npc-name');
+      if (t && String(t.textContent || '').trim().indexOf(nama) === 0) n.style.display = tampil ? '' : 'none';
+    });
+  }
   function cine(kind, slides, cb, intro) {
     if (!window.MTCine || sudah(kind)) { if (cb) cb(); return; }
-    try { localStorage.setItem(ck(kind), '1'); } catch (e) { }
+    tandai(kind);
     cineOn = true;
     var finished = false, ov = document.createElement('div'); ov.className = 'qt-cine cb-cine';
     ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
@@ -119,9 +128,15 @@ var KLAAS = (function () {
   };
   function mahjong() {
     var s = st(); if (!s) return;
+    // Penutup "cangkir kosong" tampil sekali per kapten (penanda dicadangkan server lewat Buku Adegan); sesudah itu cukup sapaan biasa
+    var selesai = (s.n || 0) >= 5;
+    if (selesai && sudah('kosong')) return;
     var w = host(); if (!w) return;
-    if ((s.n || 0) >= 5) {
-      S5Kartu.buka({ id: 'kl-kosong', host: w, tokoh: T.lili(), halaman: ['<p>Pojok Rumah Mahjong sepi sekarang. Cik Lili mengangkat sebuah cangkir dari meja itu dan menunjukkannya padamu: <b>kosong</b>.</p><p>"Akhirnya ia minum teh jahenya juga, Kapten."</p>'], tutup: true });
+    if (selesai) {
+      // satu kartu per tokoh: sapaan Cik Lili menunggu sampai kartu penutupnya ditutup
+      sapaan('Cik Lili', false);
+      S5Kartu.buka({ id: 'kl-kosong', host: w, tokoh: T.lili(), halaman: ['<p>Pojok Rumah Mahjong sepi sekarang. Cik Lili mengangkat sebuah cangkir dari meja itu dan menunjukkannya padamu: <b>kosong</b>.</p><p>"Akhirnya ia minum teh jahenya juga, Kapten."</p>'], tutup: true,
+        onTutup: function () { tandai('kosong'); sapaan('Cik Lili', true); } });
       return;
     }
     if (!s.temu) {
@@ -210,6 +225,13 @@ var KLAAS = (function () {
   };
   var BIASA = ['"Barang aneh? Di sini yang aneh cuma harga gula, Kapten."', '"Tak ada yang jatuh dari langit di sini, kecuali hujan. Coba tanya di tempat lain."',
     '"Peti? Kalau ada peti nyasar, sudah habis dibuka orang pasar, Kapten. Untungnya belum ada."', '"Yang aneh-aneh biasanya di lapau lain. Di sini cuma kopi dan kabar angin."'];
+  // Tombol hilang bila kelima peti sudah kembali, atau peti pulau ini sudah diambil (di palka / sudah diserahkan).
+  // Pulau tanpa peti tetap bertombol selama belum 5/5, supaya letak peti tidak bocor.
+  function bolehTanya() {
+    var s = st(), k = PETI[cid()];
+    if (!s || (s.n || 0) >= 5) return false;
+    return !(k && punya(k.w));
+  }
   function tombolTanya(w) {
     var d = document.createElement('div'); d.className = 'kl-tanya';
     d.innerHTML = '<button class="btn btn-ghost-ink btn-sm" type="button">Tanya soal barang aneh</button>';
@@ -251,6 +273,8 @@ var KLAAS = (function () {
     var orig = MTGosip.lines; MTGosip.__kl = true;
     MTGosip.lines = function (c) {
       var out = orig.apply(this, arguments) || [], s = st(), g = s && GOSIP[s.gosip];
+      // gosip "tamu termenung di Rumah Mahjong" basi bagi kapten yang sudah mengembalikan kelima petinya
+      if (s && s.gosip === 3 && (s.n || 0) >= 5) g = null;
       return g ? [g].concat(out.slice(0, 2)) : out;
     };
   }
@@ -261,6 +285,7 @@ var KLAAS = (function () {
     try {
       if (currentPanel !== 'tavern' || cineOn || !aktif() || !docked()) return;
       if (cid() === 'gading_island') { mahjong(); return; }
+      if (!bolehTanya()) return;
       var w = host(); if (w) tombolTanya(w);
     } catch (e) { console.warn('[KLAAS]', e); }
   });
