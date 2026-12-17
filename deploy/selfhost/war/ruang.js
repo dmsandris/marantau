@@ -39,6 +39,7 @@ class Ruang {
     const m = this.peserta.map((p) => {
       const o = { slot: p.slot, tim: this.jd ? 0 : p.tim, nama: p.nama, bot: !!p.bot, hpMaks: Core.cfgBersih(p.cfg).hp };
       if (p.cfg && p.cfg.look) o.look = p.cfg.look;               // rupa kapal asli (Bab 4), dikirim sekali di 'hi'
+      if (p.cfg && typeof p.cfg.kapal === 'string' && p.cfg.kapal) o.kapal = p.cfg.kapal.slice(0, 40);   // nama kapal (sapaan S6)
       if (p.peran) o.peran = p.peran;
       return o;
     });
