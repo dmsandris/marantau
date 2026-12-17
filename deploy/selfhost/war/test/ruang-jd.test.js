@@ -9,7 +9,7 @@ const dbPalsu = () => ({ hasilDb: [], simpan: [], async simpanHp(id, hp, tick) {
   async selesai(id, h) { this.hasilDb.push([id, h]); return { ok: true }; } });
 const laga = (o) => Object.assign({
   id: 11, mode: 'jd', seed: 4242, mulaiMs: 0, durasi: 900, jd: { hpAwal: 5000, hpMaks: 80000, cfg: {} },
-  peserta: [{ slot: 1, pid: 'p1', nama: 'Layar Satu', tim: 0, bot: false, peran: '', cfg: { hp: 3500, look: { w: 1 } } },
+  peserta: [{ slot: 1, pid: 'p1', nama: 'Layar Satu', tim: 0, bot: false, peran: '', cfg: { hp: 3500, look: { w: 1 }, kapal: 'Layar Satu' } },
     { slot: 2, pid: 'p2', nama: 'Layar Dua', tim: 0, bot: false, peran: 'sela', cfg: { hp: 3200 } },
     { slot: 3, pid: null, nama: 'Bot 3', tim: 0, bot: true, peran: 'sela', cfg: {} }]
 }, o || {});
@@ -25,6 +25,7 @@ const laga = (o) => Object.assign({
   assert(hi.ships.filter((s) => s.jenis === 'hantu').length === 6, 'enam hantu tribun di meta');
   const k1 = hi.ships.find((s) => s.slot === 1), k2 = hi.ships.find((s) => s.slot === 2);
   assert(k1.tim === 0 && k1.look && k1.look.w === 1 && k1.hpMaks === 3500 && k2.peran === 'sela', 'meta kapten: rupa dan peran dikirim');
+  assert(k1.kapal === 'Layar Satu' && k2.kapal === undefined, 'meta kapten: nama kapal dikirim bila ada (sapaan S6)');
   assert(hi.ships.filter((s) => s.tim === 0).length === 3, 'semua kapten tim 0 (bot ikut tim 0)');
 
   for (let i = 0; i < 100; i++) r.tick(i * 50);                        // 5 dtk: pembukaan 8 dtk, bos tak terluka
