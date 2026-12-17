@@ -1,5 +1,5 @@
 // Kalibrasi Bab 4 (laga Jhonpeace, Fase F1) memakai inti server SUNGGUHAN (deploy/selfhost/war/core/jd.js), tanpa jaringan dan tanpa jam.
-// Pemakaian: node tools/sim-jd.js [ulang=6] [hpAwal=80000]     env: CFG (JSON kenop core/jd.js, mis. '{"defKali":0.1}'), atau DEF (JdDefKali), SOROT (JdSorotanDmg), BOSS (damage tembakan Jhonpeace), TIRAI (JdTiraiDps)
+// Pemakaian: node tools/sim-jd.js [ulang=6] [hpAwal=80000]     env: CFG (JSON kenop core/jd.js, mis. '{"defKali":0.1}'), GRAND=1 / SKILL=1 (G2 / G3), atau DEF (JdDefKali), SOROT (JdSorotanDmg), BOSS (damage tembakan Jhonpeace), TIRAI (JdTiraiDps)
 // Kapten dikemudikan AI bot (menembak sasaran terdekat, tanpa strategi pilar atau Sorotan selain oper setelah 3 dtk) -> hasilnya perkiraan KASAR
 // untuk pemain sungguhan (yang membidik lebih baik dan memakai pilar); ukuran yang dicari: damage efektif per laga (sasaran ±20.000 pada 12 kapten),
 // lama kapal tier 1 bertahan (sasaran >= 4 menit), dan berapa Sorotan yang ditahan Warlord. JdDefKali bisa dipindah GM tanpa deploy.
@@ -13,6 +13,9 @@ if (process.env.DEF) cfgJd.defKali = +process.env.DEF;
 if (process.env.SOROT) cfgJd.sorotanDmg = +process.env.SOROT;
 if (process.env.BOSS) cfgJd.bossDmg = +process.env.BOSS;
 if (process.env.TIRAI) cfgJd.tiraiDps = +process.env.TIRAI;
+if (process.env.GRAND || process.env.SKILL) cfgJd.grandOn = 1;                    // GRAND=1: laga dengan jenis peluru (G2); SKILL=1: ditambah skill kitab untuk SEMUA kapten bot (G3, batas atas)
+if (process.env.SKILL) cfgJd.skillOn = 1;
+const SK_UJI = [{ i: 1, v: 'v1', cd: 12 }, { i: 2, v: 'v2', cd: 22 }, { i: 3, v: 'v3', cd: 0 }];
 
 // stat kapal (rumus 0165 jd_cfg_kapal): HP 3000 + (kondisi maks - 100) x 2 (maks 9000), damage 88 x pengali meriam; amunisi = 10 x MaxCannonAmmo
 const KAPAL = {
@@ -27,7 +30,7 @@ const KOMPOSISI = [
 
 function satuLaga(komp, seed) {
   const kap = []; let slot = 0;
-  for (const j of ['t1', 't5', 'wl']) for (let i = 0; i < (komp[j] || 0); i++) { slot++; kap.push({ slot, nama: j + '-' + slot, bot: true, cfg: KAPAL[j], jenis: j }); }
+  for (const j of ['t1', 't5', 'wl']) for (let i = 0; i < (komp[j] || 0); i++) { slot++; kap.push({ slot, nama: j + '-' + slot, bot: true, cfg: process.env.SKILL ? Object.assign({}, KAPAL[j], { sk: SK_UJI }) : KAPAL[j], jenis: j }); }
   const S = Jd.buat(seed, kap, 900, { hpAwal: HP, hpMaks: 80000, cfg: cfgJd });
   let sorotanWl = 0;
   const kejadian = { so: 0, ta: 0 };

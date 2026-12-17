@@ -23,7 +23,7 @@
     for (var i = 0; i < opt.ships.length; i++) this.meta[opt.ships[i].slot] = opt.ships[i];
     this.jdInfo = opt.jd || null;                                   // {hpMaks, hpAwal, zona[], pilar[[x,y,r]], buka, lagaMaks} (hanya laga Bab 4)
     this.rint = this.jdInfo ? this.jdInfo.pilar : null;
-    this.jdSnap = null;
+    this.jdSnap = null; this.skSisa = null;
     this.cfg = Core.cfgBersih(opt.cfg);
     this.own = null;
     this.seq = 0; this.ack = 0; this.pending = [];
@@ -54,6 +54,7 @@
       var it = { q: p.q, t: p.t, s: p.s, l: p.l ? 1 : 0, r: p.r ? 1 : 0 };
       if (p.o) it.o = 1;                                            // oper Sorotan (Bab 4)
       if (p.a) it.a = p.a;                                          // jenis peluru 1 Rantai / 2 Anggur (Bab 4 dengan JdGrandOn)
+      if (p.k) it.k = p.k;                                          // slot skill yang ditekan (1-3), hanya pemilik; server yang memutuskan sah atau tidak
       return it;
     });
     return { t: 'in', i: kirim };
@@ -61,6 +62,7 @@
 
   Klien.prototype.terima = function (m, nowMs) {
     if (m.t !== 's') return;
+    if (m.sk) this.skSisa = m.sk;                                   // sisa jeda skill sendiri (dtk), hanya ada bila punya skill
     var peta = {}, i;
     for (i = 0; i < m.sh.length; i++) {
       peta[m.sh[i][0]] = m.sh[i];

@@ -25,6 +25,14 @@
   #gelPel .gel-p[data-j="1"].pilih { border-color: #8fd0ff; background: rgba(20,50,72,.88); box-shadow: 0 0 8px rgba(143,208,255,.5); }
   #gelPel .gel-p[data-j="2"].pilih { border-color: #d49bff; background: rgba(48,26,72,.88); box-shadow: 0 0 8px rgba(212,155,255,.5); }
   @media (max-height: 520px) { #gelPel { flex-direction: row; } }
+  /* G3: tombol skill kitab (hanya dibuat bagi pemiliknya; kapten lain tidak punya elemen ini sama sekali) */
+  #gelSk { position: absolute; right: 70px; bottom: 156px; display: none; flex-direction: column; gap: 6px; z-index: 4; }
+  #gelSk .gel-s { width: 44px; height: 44px; border-radius: 12px; border: 2px solid #c9b25a; background: rgba(48,40,14,.82); color: #fff4c4; font: 10px/1.05 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }
+  #gelSk .gel-s b { font-size: 18px; line-height: 1; font-weight: 700; }
+  #gelSk .gel-s.cd, #gelSk .gel-s.jauh, #gelSk .gel-s.habis { opacity: .5; border-color: #6c6a58; }
+  #gelSk .gel-s.jauh { border-style: dashed; }
+  #gelSk .gel-s.aktif { border-color: #9be8ff; background: rgba(18,60,80,.9); box-shadow: 0 0 10px rgba(155,232,255,.6); }
+  @media (max-height: 520px) { #gelSk { flex-direction: row; right: auto; left: 50%; transform: translateX(-50%); bottom: 12px; } }   /* HP landscape: baris di tengah bawah, jauh dari kapal (di tengah layar), minimap, dan kendali jempol */
 </style>
 <div id="gelOv" role="dialog" aria-label="Gelanggang">
   <button class="gel-x" id="gelX" aria-label="Tutup">&#10005;</button>
@@ -41,6 +49,7 @@
     <div class="gel-t" data-k="oper" id="gelOper" style="right:70px;bottom:96px;width:48px;height:48px;display:none;font-size:13px">Oper</div>
   </div>
   <div id="gelPel"><div class="gel-p pilih" data-j="0">1<br>Bola</div><div class="gel-p" data-j="1">2<br>Rantai</div><div class="gel-p" data-j="2">3<br>Anggur</div></div>
+  <div id="gelSk"></div>
   <div id="gelHasil"></div>
 </div>
 <script>
@@ -59,6 +68,7 @@ var MTGel = (function () {
   var keys = {}, sailT = 0.5, sentuh = {}, feed = [], sedangGM = null, hasilPesan = null, lastSnapAt = 0;
   var modeJd = false, jdInfo = null, pilMaks = [], lobiJd = null, zoomView = 0, bufMs = 100, tLaluGambar = 0;
   var grand = false, pelJenis = 0;                 // G2: laga Bab 4 dengan JdGrandOn (jenis peluru + bar layar/awak)
+  var skDaftar = [], skMinta = 0;                  // G3: skill kitab milik kapten ini (dari pesan hi, hanya pemilik) dan slot yang baru ditekan (sekali kirim)
 
   function rpc(name, args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r[name].apply(r, args || []); }); }
   function E(s) { return typeof esc_ === 'function' ? esc_(s) : String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -76,6 +86,7 @@ var MTGel = (function () {
     window.addEventListener('keydown', function (e) { if (!buka_ || !ws) return; if (window.MTGelFx) MTGelFx.bangun(); keys[e.code] = true; if (/^(Arrow|Space|Key[WASDQEJLOF])/.test(e.code)) e.preventDefault(); });
     window.addEventListener('keyup', function (e) { keys[e.code] = false; });
     window.addEventListener('keydown', function (e) { if (!buka_ || !ws || !grand || e.repeat) return; var j = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (j !== undefined) pilihPeluru(j); });
+    window.addEventListener('keydown', function (e) { if (!buka_ || !ws || !skDaftar.length || e.repeat) return; var k = { Digit4: 1, Digit5: 2, Digit6: 3, Numpad4: 1, Numpad5: 2, Numpad6: 3 }[e.code]; if (k !== undefined) pakaiSkill(k); });
     Array.prototype.forEach.call(document.querySelectorAll('#gelPel .gel-p'), function (b) {
       b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); pilihPeluru(+b.getAttribute('data-j')); });
     });
@@ -90,6 +101,38 @@ var MTGel = (function () {
     pelJenis = j === 1 || j === 2 ? j : 0;
     Array.prototype.forEach.call(document.querySelectorAll('#gelPel .gel-p'), function (b) { b.classList.toggle('pilih', +b.getAttribute('data-j') === pelJenis); });
   }
+  // G3: skill kitab. Klien hanya meminta ("tekan slot k"); server yang memutuskan boleh atau tidak, kena atau tidak, dan berapa damage-nya.
+  var GL = { v1: '\u26A1', v2: '\u25C8', v3: '\u03A8' };      // lambang netral (tanpa nama skill)
+  function bangunSkill(daftar) {
+    var el = document.getElementById('gelSk'); if (!el) return;
+    skDaftar = []; skMinta = 0; el.innerHTML = '';
+    if (!grand || !Array.isArray(daftar) || !daftar.length) { el.style.display = 'none'; return; }
+    daftar.slice(0, 3).forEach(function (s) {
+      if (!GL[s.v]) return;
+      var b = document.createElement('div'); b.className = 'gel-s'; if (s.n) b.title = String(s.n);
+      b.innerHTML = '<b>' + GL[s.v] + '</b><span></span>';
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); pakaiSkill(s.i); });
+      el.appendChild(b);
+      skDaftar.push({ i: s.i | 0, v: s.v, j: +s.j || 0, el: b, tx: b.lastChild, kunci: '' });
+    });
+    el.style.display = skDaftar.length ? 'flex' : 'none';
+  }
+  function pakaiSkill(i) { for (var q = 0; q < skDaftar.length; q++) if (skDaftar[q].i === i) { skMinta = i; return; } }
+  function perbaruiSkill(me, bos) {
+    if (!skDaftar.length || !kl) return;
+    var sisa = kl.skSisa || [], ada = ('ontouchstart' in window) ? false : true, wd = document.getElementById('gelSk'), tp = me.hidup ? 'flex' : 'none';
+    if (wd && wd.style.display !== tp) wd.style.display = tp;                  // kapal tenggelam: tombol disembunyikan (tak ada lagi yang bisa dipakai)
+    for (var q = 0; q < skDaftar.length; q++) {
+      var s = skDaftar[q], sv = sisa[q], jauh = s.j > 0 && bos && bos.hidup && me.hidup && Math.hypot(me.x - bos.x, me.y - bos.y) > s.j;
+      var aktif = false; if (s.v === 'v2' && jdSnapAg) for (var r = 0; r < jdSnapAg.length; r++) if (jdSnapAg[r][0] === kl.you) aktif = true;
+      var kunci = aktif ? 'aktif' : sv === -1 ? 'habis' : sv > 0 ? 'cd' + sv : jauh ? 'jauh' : 'siap';
+      if (kunci === s.kunci) continue;
+      s.kunci = kunci;
+      s.el.className = 'gel-s' + (kunci === 'siap' ? '' : kunci.slice(0, 2) === 'cd' ? ' cd' : ' ' + kunci);
+      s.tx.textContent = kunci.slice(0, 2) === 'cd' ? sv + ' dtk' : kunci === 'habis' ? 'terpakai' : kunci === 'aktif' ? 'aktif' : (ada ? String(s.i + 3) : '');
+    }
+  }
+  var jdSnapAg = null;
   function ukur() { if (!cv) return; var d = window.devicePixelRatio || 1; cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }
 
   /* ---------------- buka / tutup ---------------- */
@@ -162,7 +205,7 @@ var MTGel = (function () {
         '<button class="gel-utama" id="gelUji">Mulai laga uji dari antrean + bot</button>';
       h += '<div class="gel-kecil">Antrean: ' + (s.antre.length ? s.antre.map(E).join(', ') : '(kosong)') + ' · antrean Bab 4: ' + ((s.antreJd || []).length ? s.antreJd.map(E).join(', ') : '(kosong)') + '</div>';
       h += '<hr style="border-color:#284050"><b>Bab 4</b> <span class="gel-kecil">JdLagaOn=' + (s.jdOn ? '1' : '0') + ' · terbuka ' + (s.jdBuka ? 'ya' : 'tidak') + ' · Jhonpeace ' + s.jdHpPersen + '%</span><br>' +
-        '<button id="gelJdOn">' + (s.jdOn ? 'Matikan' : 'Nyalakan') + ' JdLagaOn</button> <button id="gelJdGrand">' + (s.jdGrand ? 'Matikan' : 'Nyalakan') + ' JdGrandOn</button> HP bos uji <input id="gelJdHp" type="number" min="1" max="80000" value="80000" style="width:84px">' +
+        '<button id="gelJdOn">' + (s.jdOn ? 'Matikan' : 'Nyalakan') + ' JdLagaOn</button> <button id="gelJdGrand">' + (s.jdGrand ? 'Matikan' : 'Nyalakan') + ' JdGrandOn</button> <button id="gelJdSkill">' + (s.jdSkill ? 'Matikan' : 'Nyalakan') + ' JdSkillOn</button> HP bos uji <input id="gelJdHp" type="number" min="1" max="80000" value="80000" style="width:84px">' +
         '<button class="gel-utama" id="gelJdUji">Uji Jhonpeace (saya + bot, tidak menyentuh dunia)</button>';
       s.laga.forEach(function (l) { h += '<div>Laga #' + l.id + ' · ' + l.status + ' · ' + (l.mode === 'jd' ? 'Bab 4' + (l.uji ? ' uji' : '') + ' · ' : '') + l.manusia + '/' + l.peserta + ' kapten · tick ' + l.tick + ' · hb ' + (l.hbDtk == null ? '-' : l.hbDtk + ' dtk') + ' <button data-b="' + l.id + '">Batal</button></div>'; });
       el.innerHTML = h;
@@ -172,6 +215,7 @@ var MTGel = (function () {
       };
       document.getElementById('gelJdOn').onclick = function () { rpc('api_gmWar', ['jdon', s.jdOn ? 0 : 1]).then(function () { poll(); }); };
       document.getElementById('gelJdGrand').onclick = function () { rpc('api_gmWar', ['jdgrand', s.jdGrand ? 0 : 1]).then(function () { poll(); }); };
+      document.getElementById('gelJdSkill').onclick = function () { rpc('api_gmWar', ['jdskill', s.jdSkill ? 0 : 1]).then(function () { poll(); }); };
       document.getElementById('gelJdUji').onclick = function () {
         var bot = +document.getElementById('gelBot').value || 0, hp = +document.getElementById('gelJdHp').value || 80000;
         rpc('api_war', ['antre', 'jd']).then(function () { return rpc('api_gmWar', ['uji', { mode: 'jd', bot: bot, hp: hp }]); }).then(function () { poll(); }, function (e) { el.insertAdjacentHTML('beforeend', '<div>' + E(e.message) + '</div>'); });
@@ -216,6 +260,7 @@ var MTGel = (function () {
     m.ships.forEach(function (s) { meta[s.slot] = s; });
     modeJd = !!m.jd; jdInfo = m.jd || null; pilMaks = []; zoomView = 0;
     grand = !!(m.jd && m.jd.grand); pilihPeluru(0); document.getElementById('gelPel').style.display = grand ? 'flex' : 'none';
+    bangunSkill(m.sk);                                                                       // daftar skill hanya ada di pesan untuk pemiliknya
     var bsu = document.getElementById('gelSuara'); if (bsu) bsu.style.display = modeJd ? '' : 'none';   // suara hanya di laga Jhonpeace
     if (modeJd && window.MTGelFx) { try { MTGelFx.mulai(m); } catch (e) { } }
     if (m.jd && window.JDAkhir && JDAkhir.pembuka) { try { JDAkhir.pembuka(m, (m.mulaiMs - (now + srvOff)) / 1000); } catch (e) { } }   // S6: mengisi hitung mundur
@@ -232,6 +277,7 @@ var MTGel = (function () {
     if (tutupWs && ws) { var w = ws; ws = null; try { w.close(); } catch (e) { } }
     kl = null; cv && (cv.style.display = 'none'); kontrolEl && (kontrolEl.style.display = 'none');
     grand = false; var pe = document.getElementById('gelPel'); if (pe) pe.style.display = 'none';
+    skDaftar = []; skMinta = 0; jdSnapAg = null; var sk = document.getElementById('gelSk'); if (sk) { sk.innerHTML = ''; sk.style.display = 'none'; }
   }
 
   /* ---------------- masukan ---------------- */
@@ -240,10 +286,11 @@ var MTGel = (function () {
     var naik = keys.ArrowUp || keys.KeyW || sentuh.naik, turun = keys.ArrowDown || keys.KeyS || sentuh.surut;
     var dt = C.DT;
     if (naik) sailT = Math.min(1, sailT + 0.6 * dt); if (turun) sailT = Math.max(0, sailT - 0.6 * dt);
-    return { t: (kanan ? 1 : 0) - (kiri ? 1 : 0), s: sailT, l: !!(keys.KeyQ || keys.KeyJ || sentuh.tl), r: !!(keys.KeyE || keys.KeyL || sentuh.tr || keys.Space), o: !!(keys.KeyO || keys.KeyF || sentuh.oper), a: grand ? pelJenis : 0 };
+    var kk = skMinta; skMinta = 0;                                   // tekanan skill dikirim sekali
+    return { t: (kanan ? 1 : 0) - (kiri ? 1 : 0), s: sailT, l: !!(keys.KeyQ || keys.KeyJ || sentuh.tl), r: !!(keys.KeyE || keys.KeyL || sentuh.tr || keys.Space), o: !!(keys.KeyO || keys.KeyF || sentuh.oper), a: grand ? pelJenis : 0, k: kk };
   }
   function kirimInput() {
-    if (!kl || !ws || ws.readyState !== 1) return;
+    if (!kl || !ws || ws.readyState !== 1) { skMinta = 0; return; }                  // tekanan skill tak ditunda sampai sambungan pulih
     var m = kl.masukan(bacaKendali());
     if (m) ws.send(JSON.stringify(m));
     var ev = kl.ambilKejadian();
@@ -344,6 +391,10 @@ var MTGel = (function () {
     if (grand && window.MTGelFx) { ctx.fillStyle = MTGelFx.warnaJenis(pelJenis); ctx.font = 'bold 11px system-ui'; ctx.fillText('Peluru: ' + MTGelFx.namaJenis(pelJenis) + ('ontouchstart' in window ? '' : '  [tombol 1·2·3]'), 14, 110); }
     ctx.translate(0, -oy);
     var rk = kl.ringkas(); bufMs = Math.max(0, (rk.bufferTick || 0) * 50);
+    if (skDaftar.length) {
+      var bosS = null; for (var qs = 0; qs < v.ships.length; qs++) if (v.ships[qs].jenis === 'boss') bosS = v.ships[qs];
+      jdSnapAg = v.jd && v.jd.ag ? v.jd.ag : null; perbaruiSkill(me, bosS);
+    }
     if (!modeJd || innerWidth >= 700) {
       var yd = modeJd ? 78 : 20;
       ctx.fillText('koreksi p99 ' + rk.p99.toFixed(1) + ' u · lompat ' + rk.lompat, 250, yd);
@@ -392,6 +443,7 @@ var MTGel = (function () {
       if (urut[u] === 'kapten' && v.me) FX.kapal(ctx, v.me, t, kl.you);          // kapal sendiri di atas kapal lain
     }
     if (v.me.hidup) FX.cincinKu(ctx, v.me, t);
+    if (J && J.ag) FX.kubah(ctx, v, t);
     if (bos && bos.hidup && J && J.ta) { ctx.strokeStyle = J.ta === 1 ? 'rgba(255,107,92,.8)' : 'rgba(110,220,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(bos.x, bos.y, 70 + (J.ta === 1 ? 6 * Math.sin(now / 90) : 0), 0, 6.2832); ctx.stroke(); }
     FX.peluru(ctx, v.bullets, v.ships, t);
     FX.partikel(ctx, st.dt);
