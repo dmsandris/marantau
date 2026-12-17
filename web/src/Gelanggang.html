@@ -2,6 +2,7 @@
   #gelOv { position: fixed; inset: 0; z-index: 8995; background: #061018; color: #e8eef2; font: 14px/1.4 system-ui, sans-serif; display: none; touch-action: none; user-select: none; }
   #gelOv.on { display: block; }
   #gelOv .gel-x { position: absolute; top: 8px; right: 10px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #4a6272; background: #0b1a24; color: #e8eef2; font-size: 20px; cursor: pointer; }
+  #gelOv .gel-x.gel-suara { right: 54px; font-size: 18px; }
   #gelLobi { position: absolute; inset: 0; overflow: auto; padding: 18px 16px 40px; display: none; }
   #gelLobi h2 { margin: 0 0 4px; font-size: 20px; }
   #gelLobi .gel-kotak { max-width: 520px; margin: 14px auto; padding: 14px; border: 1px solid #284050; border-radius: 10px; background: #0b1a24; }
@@ -20,6 +21,7 @@
 </style>
 <div id="gelOv" role="dialog" aria-label="Gelanggang">
   <button class="gel-x" id="gelX" aria-label="Tutup">&#10005;</button>
+  <button class="gel-x gel-suara" id="gelSuara" aria-label="Suara">&#9834;</button>
   <div id="gelLobi"></div>
   <canvas id="gelCv"></canvas>
   <div id="gelKontrol">
@@ -47,7 +49,7 @@ var MTGel = (function () {
   var buka_ = false, pollT = null, ws = null, kl = null, meta = null, hi = null, rafId = null, inputT = null, pingT = null;
   var tiketInfo = null, coba = 0, selesai = false, sambungUlang = 0, srvOff = 0, rtt = 0, lastLaga = 0;
   var keys = {}, sailT = 0.5, sentuh = {}, feed = [], sedangGM = null, hasilPesan = null, lastSnapAt = 0;
-  var modeJd = false, jdInfo = null, pilMaks = [], lobiJd = null;
+  var modeJd = false, jdInfo = null, pilMaks = [], lobiJd = null, zoomView = 0, bufMs = 100, tLaluGambar = 0;
 
   function rpc(name, args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r[name].apply(r, args || []); }); }
   function E(s) { return typeof esc_ === 'function' ? esc_(s) : String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -58,8 +60,11 @@ var MTGel = (function () {
     ov = document.getElementById('gelOv'); cv = document.getElementById('gelCv'); ctx = cv.getContext('2d');
     lobiEl = document.getElementById('gelLobi'); hasilEl = document.getElementById('gelHasil'); kontrolEl = document.getElementById('gelKontrol');
     document.getElementById('gelX').onclick = tutup;
+    var bs = document.getElementById('gelSuara');
+    if (bs) { bs.style.opacity = (window.MTGelFx && MTGelFx.bisu()) ? '0.45' : '1'; bs.onclick = function () { if (!window.MTGelFx) return; var b = MTGelFx.setBisu(!MTGelFx.bisu()); bs.style.opacity = b ? '0.45' : '1'; MTGelFx.bangun(); }; }
+    ov.addEventListener('pointerdown', function () { if (window.MTGelFx) MTGelFx.bangun(); }, true);
     window.addEventListener('resize', ukur);
-    window.addEventListener('keydown', function (e) { if (!buka_ || !ws) return; keys[e.code] = true; if (/^(Arrow|Space|Key[WASDQEJLOF])/.test(e.code)) e.preventDefault(); });
+    window.addEventListener('keydown', function (e) { if (!buka_ || !ws) return; if (window.MTGelFx) MTGelFx.bangun(); keys[e.code] = true; if (/^(Arrow|Space|Key[WASDQEJLOF])/.test(e.code)) e.preventDefault(); });
     window.addEventListener('keyup', function (e) { keys[e.code] = false; });
     Array.prototype.forEach.call(kontrolEl.querySelectorAll('.gel-t'), function (b) {
       var k = b.getAttribute('data-k');
@@ -191,7 +196,9 @@ var MTGel = (function () {
   function masukMatch(m, now) {
     hi = m; srvOff = (m.sNow || now) - now; meta = {};
     m.ships.forEach(function (s) { meta[s.slot] = s; });
-    modeJd = !!m.jd; jdInfo = m.jd || null; pilMaks = [];
+    modeJd = !!m.jd; jdInfo = m.jd || null; pilMaks = []; zoomView = 0;
+    var bsu = document.getElementById('gelSuara'); if (bsu) bsu.style.display = modeJd ? '' : 'none';   // suara hanya di laga Jhonpeace
+    if (modeJd && window.MTGelFx) { try { MTGelFx.mulai(m); } catch (e) { } }
     if (m.jd && window.JDAkhir && JDAkhir.pembuka) { try { JDAkhir.pembuka(m, (m.mulaiMs - (now + srvOff)) / 1000); } catch (e) { } }   // S6: mengisi hitung mundur
     kl = new WarKlien.Klien({ you: m.you, ships: m.ships, cfg: m.cfg, jd: m.jd });
     document.getElementById('gelOper').style.display = modeJd ? 'flex' : 'none';
@@ -222,6 +229,7 @@ var MTGel = (function () {
     var ev = kl.ambilKejadian();
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i], a, b;
+      if (modeJd && window.MTGelFx) { try { MTGelFx.kejadian(e, bufMs); } catch (er) { } }
       if (e[0] === 'x') { a = kl.meta[e[2]] || {}; b = kl.meta[e[1]] || {}; feed.push({ t: Date.now(), s: (a.nama || '?') + ' menenggelamkan ' + (b.nama || '?') }); }
       else if (e[0] === 'j') { var tj = teksJd(e); if (tj) feed.push({ t: Date.now(), s: tj }); }
     }
@@ -253,12 +261,22 @@ var MTGel = (function () {
     var v = kl.lihat(now);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0a2a3a'; ctx.fillRect(0, 0, W, H);
     if (!v || !v.me) { ctx.fillStyle = '#8aa2b2'; ctx.font = (16 * d) + 'px system-ui'; ctx.fillText('Menunggu data laga…', 20 * d, 40 * d); return; }
-    var skala = Math.min(W, H) / (modeJd ? (v.me.hidup ? 760 : 1500) : 560), cx = v.me.x, cy = v.me.y;
+    var vt = modeJd ? (v.me.hidup ? 660 : 1500) : 560, cx = v.me.x, cy = v.me.y;
     if (modeJd && !v.me.hidup) {                        // penonton: ikuti kapten tim 0 yang masih hidup (terdekat dengan pusat), atau pusat panggung
       var ikut = null, jk = 1e9;
       v.ships.forEach(function (s) { if (s.hidup && s.tim === 0 && !s.jenis) { var dd = Math.hypot(s.x, s.y); if (dd < jk) { jk = dd; ikut = s; } } });
-      cx = ikut ? ikut.x : 0; cy = ikut ? ikut.y : 0; if (ikut) skala = Math.min(W, H) / 900;
+      cx = ikut ? ikut.x : 0; cy = ikut ? ikut.y : 0; if (ikut) vt = 900;
+    } else if (modeJd) {                                // dekat kapal induk: layar sedikit dilebarkan agar bagian kapal besar tetap terlihat
+      v.ships.forEach(function (s) { if (s.jenis === 'boss' && s.hidup && Math.hypot(s.x - cx, s.y - cy) < 300) vt = 740; });
     }
+    if (modeJd) {                                       // zoom dihaluskan (tidak melompat saat berpindah keadaan)
+      var dz = tLaluGambar ? Math.min(0.1, (now - tLaluGambar) / 1000) : 0.016;
+      if (!zoomView) zoomView = vt; zoomView += (vt - zoomView) * Math.min(1, dz * 3); vt = zoomView;
+    }
+    tLaluGambar = now;
+    var skala = Math.min(W, H) / vt, stFx = null;
+    if (modeJd && window.MTGelFx) { stFx = duniaJd(v, W, H, d, now, skala, cx, cy); }
+    else {
     ctx.setTransform(skala, 0, 0, skala, W / 2 - cx * skala, H / 2 - cy * skala);
     // tepi arena + kisi
     ctx.strokeStyle = '#1d4a60'; ctx.lineWidth = 1;
@@ -286,6 +304,7 @@ var MTGel = (function () {
       }
       if (s.hidup && s.jenis !== 'hantu') { ctx.fillStyle = '#e8eef2'; ctx.font = '9px system-ui'; ctx.textAlign = 'center'; ctx.fillText(s.jenis === 'boss' ? 'Jhonpeace' : (s.nama || ''), s.x, s.y - 26 * sc - 4); }
     });
+    }
     // HUD
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.textAlign = 'left';
     var me = v.me, mx = meta[kl.you] || {}, srv = now + srvOff, sisa = (hi.mulaiMs - srv) / 1000;
@@ -301,18 +320,77 @@ var MTGel = (function () {
     ctx.fillText('Kiri (Q)', 14, 80); ctx.fillText('Kanan (E)', 92, 80);
     ctx.fillText('layar ' + Math.round(me.sail * 100) + '% · peluru ' + me.ammo + ' · ping ' + Math.round(rtt) + ' ms', 14, 94);
     ctx.translate(0, -oy);
-    var rk = kl.ringkas();
+    var rk = kl.ringkas(); bufMs = Math.max(0, (rk.bufferTick || 0) * 50);
     if (!modeJd || innerWidth >= 700) {
-      ctx.fillText('koreksi p99 ' + rk.p99.toFixed(1) + ' u · lompat ' + rk.lompat, 250, 20);
-      ctx.fillText('buffer lawan ' + Math.round((rk.bufferTick || 0) * 50) + ' ms · ditebak ' + rk.ekstrapolasiPersen + '%', 250, 34);
+      var yd = modeJd ? 78 : 20;
+      ctx.fillText('koreksi p99 ' + rk.p99.toFixed(1) + ' u · lompat ' + rk.lompat, 250, yd);
+      ctx.fillText('buffer lawan ' + Math.round((rk.bufferTick || 0) * 50) + ' ms · ditebak ' + rk.ekstrapolasiPersen + '%', 250, yd + 14);
     }
     if (modeJd && v.jd) hudJd(v, d, now, skala, cx, cy);
+    if (modeJd && stFx && window.MTGelFx) {
+      labelJd(v, d, skala, cx, cy, W, H, stFx);
+      MTGelFx.minimap(ctx, innerWidth - 104, 54, 96, v, kl.you, skala / d, cx, cy, innerWidth, innerHeight);
+      if (me.hidup && v.jd && Math.hypot(me.x, me.y) > v.jd.z) MTGelFx.vinyetMerah(ctx, innerWidth, innerHeight, 0.65 + 0.35 * Math.sin(now / 160));
+      MTGelFx.lapisanLayar(ctx, innerWidth, innerHeight, now);
+    }
     if (sisa > 0) { ctx.fillStyle = '#fff'; ctx.font = '48px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(sisa), innerWidth / 2, innerHeight / 2 - 60); ctx.textAlign = 'left'; }
     else if (!modeJd) { var s2 = Math.max(0, hi.durasi - (-sisa)); ctx.fillStyle = '#e8eef2'; ctx.font = '14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.floor(s2 / 60) + ':' + ('0' + Math.floor(s2 % 60)).slice(-2), innerWidth / 2, 26); ctx.textAlign = 'left'; }
     if (!me.hidup) { ctx.fillStyle = '#ff6b5c'; ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Kapalmu tenggelam. Menonton sampai laga selesai.', innerWidth / 2, innerHeight - 40); ctx.textAlign = 'left'; }
     ctx.font = '12px system-ui'; ctx.fillStyle = '#e8eef2';
     for (var i = 0; i < feed.length; i++) { if (now - feed[i].t > 8000) continue; ctx.fillText(feed[i].s, 14, (modeJd ? innerHeight - 250 : 120) + i * 16); }
     if (now - lastSnapAt > 1500 && lastSnapAt) { ctx.fillStyle = '#ff6b5c'; ctx.fillText('Koneksi tersendat…', innerWidth / 2 - 50, 50); }
+  }
+
+  /* ---------------- Bab 4: dunia Grand Battle (G1: tampilan saja, mekanik tidak berubah) ---------------- */
+  function duniaJd(v, W, H, d, now, skala, cx, cy) {
+    var t = now / 1000, J = v.jd, bos = null, pegang = null, i, s, FX = MTGelFx;
+    v.cx = cx; v.cy = cy;
+    var st = FX.langkah(now, v, kl.you, t);
+    ctx.setTransform(skala, 0, 0, skala, W / 2 - cx * skala + st.gx * d, H / 2 - cy * skala + st.gy * d);
+    FX.laut(ctx, W, H, skala, cx, cy, t);
+    if (J) FX.tirai(ctx, J, t);
+    FX.dinding(ctx, W, H, skala, cx, cy, t);
+    if (J) {
+      FX.pilar(ctx, J, pilMaks, t);
+      (J.pt || []).forEach(function (pe) { FX.peti(ctx, pe, t); });
+    }
+    for (i = 0; i < v.ships.length; i++) { s = v.ships[i]; if (s.jenis === 'boss') bos = s; if (J && s.slot === J.so) pegang = s; }
+    if (J) FX.sorotan(ctx, bos, pegang, t);
+    if (v.me.hidup) FX.busur(ctx, v.me, kl.cfg.reload);
+    var urut = ['hantu', 'kroco', 'kapten', 'boss'];
+    for (var u = 0; u < urut.length; u++) {
+      for (i = 0; i < v.ships.length; i++) {
+        s = v.ships[i]; var jn = s.jenis || 'kapten';
+        if (jn !== urut[u] || (jn === 'kapten' && s.slot === kl.you)) continue;
+        FX.kapal(ctx, s, t, kl.you);
+      }
+      if (urut[u] === 'kapten' && v.me) FX.kapal(ctx, v.me, t, kl.you);          // kapal sendiri di atas kapal lain
+    }
+    if (v.me.hidup) FX.cincinKu(ctx, v.me, t);
+    if (bos && bos.hidup && J && J.ta) { ctx.strokeStyle = J.ta === 1 ? 'rgba(255,107,92,.8)' : 'rgba(110,220,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(bos.x, bos.y, 70 + (J.ta === 1 ? 6 * Math.sin(now / 90) : 0), 0, 6.2832); ctx.stroke(); }
+    FX.peluru(ctx, v.bullets, v.ships, t);
+    FX.partikel(ctx, st.dt);
+    return st;
+  }
+  // Nama dan bar nyawa digambar dalam piksel layar (agar terbaca di HP 360 px), bukan unit dunia.
+  function labelJd(v, d, skala, cx, cy, W, H, st) {
+    var k = skala / d, ox = W / 2 / d + st.gx - cx * k, oy = H / 2 / d + st.gy - cy * k;
+    ctx.textAlign = 'center';
+    v.ships.forEach(function (s) {
+      if (!s.hidup) return;
+      var jn = s.jenis || 'kapten', x = s.x * k + ox, y = s.y * k + oy;
+      if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) return;
+      var boss = jn === 'boss', bw = boss ? 78 : jn === 'kapten' ? 30 : 20, up = (boss ? 44 : 20) * (k / 0.56 > 1.3 ? 1.3 : 1), by = y - up;
+      if (jn === 'hantu' && s.hp >= (s.hpMaks || 0)) return;
+      var fr = Math.max(0, s.hp / (s.hpMaks || 1)), wr = boss ? '#c78bff' : jn === 'kroco' ? '#ff6b5c' : jn === 'hantu' ? '#cfe8ff' : s.peran === 'sela' ? '#7ddc8a' : s.slot === kl.you ? '#8fe8ff' : '#3da5ff';
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, (boss ? 6 : 4) + 2);
+      ctx.fillStyle = fr < 0.25 ? '#ff6b5c' : wr; ctx.fillRect(x - bw / 2, by, bw * fr, boss ? 6 : 4);
+      if (jn === 'kapten' || boss) {
+        ctx.font = (boss ? 'bold 12px' : '10px') + ' system-ui'; ctx.fillStyle = 'rgba(0,0,0,.7)'; var nm_ = boss ? 'Jhonpeace' : String(s.nama || '').slice(0, 12);
+        ctx.fillText(nm_, x + 0.8, by - 3 + 0.8); ctx.fillStyle = s.slot === kl.you ? '#bff4ff' : '#e8eef2'; ctx.fillText(nm_, x, by - 3);
+      }
+    });
+    ctx.textAlign = 'left';
   }
 
   /* ---------------- Bab 4: arena (dunia) dan HUD ---------------- */
@@ -344,7 +422,7 @@ var MTGel = (function () {
     var J = v.jd, me = v.me, bos = null, W = innerWidth, H = innerHeight;
     v.ships.forEach(function (s) { if (s.jenis === 'boss') bos = s; });
     // bilah Jhonpeace (lebar penuh, menyisakan tempat tombol tutup), dengan persen, fase, dan sisa waktu laga di dalamnya
-    var bx = 12, bw = W - 12 - 60, by = 8, bh = 18;
+    var bx = 12, bw = W - 12 - (modeJd ? 108 : 60), by = 8, bh = 18;
     if (bos) {
       var pr = Math.max(0, bos.hp / (bos.hpMaks || 1)), sisaL = Math.max(0, hi.durasi - Math.max(0, v.tick * C.DT));
       ctx.fillStyle = '#0009'; ctx.fillRect(bx - 4, by - 4, bw + 8, bh + 8);
