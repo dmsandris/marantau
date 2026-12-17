@@ -6,7 +6,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   // fraksi hari (dari awal hari 0)
   const clock = f => H.sql(`select game.cfg_set('WorldStartTimestamp', (game.now_ms() - ($1::numeric * game.cfg_num('GameDayLengthRealMinutes', 60) * 60000)::bigint)::text)`, [f]);
 
-  await H.sql(`select game.cfg_set('GmUsernames', 's5_gm'), game.cfg_set('S5MgJedaMs', '0')`);
+  await H.sql(`select game.cfg_set('GmUsernames', 's5_gm'), game.cfg_set('S5MgJedaMs', '0'), game.cfg_set('S5Tampak', '0')`);   // 0182: uji mode tersamar
   const G = await H.user('s5_gm'); await G.call('api_createCharacter', ['Juru Uji', 'merchant']);
   const A = await H.user('s5_ana'); await A.call('api_createCharacter', ['Kapten Ana', 'merchant']);
   const B = await H.user('s5_budi'); await B.call('api_createCharacter', ['Kapten Budi', 'merchant']);
