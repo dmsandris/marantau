@@ -1,0 +1,267 @@
+<style>
+  /* ================= Murka Jhonpeace dandy · Fase F2 · akhir cerita (0174) ================= */
+  .jda-wrap { margin: 0 0 6px; }
+  .jda-lead { margin: 0 0 8px; font-style: italic; }
+  .jda-nama { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; max-height: 38vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .jda-nama span { padding: 3px 9px; border-radius: 999px; font: 600 13px/1.3 Georgia, serif; color: #3a2a18; background: rgba(90,60,30,.10); border: 1px solid rgba(90,60,30,.28); white-space: nowrap; }
+  .jda-nama span.saya { color: #fff3d0; background: rgba(168,58,40,.85); border-color: rgba(232,191,85,.9); }
+  .jda-ken { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .jda-ken .btn { white-space: nowrap; }
+</style>
+<script>
+/* =====================================================================
+ * Murka Jhonpeace dandy · Fase F2 · akhir cerita (server: 0174-jd-hadiah.sql, api_jdAkhir)
+ *   state.jd = { fase: 'selesai', cine.selesai (ms), kartuAkhir (bool), q.step (10/11 -> 12 sesudah tamat) }
+ *   S6 jd_pembuka : awal tiap laga Bab 4 (Gelanggang.html memanggil JDAkhir.pembuka); mengisi hitung mundur 20 dtk, berhenti tepat saat laga mulai
+ *   S7 jd_kalah   : Jhonpeace terusir (cine.selesai). Peserta: sekali, kapan pun mereka masuk; bukan peserta: hanya bila baru (<24 jam), sisanya Kenangan
+ *   S8 jd_dinding : Dinding Nama, langsung sesudah S7. Daftar nama dari api_jdAkhir 'dinding' (abjad, tanpa peringkat)
+ *   tamat         : step 10/11 -> 12 (api_jdAkhir 'tamat') segera sesudah S8
+ *   kartu penutup : bila state.jd.kartuAkhir (server: sakelar JdHadiahOn dan ada bagian): satu kartu Syahbandar, bagian dibaca dari server HANYA di sini
+ *   panel Gelanggang Valodoom : titik Panggung Agung sesudah selesai (menggantikan panel dinding di JdBab3.panggung): Dinding Nama dan Kenangan
+ *
+ * ATURAN KERAS: tidak ada hadiah, angka, atau petunjuk hadiah di panel, jurnal, adegan, atau kartu mana pun SEBELUM kartu penutup.
+ * Teks: NASKAH §7 (S6-S8). Kalimat sapaan S6 selain "Ah, [nama kapal]! Aku sudah menunggumu." dan semua teks kartu penutup disusun (lihat PATCH-NOTES F2).
+ * Buku Adegan: mt_seen_jd_<kind>:<username> lewat JD.sudah/JD.tandai (kalah, dinding). Pemutar berikutnya (Rekap Pelayaran) menunggu 'jd:akhir-selesai'.
+ * ===================================================================== */
+var JDAkhir = (function () {
+  if (!window.S5Kartu || !window.MTFace || !window.JD || !window.MTCine || typeof wrap_ !== 'function') return {};
+  var sedang = false, jalan = false, tertunda = false, kartuTunda = false, kartuCoba = 0, tamatKirim = false, pembukaLaga = 0, DUA_EMPAT_JAM = 24 * 3600000;
+
+  /* ---------- keadaan ---------- */
+  function s_() { return (window.state && state.jd) || null; }
+  function q_() { var s = s_(); return s && s.q ? s.q : {}; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function eraKini() {
+    try { if (state.pasir && state.pasir.era && state.pasir.era !== 'kini') return false; } catch (e) { }
+    try { if (state.s5 && state.s5.dunia === 'seberang') return false; } catch (e) { }
+    return true;
+  }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function sudah(k) { try { return JD.sudah(k); } catch (e) { return false; } }
+  function tandai(k) { try { JD.tandai(k); } catch (e) { } }
+  function look() { try { return state.shipVisual || null; } catch (e) { return null; } }
+  function kapalku() { try { return (state.shipVisual && state.shipVisual.name) || (state.ship && state.ship.ShipName) || ''; } catch (e) { return ''; } }
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function tutupKosong() { try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) closeModal(); } catch (e) { } }
+  function diJudul() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }   // masih di layar judul / login: sinematik tertutup di bawahnya
+  function gelanggangTerbuka() { var g = document.getElementById('gelOv'); return !!(g && g.classList.contains('on')); }
+  function sibuk() {
+    if (sedang || jalan || modalTerbuka() || document.querySelector('.qt-cine') || document.querySelector('.jd-arena') || S5Kartu.aktif() || gelanggangTerbuka()) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    try { if (JD.sibuk && JD.sibuk()) return true; } catch (e) { }
+    return false;
+  }
+  function call(aksi, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      try { ok(r || {}); } catch (e) { console.warn('[JDA]', e); }
+    }).withFailureHandler(function (e) {
+      var m = (e && e.message) || String(e);
+      if (fail) fail(m); else showToast(m, 'error');
+    }).api_jdAkhir.apply(null, aksi);
+  }
+  function bukaModal(title, sub, cls) {
+    currentPanel = null; setModal_(panelHeader_('scroll', title, sub || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.jda-wrap'); if (old) old.remove();
+    var w = document.createElement('div'); w.className = 'jda-wrap' + (cls ? ' ' + cls : '');
+    var anchor = c.querySelector('.ph'); if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+
+  /* ---------- pemutar sinematik (pola S5: jam adegan menggerakkan subtitel dan akhir adegan) ---------- */
+  // o: { kind, opts, cap: [[detik, html]], tot: detik (cadangan bila adegan tak menggambar), key, done }
+  function main(o) {
+    var finished = false, timers = [], ivs = [], t0 = Date.now(), dariAdegan = false, capI = 0, usai = false;
+    sedang = true; try { closeModal(); } catch (e) { }
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine jd-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button><div class="qt-cap"><div class="qt-captext"></div></div>';
+    document.body.appendChild(ov);
+    var txt = ov.querySelector('.qt-captext'), capBox = ov.querySelector('.qt-cap'), skip = ov.querySelector('.cb-skip'), stop = function () { };
+    if (capBox) capBox.style.opacity = '0';                                                // kotak teks kosong tidak ditampilkan sebelum kalimat pertama
+    function cap(html) {
+      if (finished || !txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = html || '';
+      if (capBox) { capBox.style.transition = 'opacity .25s ease'; capBox.style.opacity = html ? '1' : '0'; }
+      if (html) { txt.classList.add('in'); au('page'); }
+    }
+    function gerak(t, tot) {
+      if (finished) return;
+      while (capI < o.cap.length && t >= o.cap[capI][0]) { cap(o.cap[capI][1]); capI++; }
+      if (t >= (tot || o.tot) && !usai) { usai = true; setTimeout(function () { selesai(false); }, 80); }
+    }
+    var opts = o.opts || {}; opts.tick = function (t, tot) { dariAdegan = true; gerak(t, tot); };
+    try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, opts) || stop; } catch (e) { console.warn('[JDA] cine', e); }
+    ivs.push(setInterval(function () { if (!dariAdegan && Date.now() - t0 > 1500) gerak((Date.now() - t0 - 1500) / 1000, o.tot); }, 100));   // kanvas gagal: jam dinding
+    function kd(e) { if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); selesai(false); } }
+    document.addEventListener('keydown', kd);
+    function selesai(watchdog) {
+      if (finished) return; finished = true; sedang = false;
+      document.removeEventListener('keydown', kd); timers.forEach(clearTimeout); ivs.forEach(clearInterval);
+      if (o.key && !watchdog) tandai(o.key);
+      try { stop(); } catch (e) { }
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      setTimeout(function () { if (o.done) { try { o.done(); } catch (e) { console.warn('[JDA]', e); } } }, 320);
+    }
+    skip.onclick = function () { selesai(false); };
+    timers.push(setTimeout(function () { skip.classList.add('on'); }, 1000));
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    timers.push(setTimeout(function () { selesai(true); }, (o.tot + 12) * 1000));                 // penjaga waktu
+  }
+
+  var JH = '<b>Jhonpeace dandy:</b> ';
+  function jh(t) { return '<p>' + JH + '&ldquo;' + t + '&rdquo;</p>'; }
+
+  /* ---------- S6 · pembukaan laga ---------- */
+  var SAPA = [
+    function (n) { return 'Ah, <b>' + n + '</b>! Aku sudah menunggumu.'; },
+    function (n) { return 'Dan <b>' + n + '</b>. Silakan, tempat terbaik sudah kusiapkan.'; },
+    function (n) { return 'Selamat datang, <b>' + n + '</b>. Kapal yang cantik.'; }
+  ];
+  function lamaBaca(html, min) { var n = String(html).replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, ' ').length; return Math.max(min || 1.5, n * 0.06) + 0.5; }
+  // m = pesan 'hi' dari server Gelanggang; sisa = detik sampai laga mulai. Hanya sekali per laga; tanpa hitung mundur sisa yang cukup, dilewati.
+  function pembuka(m, sisa) {
+    try {
+      if (!m || !m.jd || !m.laga || pembukaLaga === m.laga || sedang) return false;
+      var dur = Math.min(12.5, Number(sisa) - 0.3);
+      if (!(dur >= 4)) return false;                                                        // tersambung terlambat: hitung mundur biasa
+      pembukaLaga = m.laga;
+      var nm = [], meta = {}, you = m.you;
+      (m.ships || []).forEach(function (s) { meta[s.slot] = s; });
+      var mine = meta[you]; if (mine) nm.push(mine.kapal || kapalku() || mine.nama || 'Kapalmu');
+      (m.ships || []).forEach(function (s) { if (s.slot !== you && !s.bot && s.tim === 0) nm.push(s.kapal || s.nama || ''); });
+      nm = nm.filter(function (x) { return x; }).slice(0, 5);
+      if (!nm.length) nm = [kapalku() || 'Kapalmu'];
+      // susun sapaan: kapalmu dahulu, lalu dua lawan bila waktu cukup; kalimat terakhir selalu ada
+      var akhir = jh('Sekarang, silakan lihat aku.'), tAkhir = lamaBaca(akhir), t = 1.2, cap = [], beat = [], i;
+      for (i = 0; i < Math.min(nm.length, 3); i++) {
+        var h = jh(SAPA[i](esc(nm[i]))), w = lamaBaca(h);
+        if (t + w + tAkhir > dur - 0.2) break;
+        cap.push([t, h]); beat.push(t); t += w;
+      }
+      var tBuka = Math.min(t, dur - tAkhir);
+      cap.push([tBuka, akhir]);
+      main({ kind: 'jd_pembuka', tot: dur, key: null, cap: cap, opts: { dur: dur, nama: nm, beat: beat, tBuka: tBuka, look: look() } });
+      return true;
+    } catch (e) { console.warn('[JDA] pembuka', e); sedang = false; return false; }
+  }
+
+  /* ---------- S7 · Jhonpeace terusir ---------- */
+  var CAP7 = [
+    [6.5, jh('Akhirnya.')],
+    [8.7, jh('Semua orang menatapku. Setiap meriam menatapku.')],
+    [12.7, jh('Bukan begini yang kubayangkan.')],
+    [15.9, ''],
+    [17.5, jh('Ah. Yang itu.')],
+    [19.5, jh('Penjaga kalian tenggelam sambil memberi hormat pada laut.')],
+    [23, jh('Yang datang berikutnya tidak akan memberi hormat. Ia datang dengan stempel.')],
+    [27.7, '']
+  ];
+  function namaSekitar() {
+    var s = s_() || {}, out = [], me = kapalku();
+    if (me) out.push(me);
+    function tambah(a) { (a || []).forEach(function (x) { if (x && out.indexOf(x) < 0 && out.length < 5) out.push(x); }); }
+    try { tambah(s.cine && s.cine.umpan && s.cine.umpan.nama); ((s.cine && s.cine.genderang) || []).forEach(function (g) { tambah(g.nama); }); } catch (e) { }
+    return out;
+  }
+  function putarKalah(ulang, done) {
+    main({ kind: 'jd_kalah', tot: 33, key: ulang ? null : 'kalah', cap: CAP7, opts: { nama: namaSekitar(), look: look() }, done: done });
+  }
+
+  /* ---------- S8 · Dinding Nama ---------- */
+  var CAP8 = [[12, '<p>Mas Bhims. Pelaut.</p>'], [15, '']];
+  function putarDinding(ulang, done) {
+    call(['dinding'], function (r) {
+      var daftar = (r.nama || []).slice(0, 300), saya = r.saya || '';
+      main({ kind: 'jd_dinding', tot: 15 + Math.min(40, Math.max(10, daftar.length * 0.45)) + 2.6, key: ulang ? null : 'dinding', cap: CAP8,
+        opts: { nama: daftar, saya: saya, look: look() }, done: done });
+    }, function (m) { showToast(m, 'error'); if (done) done(); });
+  }
+
+  /* ---------- tamat ---------- */
+  function tamat() {
+    var q = q_(); if (tamatKirim || !q.peserta || (q.step !== 10 && q.step !== 11)) return;
+    tamatKirim = true;
+    call(['tamat'], function (r) { if (r.q && window.state && state.jd) state.jd.q = r.q; }, function () { tamatKirim = false; });
+  }
+
+  /* ---------- kartu penutup (satu-satunya tempat bagian dikabarkan) ---------- */
+  function tSyahbandar() {
+    var ap = null; try { ap = MTFace.npc('syahbandar-valodoom', 'syahbandar', 0); ap.age = 0.62; } catch (e) { }
+    var wajah = ''; try { wajah = ap ? MTFace.svg(ap, { bgColors: ['#3a2a1a', '#140e08'] }) : ''; } catch (e) { }
+    return { nama: 'Syahbandar', gelar: 'Gelanggang Valodoom', wajah: wajah };
+  }
+  function rp(n) { try { return Number(n).toLocaleString('id-ID'); } catch (e) { return String(n); } }
+  function kartuPenutup() {
+    kartuCoba = Date.now();
+    call(['kartu'], function (r) {
+      if (r.sudah) { jalan = false; segar(); return; }
+      var w = bukaModal('Gelanggang Valodoom', 'Syahbandar', 'jda-panel'); if (!w) { jalan = false; return; }
+      var hal = [
+        '<p>Kapten <b>' + esc(kapalku() || 'Kapal') + '</b>. Dindingnya sudah menyimpan namamu. Sebelum pulang, ada satu urusan kecil yang tak boleh terlewat.</p>',
+        '<p>Para kapten menyumbang sebelum kalian naik ke panggung. Peti itu kami bagi menurut besar tenaga masing-masing, tidak lebih dan tidak kurang.</p>',
+        '<p>Bagianmu: <b>' + rp(r.gold) + '</b> gold dan <b>' + rp(r.keping) + '</b> keping rantau.</p>'
+      ];
+      S5Kartu.buka({ id: 'jd-akhir', host: w, tokoh: tSyahbandar(), halaman: hal, petunjuk: 'Laut Mare berutang lebih dari ini pada kalian.', tutup: true,
+        aksi: { label: 'Terima bagianku', fn: function () {
+          call(['terima'], function () { au('success'); showToast('Bagianmu sudah diterima, Kapten.', 'success'); segar(); tutupKosong(); jalan = false; selesaiRantai(); },
+            function (m) { showToast(m, 'error'); tutupKosong(); jalan = false; });
+        } },
+        onTutup: function () { kartuTunda = true; jalan = false; tutupKosong(); } });
+    }, function () { jalan = false; });                                                   // sakelar mati atau tak ada bagian: diam
+  }
+  function selesaiRantai() { try { document.dispatchEvent(new CustomEvent('jd:akhir-selesai')); } catch (e) { } }
+
+  /* ---------- pemicu ---------- */
+  function layak(s, q) { return !!q.peserta || (Number(s.now) - Number(s.cine.selesai)) < DUA_EMPAT_JAM; }
+  function cek() {
+    if (jalan) return false;
+    var s = s_(); if (!s || s.fase !== 'selesai' || !s.cine || !s.cine.selesai || !eraKini()) return false;
+    if (diJudul()) { tertunda = true; return false; }                                  // tunggu pemain menekan PLAY (diperiksa ulang tiap 2 dtk)
+    var q = q_(); if (sibuk()) return false;
+    var lay = layak(s, q);
+    if (!lay) { tandai('kalah'); tandai('dinding'); }                                      // terlalu lama berlalu dan bukan peserta: tinggal Kenangan
+    else if (!sudah('kalah')) {
+      jalan = true; putarKalah(false, function () { putarDinding(false, function () { jalan = false; tamat(); segar(); cekLagi(); }); });
+      return true;
+    } else if (!sudah('dinding')) {
+      jalan = true; putarDinding(false, function () { jalan = false; tamat(); segar(); cekLagi(); });
+      return true;
+    }
+    tamat();
+    if (s.kartuAkhir && !kartuTunda && Date.now() - kartuCoba > 300000) { jalan = true; kartuPenutup(); return true; }
+    return false;
+  }
+  function cekLagi() { setTimeout(function () { try { if (!cek() && !jalan) selesaiRantai(); } catch (e) { } }, 350); }
+
+  /* ---------- panel Gelanggang Valodoom (titik Panggung Agung sesudah selesai) ---------- */
+  function panel() {
+    var w = bukaModal('Gelanggang Valodoom', 'Dahulu Panggung Agung', 'jda-panel'); if (!w) return;
+    w.innerHTML = '<div class="jds-box"><h4>Gelanggang Valodoom</h4><p class="jda-lead">Dinding itu kini diam. Di tribunnya tergantung bingkai-bingkai panji, dan setiap bingkai memuat satu nama.</p>' +
+      '<div class="jda-nama" id="jdaNama"><span>Memuat nama&hellip;</span></div>' +
+      '<div class="jda-ken"><button class="btn btn-ghost-ink btn-sm" type="button" data-ken="kalah">Kenangan · Jhonpeace pergi</button>' +
+      '<button class="btn btn-ghost-ink btn-sm" type="button" data-ken="dinding">Kenangan · Dinding Nama</button></div></div>';
+    w.querySelectorAll('[data-ken]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        au('page'); if (sibuk() && !modalTerbuka()) return;
+        if (b.getAttribute('data-ken') === 'kalah') putarKalah(true); else putarDinding(true);
+      });
+    });
+    call(['dinding'], function (r) {
+      var el = document.getElementById('jdaNama'); if (!el) return;
+      var nm = r.nama || [];
+      el.innerHTML = nm.length ? nm.map(function (n) { return '<span' + (n === r.saya ? ' class="saya"' : '') + '>' + esc(n) + '</span>'; }).join('') : '<span>Belum ada nama.</span>';
+    }, function (m) { var el = document.getElementById('jdaNama'); if (el) el.innerHTML = '<span>' + esc(m) + '</span>'; });
+  }
+
+  wrap_('applyFreshState_', function () {
+    try { cek(); } catch (e) { console.warn('[JDA]', e); }
+  });
+  setInterval(function () { if (tertunda && !diJudul()) { tertunda = false; try { cek(); } catch (e) { } } }, 2000);
+
+  return { pembuka: pembuka, cek: function () { segar(); try { cek(); } catch (e) { } }, panel: panel, sibuk: function () { return sedang || jalan; }, putarKalah: putarKalah, putarDinding: putarDinding };
+})();
+</script>
