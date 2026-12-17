@@ -11,7 +11,7 @@ const ok = (v, m) => { if (!v) throw new Error('assert: ' + m); };
   const A = await H.user('ob_ana'); await A.call('api_createCharacter', ['Kapten Ana', 'merchant']);
   // Sorotan Pulau dimatikan harness, padahal menyala di server: lewat jalur inilah stok memanggil spot_city().
   await H.sql(`update game.config set value = '1' where key = 'SorotanAktif'`);
-  // Setelan role seperti deploy/selfhost/volumes/db/marantau.sql, lalu migrasi 0180 (di server, role sudah ada).
+  // Setelan role seperti deploy/selfhost/volumes/db/marantau.sql, lalu migrasi 0181 (di server, role sudah ada).
   await H.db.exec(`create role mt_ops_ro bypassrls;
     grant usage on schema game, extensions to mt_ops_ro;
     grant select on all tables in schema game to mt_ops_ro;`);
