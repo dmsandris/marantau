@@ -26,8 +26,58 @@ var MTGelFx = (function () {
   }
   function hex(c, fb) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(c) ? c : fb; }
 
+  /* ---------------- gaya Marantau: warna dan huruf sama dengan Stylesheet (kayu jati, kuningan, perkamen; Pirata One / Cinzel / EB Garamond) ---------------- */
+  var G = { teak9: '#170e09', teak8: '#24170f', teak7: '#372316', teak6: '#4f331e', ink9: '#070c12', brass3: '#f0cf78', brass5: '#d3a342', brass7: '#8f6522', parch1: '#f4e7c8', parch2: '#e8d6aa', sea2: '#a9dcec', sea3: '#7cc3dc', bad: '#cf4b33', good: '#46a862', warn: '#e0a53c' };
+  var FF = { judul: '"Pirata One","Cinzel Decorative",Georgia,serif', title: '"Cinzel","Trajan Pro",Georgia,serif', body: '"EB Garamond","Iowan Old Style",Georgia,serif' };
+  function fn(berat, px, fam) { return (berat || 400) + ' ' + px + 'px ' + (FF[fam] || FF.body); }
+  var fontSiap = false;
+  function siapFont() {                              // minta huruf Marantau dimuat; selama belum siap kanvas memakai huruf cadangan (Georgia) dan otomatis berganti di frame berikutnya
+    if (fontSiap) return; fontSiap = true;
+    try { if (document.fonts && document.fonts.load) ['400 16px "Pirata One"', '600 12px "Cinzel"', '700 12px "Cinzel"', '400 14px "EB Garamond"', '500 14px "EB Garamond"', '700 14px "EB Garamond"'].forEach(function (f) { document.fonts.load(f).catch(function () { }); }); } catch (e) { }
+  }
+  function rr(ctx, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  // panel kayu jati berbingkai kuningan (dasar semua kotak HUD)
+  function plak(ctx, x, y, w, h, o) {
+    o = o || {}; var a = o.a == null ? 0.95 : o.a, g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(55,35,22,' + a + ')'); g.addColorStop(1, 'rgba(23,14,9,' + a + ')');
+    ctx.save(); rr(ctx, x, y, w, h, o.r == null ? 8 : o.r); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = o.garis || 'rgba(143,101,34,.95)'; ctx.stroke();
+    rr(ctx, x + 2.5, y + 2.5, w - 5, h - 5, Math.max(2, (o.r == null ? 8 : o.r) - 2.5)); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(240,207,120,.15)'; ctx.stroke();
+    ctx.restore();
+  }
+  // bilah (HP, isi ulang, bagian kapal): alur gelap, isi bergradasi, kilap tipis, tepi kuningan; o.tanda = pecahan 0-1 untuk takik (batas fase)
+  function bilah(ctx, x, y, w, h, fr, c1, c2, o) {
+    o = o || {}; fr = clamp(fr || 0, 0, 1);
+    ctx.save(); rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = 'rgba(7,12,18,.9)'; ctx.fill();
+    if (fr > 0) {
+      ctx.save(); rr(ctx, x, y, w, h, h / 2); ctx.clip();
+      var g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2 || c1); ctx.fillStyle = g; ctx.fillRect(x, y, w * fr, h);
+      ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(x, y + 1, w * fr, Math.max(1, h * 0.26)); ctx.restore();
+    }
+    rr(ctx, x, y, w, h, h / 2); ctx.lineWidth = 1; ctx.strokeStyle = o.tepi || 'rgba(143,101,34,.85)'; ctx.stroke();
+    if (o.tanda) { ctx.fillStyle = 'rgba(244,231,200,.85)'; for (var i = 0; i < o.tanda.length; i++) ctx.fillRect(Math.round(x + w * o.tanda[i]) - 0.5, y - 2, 1, h + 4); }
+    ctx.restore();
+  }
+  // pita pengumuman di tengah layar: kepala (sebelum ' · ') berhuruf Cinzel, sisanya EB Garamond; mengecil agar muat. Mengembalikan tinggi yang dipakai.
+  function pita(ctx, W, y, teks, aksen, o) {
+    o = o || {}; var h = o.besar ? 28 : 24, maks = o.maks || Math.min(W - 24, 380), k = String(teks).indexOf(' \u00b7 '), kepala = k > 0 ? String(teks).slice(0, k) : '', badan = k > 0 ? String(teks).slice(k + 3) : String(teks), px = o.besar ? 13 : 12, w, wk, wb;
+    for (; px >= 9; px -= 0.5) {
+      ctx.font = fn(700, px, 'title'); wk = kepala ? ctx.measureText(kepala).width : 0; ctx.font = fn(500, px + 1.5, 'body'); wb = ctx.measureText(badan).width;
+      w = wk + wb + (kepala ? 10 : 0) + 34; if (w <= maks) break;
+    }
+    w = Math.min(w, maks); var x = Math.round((o.cx != null ? o.cx : W / 2) - w / 2);
+    plak(ctx, x, y, w, h, { r: 6, a: 0.88, garis: aksen });
+    ctx.fillStyle = aksen; rr(ctx, x + 6, y + 6, 3, h - 12, 1.5); ctx.fill();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; var ty = y + h / 2 + 0.5, tx = x + 17;
+    if (kepala) { ctx.font = fn(700, px, 'title'); ctx.fillStyle = o.warnaKepala || G.brass3; ctx.fillText(kepala, tx, ty); tx += wk + 10; }
+    ctx.font = fn(500, px + 1.5, 'body'); ctx.fillStyle = G.parch1; ctx.fillText(badan, tx, ty);
+    ctx.textBaseline = 'alphabetic';
+    return h + 6;
+  }
+
   /* ---------------- mulai / reset ---------------- */
   function mulai(m) {
+    siapFont();
     meta = {}; (m.ships || []).forEach(function (s) { meta[s.slot] = s; });
     P = []; sprites = {}; trail = {}; lastB = {}; sinkAt = {}; tunda = []; judul = null; shake = { t: 0, k: 0 };
     lvl = lvlMaks; emaDt = 16; lambat = 0; tLast = 0;
@@ -282,7 +332,7 @@ var MTGelFx = (function () {
           for (var qb = 1; qb < nn; qb++) ctx.lineTo(p.x + rnd(-16, 16) * (1 - qb / nn), hy + (p.y - hy) * qb / nn);
           ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.lineWidth = p.r * 0.35; ctx.strokeStyle = '#ffffff'; ctx.stroke(); break;
         }
-        case 'dn': p.vy *= 0.97; ctx.globalAlpha = Math.min(1, f * 1.6); ctx.fillStyle = p.c; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 2.6; ctx.font = 'bold ' + p.r + 'px system-ui'; ctx.textAlign = 'center'; ctx.strokeText(p.s, p.x, p.y); ctx.fillText(p.s, p.x, p.y); break;
+        case 'dn': p.vy *= 0.97; ctx.globalAlpha = Math.min(1, f * 1.6); ctx.fillStyle = p.c; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.font = fn(700, p.r + 1, 'title'); ctx.textAlign = 'center'; ctx.strokeText(p.s, p.x, p.y); ctx.fillText(p.s, p.x, p.y); break;
       }
     }
     ctx.globalAlpha = 1; ctx.textAlign = 'left';
@@ -410,29 +460,42 @@ var MTGelFx = (function () {
     }
   }
   function pilar(ctx, J, pilMaks, t) {
-    var i, p, p2, r, pos = [];
+    var i, p, r, R, g, k, pos = [];
     for (i = 0; i < J.ph.length; i++) { pos.push(window.WarJd ? WarJd.posPilar(i) : [0, 0, 20]); }
-    ctx.strokeStyle = 'rgba(150,160,172,.32)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
+    ctx.strokeStyle = 'rgba(211,163,66,.3)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);     // rantai kuningan antar pilar
     for (i = 0; i < J.ph.length; i++) { var j = (i + 1) % J.ph.length; if (J.ph[i] > 0 && J.ph[j] > 0) { ctx.beginPath(); ctx.moveTo(pos[i][0], pos[i][1]); ctx.lineTo(pos[j][0], pos[j][1]); ctx.stroke(); } }
     ctx.setLineDash([]);
     for (i = 0; i < J.ph.length; i++) {
       if (J.ph[i] > (pilMaks[i] || 0)) pilMaks[i] = J.ph[i];
-      p = pos[i]; r = J.ph[i] > 0 ? Math.max(0.15, J.ph[i] / (pilMaks[i] || 1)) : 0;
-      if (!J.ph[i]) { ctx.fillStyle = 'rgba(70,78,88,.4)'; ctx.beginPath(); ctx.arc(p[0], p[1], p[2] * 0.8, 0, TAU); ctx.fill(); continue; }
-      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(p[0] + 3, p[1] + 4, p[2], 0, TAU); ctx.fill();
-      ctx.fillStyle = '#505a66'; ctx.beginPath(); ctx.arc(p[0], p[1], p[2], 0, TAU); ctx.fill();
-      ctx.fillStyle = '#6f7a88'; ctx.beginPath(); ctx.arc(p[0] - 2, p[1] - 2, p[2] * 0.66, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#2b3139'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], p[2], 0, TAU); ctx.stroke();
-      ctx.strokeStyle = r > 0.5 ? '#bcd0e0' : r > 0.25 ? '#ffd166' : '#ff6b5c'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.arc(p[0], p[1], p[2] + 4, -Math.PI / 2, -Math.PI / 2 + TAU * r); ctx.stroke();
+      p = pos[i]; R = p[2]; r = J.ph[i] > 0 ? Math.max(0.15, J.ph[i] / (pilMaks[i] || 1)) : 0;
+      if (!J.ph[i]) {                                                                      // pilar runtuh: puing
+        ctx.fillStyle = 'rgba(58,52,44,.5)'; ctx.beginPath(); ctx.arc(p[0], p[1], R * 0.8, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(20,14,8,.5)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p[0] - R * 0.5, p[1] - R * 0.2); ctx.lineTo(p[0] + R * 0.1, p[1] + R * 0.3); ctx.moveTo(p[0] + R * 0.35, p[1] - R * 0.45); ctx.lineTo(p[0] - R * 0.05, p[1] + R * 0.05); ctx.stroke();
+        continue;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.arc(p[0] + 3, p[1] + 4, R, 0, TAU); ctx.fill();
+      g = ctx.createRadialGradient(p[0] - R * 0.35, p[1] - R * 0.4, R * 0.1, p[0], p[1], R); g.addColorStop(0, '#9a917e'); g.addColorStop(0.65, '#6b6455'); g.addColorStop(1, '#3f392f');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#221c15'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], R, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(20,14,8,.42)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p[0], p[1], R * 0.62, 0, TAU);          // kepala pilar berukir: lingkar dan empat alur
+      for (k = 0; k < 4; k++) { var ak = k * Math.PI / 2 + Math.PI / 4; ctx.moveTo(p[0] + Math.cos(ak) * R * 0.62, p[1] + Math.sin(ak) * R * 0.62); ctx.lineTo(p[0] + Math.cos(ak) * R * 0.94, p[1] + Math.sin(ak) * R * 0.94); }
+      ctx.stroke();
+      ctx.strokeStyle = G.brass5; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2.4]); ctx.beginPath(); ctx.arc(p[0], p[1], R * 0.8, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;   // cincin rantai
+      ctx.strokeStyle = 'rgba(7,12,18,.55)'; ctx.lineWidth = 4.6; ctx.beginPath(); ctx.arc(p[0], p[1], R + 4, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = r > 0.5 ? G.brass3 : r > 0.25 ? G.warn : G.bad; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.arc(p[0], p[1], R + 4, -Math.PI / 2, -Math.PI / 2 + TAU * r); ctx.stroke();
       if (r < 0.45) { ctx.strokeStyle = 'rgba(20,24,28,.7)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0] - 6, p[1] - 3); ctx.lineTo(p[0], p[1] + 1); ctx.lineTo(p[0] + 5, p[1] + 7); ctx.stroke(); }
     }
   }
   function peti(ctx, pe, t) {
     var x = pe[0], y = pe[1], f = 0.5 + 0.5 * Math.sin(t * 5);
-    ctx.fillStyle = 'rgba(255,214,102,' + (0.14 + 0.1 * f) + ')'; ctx.beginPath(); ctx.arc(x, y, 20 + 3 * f, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#7a4a1e'; ctx.fillRect(x - 9, y - 6, 18, 13); ctx.fillStyle = '#a2692c'; ctx.fillRect(x - 9, y - 6, 18, 5);
-    ctx.fillStyle = '#e8c04a'; ctx.fillRect(x - 1.5, y - 6, 3, 13); ctx.fillRect(x - 9, y - 1, 18, 2); ctx.strokeStyle = '#3a220c'; ctx.lineWidth = 1.4; ctx.strokeRect(x - 9, y - 6, 18, 13);
-    ctx.fillStyle = '#e8eef2'; ctx.font = '9px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(pe[2] * C.DT) + ' dtk', x, y - 12); ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(240,207,120,' + (0.14 + 0.1 * f) + ')'; ctx.beginPath(); ctx.arc(x, y, 20 + 3 * f, 0, TAU); ctx.fill();
+    ctx.fillStyle = G.teak6; rr(ctx, x - 10, y - 4, 20, 12, 2); ctx.fill();                                        // peti kayu: badan, tutup, pita kuningan, gembok
+    ctx.fillStyle = '#6b4629'; rr(ctx, x - 10, y - 8, 20, 7, 3.5); ctx.fill();
+    ctx.fillStyle = G.brass5; ctx.fillRect(x - 10, y - 2, 20, 2); ctx.fillRect(x - 6.5, y - 8, 2, 16); ctx.fillRect(x + 4.5, y - 8, 2, 16);
+    ctx.fillStyle = G.brass3; ctx.fillRect(x - 1.6, y - 3, 3.2, 4.4);
+    ctx.strokeStyle = G.teak9; ctx.lineWidth = 1.2; rr(ctx, x - 10, y - 8, 20, 16, 3); ctx.stroke();
+    ctx.font = fn(700, 9, 'title'); ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 2.4; var tx = Math.ceil(pe[2] * C.DT) + ' dtk';
+    ctx.strokeText(tx, x, y - 13); ctx.fillStyle = G.parch1; ctx.fillText(tx, x, y - 13); ctx.textAlign = 'left';
   }
   function sorotan(ctx, bos, pegang, t) {
     if (!pegang || !pegang.hidup) return;
@@ -460,7 +523,7 @@ var MTGelFx = (function () {
   }
   function cincinKu(ctx, me, t) {
     if (!me.hidup) return;
-    ctx.strokeStyle = 'rgba(120,230,255,' + (0.55 + 0.25 * Math.sin(t * 4)) + ')'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(me.x, me.y, 22, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(240,207,120,' + (0.6 + 0.25 * Math.sin(t * 4)) + ')'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(me.x, me.y, 22, 0, TAU); ctx.stroke();
   }
 
   /* ---------------- lapisan layar: judul, minimap, vinyet ---------------- */
@@ -470,29 +533,44 @@ var MTGelFx = (function () {
       if (u > 2.6) judul = null;
       else {
         var a = u < 0.25 ? u / 0.25 : u > 2.2 ? Math.max(0, (2.6 - u) / 0.4) : 1, y = H * 0.42, fs = Math.min(40, W / 9);
-        ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(0, y - fs * 1.1, W, fs * 2.5);
-        ctx.fillStyle = judul.warna; ctx.font = 'bold ' + fs + 'px system-ui'; ctx.fillText(judul.teks, W / 2, y + fs * 0.2);
-        ctx.fillStyle = '#e8eef2'; ctx.font = Math.round(fs * 0.38) + 'px system-ui'; ctx.fillText(judul.sub, W / 2, y + fs * 0.85); ctx.restore();
+        ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+        ctx.font = fn(400, fs, 'judul'); while (fs > 16 && ctx.measureText(judul.teks).width > W - 28) { fs -= 2; ctx.font = fn(400, fs, 'judul'); }
+        var bh = fs * 2.6, by = y - fs * 1.15, gb = ctx.createLinearGradient(0, by, 0, by + bh);
+        gb.addColorStop(0, 'rgba(23,14,9,0)'); gb.addColorStop(0.18, 'rgba(23,14,9,.84)'); gb.addColorStop(0.82, 'rgba(23,14,9,.84)'); gb.addColorStop(1, 'rgba(23,14,9,0)'); ctx.fillStyle = gb; ctx.fillRect(0, by, W, bh);
+        var gl = ctx.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, 'rgba(211,163,66,0)'); gl.addColorStop(0.5, 'rgba(240,207,120,.9)'); gl.addColorStop(1, 'rgba(211,163,66,0)');
+        ctx.fillStyle = gl; ctx.fillRect(0, by + bh * 0.18, W, 1.2); ctx.fillRect(0, by + bh * 0.82, W, 1.2);                  // dua garis kuningan tipis
+        ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = Math.max(3, fs / 9); ctx.strokeText(judul.teks, W / 2, y + fs * 0.2);
+        ctx.fillStyle = judul.warna; ctx.fillText(judul.teks, W / 2, y + fs * 0.2);
+        ctx.font = fn(500, Math.max(12, Math.round(fs * 0.44)), 'body'); ctx.fillStyle = G.parch1; ctx.fillText(judul.sub, W / 2, y + fs * 0.85); ctx.restore();
       }
     }
   }
   function minimap(ctx, x, y, uk, v, kunci, skala, cx, cy, W, H) {
-    var R = C.ARENA_R, s = uk / 2 / (R + 40), mx = x + uk / 2, my = y + uk / 2, J = v.jd, i, sh;
-    ctx.save(); ctx.globalAlpha = 0.92;
-    ctx.fillStyle = 'rgba(4,14,22,.78)'; ctx.beginPath(); ctx.arc(mx, my, uk / 2, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#4a5360'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx, my, R * s, 0, TAU); ctx.stroke();
-    if (J) { ctx.strokeStyle = 'rgba(255,107,92,.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(mx, my, J.z * s, 0, TAU); ctx.stroke(); }
-    if (J && window.WarJd) for (i = 0; i < J.ph.length; i++) if (J.ph[i] > 0) { var p = WarJd.posPilar(i); ctx.fillStyle = '#8a95a3'; ctx.fillRect(mx + p[0] * s - 1.5, my + p[1] * s - 1.5, 3, 3); }
+    var R = C.ARENA_R, s = uk / 2 / (R + 40), mx = x + uk / 2, my = y + uk / 2, J = v.jd, i, sh, rd = uk / 2;
+    ctx.save();
+    var gd = ctx.createRadialGradient(mx, my, 2, mx, my, rd); gd.addColorStop(0, 'rgba(14,44,56,.93)'); gd.addColorStop(1, 'rgba(6,20,27,.93)');
+    ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(mx, my, rd, 0, TAU); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(mx, my, rd - 1, 0, TAU); ctx.clip();
+    ctx.strokeStyle = 'rgba(124,195,220,.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(mx, my, R * s, 0, TAU); ctx.stroke();
+    if (J) { ctx.strokeStyle = 'rgba(207,75,51,.9)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(mx, my, J.z * s, 0, TAU); ctx.stroke(); }
+    if (J && window.WarJd) for (i = 0; i < J.ph.length; i++) if (J.ph[i] > 0) { var p = WarJd.posPilar(i); ctx.fillStyle = '#a39a86'; ctx.fillRect(mx + p[0] * s - 1.5, my + p[1] * s - 1.5, 3, 3); }
     for (i = 0; i < v.ships.length; i++) {
       sh = v.ships[i]; if (!sh.hidup) continue;
       var px = mx + sh.x * s, py = my + sh.y * s;
-      if (sh.jenis === 'boss') { ctx.fillStyle = '#c78bff'; ctx.beginPath(); ctx.arc(px, py, 4, 0, TAU); ctx.fill(); }
-      else if (sh.jenis === 'kroco') { ctx.fillStyle = '#ff6b5c'; ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4); }
-      else if (sh.jenis === 'hantu') { ctx.fillStyle = 'rgba(200,236,255,.7)'; ctx.fillRect(px - 1, py - 1, 2, 2); }
-      else { ctx.fillStyle = sh.slot === kunci ? '#ffffff' : '#5bd0ff'; ctx.beginPath(); ctx.arc(px, py, sh.slot === kunci ? 3 : 2.2, 0, TAU); ctx.fill(); }
+      if (sh.jenis === 'boss') { ctx.fillStyle = '#b07be0'; ctx.beginPath(); ctx.arc(px, py, 4, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(244,231,200,.85)'; ctx.lineWidth = 1; ctx.stroke(); }
+      else if (sh.jenis === 'kroco') { ctx.fillStyle = G.bad; ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4); }
+      else if (sh.jenis === 'hantu') { ctx.fillStyle = 'rgba(200,236,255,.6)'; ctx.fillRect(px - 1, py - 1, 2, 2); }
+      else if (sh.slot === kunci) { ctx.fillStyle = G.parch1; ctx.beginPath(); ctx.arc(px, py, 3, 0, TAU); ctx.fill(); ctx.strokeStyle = G.brass5; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 5, 0, TAU); ctx.stroke(); }
+      else { ctx.fillStyle = G.sea3; ctx.beginPath(); ctx.arc(px, py, 2.2, 0, TAU); ctx.fill(); }
     }
-    if (J && J.so != null) for (i = 0; i < v.ships.length; i++) if (v.ships[i].slot === J.so && v.ships[i].hidup) { ctx.strokeStyle = '#ffe38a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(mx + v.ships[i].x * s, my + v.ships[i].y * s, 5.5, 0, TAU); ctx.stroke(); }
-    var vw = W / skala * s, vh = H / skala * s; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx + (cx - 0) * s - vw / 2, my + cy * s - vh / 2, vw, vh);
+    if (J && J.so != null) for (i = 0; i < v.ships.length; i++) if (v.ships[i].slot === J.so && v.ships[i].hidup) { ctx.strokeStyle = G.brass3; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(mx + v.ships[i].x * s, my + v.ships[i].y * s, 5.5, 0, TAU); ctx.stroke(); }
+    var vw = W / skala * s, vh = H / skala * s; ctx.strokeStyle = 'rgba(244,231,200,.3)'; ctx.lineWidth = 1; ctx.strokeRect(mx + (cx - 0) * s - vw / 2, my + cy * s - vh / 2, vw, vh);
+    ctx.restore();
+    ctx.strokeStyle = G.brass7; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(mx, my, rd, 0, TAU); ctx.stroke();                          // bingkai kuningan dan empat tanda mata angin
+    ctx.strokeStyle = 'rgba(240,207,120,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx, my, rd - 2.5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = G.brass3; ctx.lineWidth = 1.6; ctx.beginPath();
+    for (i = 0; i < 4; i++) { var am = i * Math.PI / 2; ctx.moveTo(mx + Math.cos(am) * (rd - 6), my + Math.sin(am) * (rd - 6)); ctx.lineTo(mx + Math.cos(am) * (rd + 1.5), my + Math.sin(am) * (rd + 1.5)); }
+    ctx.stroke();
     ctx.restore();
   }
   function vinyetMerah(ctx, W, H, a) {
@@ -543,7 +621,7 @@ var MTGelFx = (function () {
   return {
     mulai: mulai, langkah: langkah, kejadian: kejadian, laut: laut, dinding: dinding, tirai: tirai, kapal: kapal, peluru: peluru, partikel: partikel,
     kubah: kubah, pilar: pilar, peti: peti, sorotan: sorotan, busur: busur, cincinKu: cincinKu, lapisanLayar: lapisanLayar, minimap: minimap, vinyetMerah: vinyetMerah,
-    bangun: bangun, setBisu: setBisu, bisu: function () { return bisu; }, kualitas: function () { return { lvl: lvl, fps: fpsTampil }; }, papan: papan, namaJenis: function (j) { return (WJ[j] || WJ[0]).n; }, warnaJenis: function (j) { return (WJ[j] || WJ[0]).c; }
+    bangun: bangun, setBisu: setBisu, siapFont: siapFont, plak: plak, bilah: bilah, pita: pita, rr: rr, fn: fn, G: G, FF: FF, bisu: function () { return bisu; }, kualitas: function () { return { lvl: lvl, fps: fpsTampil }; }, papan: papan, namaJenis: function (j) { return (WJ[j] || WJ[0]).n; }, warnaJenis: function (j) { return (WJ[j] || WJ[0]).c; }
   };
 })();
 </script>
