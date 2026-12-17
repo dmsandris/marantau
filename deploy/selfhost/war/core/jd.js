@@ -3,6 +3,7 @@
  *   Rombongan kapten (tim 0) melawan AI (tim 1): Jhonpeace (slot 900), kroco (100+), tribun hantu (800+), pilar rantai (peluru terserap).
  *   Mekanik (KONSEP-Murka-Jhonpeace-Dandy-Lanjutan.md §11): Sorotan + oper, Tirai Menutup (zona aman menyusut), tantrum "Lihat Aku!"
  *   (api spiral, kroco, lalu jendela rentan), Fase 1-3 mengikuti HP global, Salvo Serentak, Peti Tribun, peran Sela (kapal kecil).
+ *   G4 (armadaOn): armada Jhonpeace 20 kapal = Jhonpeace + 3 laksamana (700+) + pengawal (kroco) sampai 16: mulai 13 kapal, pengawal masuk bertahap lewat gerbang.
  *   Dipakai server (Node) dan klien (gambar + prediksi pilar, lewat tools/sync-gelanggang.js). Semua kenop ada di K dan bisa ditimpa
  *   dari config GM lewat laga.jd.cfg (tanpa deploy). Kapal sendiri tetap ditentukan stat beku kapal asli (cfg peserta).
  * ===================================================================== */
@@ -12,11 +13,19 @@
 })(typeof self !== 'undefined' ? self : this, function (Core, Bot) {
   'use strict';
   var C = Core.C, DT = C.DT, PI2 = Math.PI / 2, TAU = Math.PI * 2;
-  var SLOT = Object.freeze({ BOS: 900, KROCO: 100, HANTU: 800 });
+  var SLOT = Object.freeze({ BOS: 900, KROCO: 100, LAKS: 700, HANTU: 800 });
   var PIL = Object.freeze({ N: 8, RAD: 330, R: 20 });
   var HANTU = Object.freeze({ N: 6, RAD: 780, HP: 2500 });
   var ZONA = Object.freeze([900, 820, 740, 660, 580, 500]), TAHAP = 180, TUTUP = 20, ZK_FASE3 = 0.55;
   var BOS_R = 34, LINGKAR = 640;
+  // Tiga laksamana JD (NASKAH §2). Watak: Gagak Sorak muda, cepat, berisik (tembak sering, damage kecil); Madam Rante dingin dan menjaga jarak; Tuan Ruyung tua, berat, damage besar.
+  // leash = jarak terjauh dari Jhonpeace tempat mereka berpatroli (mengapit kapal induk); angka dikalibrasi dengan tools/sim-jd.js (ARMADA=1).
+  var LAKS = Object.freeze([
+    { nama: 'Gagak Sorak', hp: 2500, dmg: 50, vmax: 62, turn: 1.1, reload: 2.0, leash: 430, sudut: 0.6 },
+    { nama: 'Madam Rante', hp: 4200, dmg: 65, vmax: 48, turn: 0.9, reload: 2.6, leash: 380, sudut: 0.6 + TAU / 3 },
+    { nama: 'Tuan Ruyung', hp: 7000, dmg: 100, vmax: 38, turn: 0.6, reload: 3.2, leash: 330, sudut: 0.6 + 2 * TAU / 3 }
+  ]);
+  var GERBANG = Object.freeze({ N: 3, RAD: 700, AWAL: 0.2 });          // tiga gerbang pengawal di tepi arena (radius dikecilkan mengikuti Tirai)
 
   // [bawaan, min, maks]
   var KAL = {
@@ -39,7 +48,12 @@
     skillOn: [0, 0, 1], skillCdKali: [1, 0.1, 5],
     v1Kali: [0.1, 0, 10], v1Kena: [85, 0, 100], v1N: [3, 1, 6], v1Jarak: [480, 100, 900], v1Sela: [0.4, 0.1, 3],        // v1: petir beruntun v1N kali, tiap kali v1Kena% kena, damage = damage kapal x v1Kali
     v2Detik: [6, 1, 30],                                                                                                // v2: kubah menahan semua peluru ke kapal sendiri v2Detik dtk (zona Tirai tetap berlaku)
-    v3Kali: [3, 0, 50], v3Jarak: [650, 100, 1000], v3Lambat: [12, 0, 60]                                                // v3: sekali per laga, pasti kena, damage kapal x v3Kali, Jhonpeace melambat v3Lambat dtk
+    v3Kali: [3, 0, 50], v3Jarak: [650, 100, 1000], v3Lambat: [12, 0, 60],                                               // v3: sekali per laga, pasti kena, damage kapal x v3Kali, Jhonpeace melambat v3Lambat dtk
+    // Panggung Terakhir G4 (skala). armadaOn=0 (atau grandOn=0): tidak ada laksamana, pengawal tetap seperti F1 (muncul hanya saat tantrum), laga persis seperti sebelumnya.
+    // Armada 20 kapal = Jhonpeace + laksN laksamana + sampai armMaks pengawal; awal laga = 1 + laksN + armAwal (bawaan 13), lalu +1 pengawal tiap armNaik dtk sampai armMaks.
+    armadaOn: [0, 0, 1], laksN: [3, 0, 3], laksHpKali: [1, 0.1, 10], laksDmgKali: [1, 0.1, 10],
+    armAwal: [9, 0, 24], armMaks: [16, 0, 24], armNaik: [25, 5, 300], armIsi: [3, 0.5, 30],                            // pengawal: jumlah awal, batas serentak, tambah target tiap armNaik dtk, jeda antar kapal masuk gerbang (dtk)
+    armHp: [500, 50, 20000], armDmg: [15, 1, 500], armCadangan: [20, 0, 500]                                            // pengawal armada: nyawa, damage, dan jatah masuk lewat gerbang selama satu laga (habis = tak ada lagi yang masuk)
   };
   var K = {};
   Object.keys(KAL).forEach(function (k) { K[k] = KAL[k][0]; });
@@ -52,7 +66,7 @@
   }
 
   function T(detik) { return Math.round(detik / DT); }
-  function jenis(slot) { return slot === SLOT.BOS ? 'boss' : slot >= SLOT.HANTU && slot < SLOT.BOS ? 'hantu' : slot >= SLOT.KROCO && slot < SLOT.HANTU ? 'kroco' : 'kapten'; }
+  function jenis(slot) { return slot === SLOT.BOS ? 'boss' : slot >= SLOT.HANTU && slot < SLOT.BOS ? 'hantu' : slot >= SLOT.LAKS && slot < SLOT.HANTU ? 'laks' : slot >= SLOT.KROCO && slot < SLOT.LAKS ? 'kroco' : 'kapten'; }
 
   function tiraiR(tick) {
     var k = Math.floor(tick * DT / TAHAP);
@@ -116,14 +130,48 @@
       serentak: 0, serentakSudah: fase === 3 && hpAwal / hpMaks <= cfg.serentak, pilar: pilar, peti: [], his: {}, sorotTick: {}, oper: {}, heal: {},
       hantuKill: {}, krocoNo: 0, spir: 0, opCd: 0, sorotN: 0
     };
+    J.armada = !!(cfg.armadaOn && cfg.grandOn);          // G4: armada 20 kapal (laksamana + pengawal bertahap)
+    J.laksKill = {}; J.gerbangNo = 0; J.armMasuk = 0; J.armNext = Math.max(T(cfg.bukaDetik), 1);
     J.ly = 0; J.aw = 0; J.lyCd = 0; J.awCd = 0;          // bar layar dan awak Jhonpeace (G2), dan tick sampai boleh terisi lagi
     J.skQ = [];                                          // sambaran skill yang sudah dijadwalkan (G3)
     if (cfg.skillOn && cfg.grandOn) {
       for (i = 0; i < n; i++) { var sk = bersihSk(kapten[i] && kapten[i].cfg && kapten[i].cfg.sk); if (sk.length) S.ships[i].sk = sk; }
     }
+    if (J.armada) buatArmada(S);
     S.pelK = [1, cfg.rantaiDmg, cfg.anggurDmg];
     S.hook = HOOK; S.rint = rintDari(pilar.map(function (q) { return q.hidup; }));
     return S;
+  }
+
+  // ---------------------------------------------------------------- armada Jhonpeace (G4)
+  function statPengawal(cfg) { return { hp: cfg.armHp, dmg: cfg.armDmg, vmax: 50, turn: 1.2, reload: 2.5, ammo: 999 }; }
+  function slotPengawal(J) { return SLOT.KROCO + (J.krocoNo++ % (SLOT.LAKS - SLOT.KROCO)); }
+  function hitungPengawal(S) { var n = 0; for (var i = 0; i < S.ships.length; i++) if (S.ships[i].kroco && S.ships[i].hidup) n++; return n; }
+  // awal laga: laksamana mengapit kapal induk, sebagian pengawal berjaga melingkar di antara kapal induk dan kapten
+  function buatArmada(S) {
+    var J = S.jd, cfg = J.cfg, i, a;
+    for (i = 0; i < cfg.laksN; i++) {
+      var L = LAKS[i]; a = L.sudut;
+      S.ships.push(kapalAI(SLOT.LAKS + i, L.nama, { hp: Math.round(L.hp * cfg.laksHpKali), dmg: L.dmg * cfg.laksDmgKali, vmax: L.vmax, turn: L.turn, reload: L.reload, ammo: 999 },
+        Math.cos(a) * 230, Math.sin(a) * 230, Core.wrap(a + PI2), { laks: true, matiAt: -1, leash: L.leash }));
+    }
+    for (i = 0; i < cfg.armAwal; i++) {
+      a = GERBANG.AWAL + i / Math.max(1, cfg.armAwal) * TAU; var rr = 430 + (i % 3) * 35;
+      S.ships.push(kapalAI(slotPengawal(J), 'Kroco', statPengawal(cfg), Math.cos(a) * rr, Math.sin(a) * rr, Core.wrap(a + PI2), { kroco: true, matiAt: -1 }));
+    }
+  }
+  // pengawal masuk lewat salah satu dari tiga gerbang di tepi arena (radius mengikuti Tirai supaya tidak muncul di luar zona)
+  function masukPengawal(S) {
+    var J = S.jd; J.armMasuk += 1;
+    var g = J.gerbangNo++ % GERBANG.N, a = GERBANG.AWAL + g / GERBANG.N * TAU + (S.rng() - 0.5) * 0.25, rad = Math.min(GERBANG.RAD, zonaR(S) - 30);
+    S.ships.push(kapalAI(slotPengawal(J), 'Kroco', statPengawal(J.cfg), Math.cos(a) * rad, Math.sin(a) * rad, Core.wrap(a + Math.PI), { kroco: true, matiAt: -1 }));
+  }
+  function targetPengawal(J, t) { return Math.min(J.cfg.armMaks, J.cfg.armAwal + Math.floor(Math.max(0, t - T(J.cfg.bukaDetik)) / T(J.cfg.armNaik))); }
+  // laksamana: AI bot biasa, tetapi berpatroli dekat kapal induk (leash) dan baru menembak setelah masa pembukaan
+  function inputLaks(sh, S) {
+    var boss = S.jd.boss, inp = Bot.putuskan(sh, S.ships), dx = boss.x - sh.x, dy = boss.y - sh.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (boss.hidup && d > sh.leash) { inp.t = Core.clamp(Core.ang(Math.atan2(dy, dx), sh.h) * 2.5, -1, 1); inp.s = 1; }
+    return inp;
   }
 
   function faseDari(frak, cfg) { return frak <= cfg.faseB ? 3 : frak <= cfg.faseA ? 2 : 1; }
@@ -176,7 +224,7 @@
   //   penuh -> efek beberapa detik, bar kembali nol dan baru terisi lagi setelah jeda. Bar TIDAK mengubah HP bersama maupun batas damage laga.
   function isiBagian(S, kena, bl, jn) {
     var J = S.jd, cfg = J.cfg, t = S.tick, b = bl.dmg0 || 0;
-    if (kena.kroco) {
+    if (kena.kroco || kena.laks) {
       if (jn === 1 && cfg.krocoLambat > 0) kena.lambat = Math.max(kena.lambat || 0, cfg.krocoLambat);
       else if (jn === 2 && cfg.krocoKacau > 0) kena.kacau = Math.max(kena.kacau || 0, cfg.krocoKacau);
     } else if (kena.boss) {
@@ -344,8 +392,9 @@
       // tantrum "Lihat Aku!"
       if (!J.tant && J.fase >= 2 && !sorot && !buka && t >= J.tantNext && J.tantNext >= 0 && hd.length) {
         J.tant = { st: 1, fin: t + T(cfg.tantrumSpiral) }; S.ev.push(['j', 'ta', cfg.tantrumSpiral]);
-        var hidupKroco = 0; for (i = 0; i < S.ships.length; i++) if (S.ships[i].kroco && S.ships[i].hidup) hidupKroco++;
-        for (i = 0; i < cfg.krocoN && hidupKroco < cfg.krocoMaks; i++, hidupKroco++) {
+        var hidupKroco = hitungPengawal(S), maksKr = J.armada ? cfg.armMaks : cfg.krocoMaks;
+        for (i = 0; i < cfg.krocoN && hidupKroco < maksKr; i++, hidupKroco++) {
+          if (J.armada) { masukPengawal(S); continue; }                          // G4: tambahan tantrum juga lewat gerbang, dan tidak melewati batas armada
           var ak = S.rng() * TAU, rk = 240 + S.rng() * 60, sl = SLOT.KROCO + (J.krocoNo++ % (SLOT.HANTU - SLOT.KROCO));
           S.ships.push(kapalAI(sl, 'Kroco', { hp: cfg.krocoHp, dmg: cfg.krocoDmg, vmax: 50, turn: 1.2, reload: 2.5, ammo: 999 },
             Math.cos(ak) * rk, Math.sin(ak) * rk, Core.wrap(ak), { kroco: true, matiAt: -1 }));
@@ -357,6 +406,9 @@
           if (t >= J.tant.fin) { J.tant = { st: 2, fin: t + T(cfg.tantrumRentan) }; S.ev.push(['j', 'tr', cfg.tantrumRentan]); }
         } else if (t >= J.tant.fin) { J.tant = null; J.tantNext = t + T(cfg.tantrumJeda); S.ev.push(['j', 'tre']); }
       }
+
+      // G4: pengawal baru masuk bertahap lewat gerbang bila jumlahnya di bawah target (naik tiap armNaik dtk sampai armMaks)
+      if (J.armada && !buka && hd.length && t >= J.armNext && J.armMasuk < cfg.armCadangan && hitungPengawal(S) < targetPengawal(J, t)) { masukPengawal(S); J.armNext = t + T(cfg.armIsi); }
 
       // masukan AI: Jhonpeace (lambung menghadap sasaran), kroco (AI bot)
       var bi = { t: 0, s: 0, l: false, r: false };
@@ -374,6 +426,7 @@
       for (i = 0; i < S.ships.length; i++) {
         var sk = S.ships[i];
         if (sk.kroco && sk.hidup) inputs[sk.slot] = buka ? { t: 0, s: 0.3, l: false, r: false } : Bot.putuskan(sk, S.ships);
+        else if (sk.laks && sk.hidup) inputs[sk.slot] = buka ? { t: 0, s: 0.3, l: false, r: false } : inputLaks(sk, S);
       }
     },
 
@@ -422,6 +475,11 @@
         S.ev.push(['j', 'pt', Math.round(kena.x), Math.round(kena.y)]);
       }
       if (kena.kroco) kena.matiAt = S.tick;
+      if (kena.laks) {                                                       // laksamana tenggelam: Peti Tribun jatuh di tempatnya (usul pemilik, G4)
+        kena.matiAt = S.tick; J.peti.push({ x: kena.x, y: kena.y, fin: S.tick + T(60) });
+        if (pem && pem.tim === 0) J.laksKill[pem.slot] = (J.laksKill[pem.slot] || 0) + 1;
+        S.ev.push(['j', 'pt', Math.round(kena.x), Math.round(kena.y)]); S.ev.push(['j', 'lk', kena.slot]);
+      }
       if (J.sorot && J.sorot.slot === kena.slot) { J.sorot = null; J.sorotNext = S.tick + T(J.cfg.sorotanJeda / 2); }
     },
 
@@ -451,7 +509,7 @@
         S.ev.push(['j', 'pa', ambil.slot]);
       }
       J.peti = sisa;
-      for (i = S.ships.length - 1; i >= 0; i--) if (S.ships[i].kroco && S.ships[i].matiAt >= 0 && S.tick - S.ships[i].matiAt > T(2)) S.ships.splice(i, 1);
+      for (i = S.ships.length - 1; i >= 0; i--) if ((S.ships[i].kroco || S.ships[i].laks) && S.ships[i].matiAt >= 0 && S.tick - S.ships[i].matiAt > T(S.ships[i].laks ? 3 : 2)) S.ships.splice(i, 1);
     },
 
     akhir: function (S) {
@@ -530,7 +588,7 @@
   }
 
   return {
-    K: K, KAL: KAL, SLOT: SLOT, PIL: PIL, HANTU: HANTU, ZONA: ZONA, BOS_R: BOS_R, bersihCfg: bersihCfg, T: T, jenis: jenis, tiraiR: tiraiR, tiraiMenuju: tiraiMenuju, zonaR: zonaR,
+    K: K, KAL: KAL, SLOT: SLOT, PIL: PIL, HANTU: HANTU, LAKS: LAKS, GERBANG: GERBANG, ZONA: ZONA, BOS_R: BOS_R, bersihCfg: bersihCfg, T: T, jenis: jenis, tiraiR: tiraiR, tiraiMenuju: tiraiMenuju, zonaR: zonaR,
     posPilar: posPilar, rintDari: rintDari, buat: buat, aiKapten: aiKapten, bidikan: bidikan, potret: potret, hasil: hasil, faseDari: faseDari,
     bersihSk: bersihSk, skSisa: skSisa, skInfo: skInfo
   };

@@ -2,6 +2,7 @@
 // (proses terpisah, db memori), dengan kehilangan pesan dan jitter yang disimulasikan, dan pengukuran tick + desync.
 //   node tools/war-beban.js [--klien 16] [--detik 300] [--paralel 1] [--loss 0.05] [--jitter 150] [--base 40] [--tunggu 2]
 //   --klien   jumlah kapten per laga (dibagi dua tim)   --paralel jumlah laga bersamaan
+//   --jd 1    laga Bab 4 (semua kapten satu tim melawan Jhonpeace, kapal bernyawa maks) dengan JdGrandOn; --armada 1 menambah armada 20 kapal (G4, JdArmadaOn)
 //   --loss    peluang pesan hilang tiap arah (0..1)      --jitter  tambahan tunda acak 0..N ms (urutan pesan dijaga, seperti TCP)
 // Keluaran: JSON ringkas + ya/tidak tiap kriteria. Acak jaringan memakai bibit tetap (--bibit) supaya bisa diulang.
 const { spawn } = require('child_process'), path = require('path'), os = require('os'), http = require('http');
@@ -11,7 +12,7 @@ const Core = require(path.join(WAR, 'core', 'sim')), Bot = require(path.join(WAR
 const Tiket = require(path.join(WAR, 'tiket'));
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? Number(process.argv[i + 1]) : d; };
-const K = arg('klien', 16), DETIK = arg('detik', 300), P = arg('paralel', 1), LOSS = arg('loss', 0.05), JIT = arg('jitter', 150), BASE = arg('base', 40);
+const JD = arg('jd', 0), ARM = arg('armada', 0), K = arg('klien', 16), DETIK = arg('detik', 300), P = arg('paralel', 1), LOSS = arg('loss', 0.05), JIT = arg('jitter', 150), BASE = arg('base', 40);
 const BIBIT = arg('bibit', 7), PORT = 18000 + Math.floor(Math.random() * 1000), RAHASIA = 'rahasia-uji-beban';
 const rnd = Core.mulberry32(BIBIT);
 
@@ -45,7 +46,9 @@ async function main() {
 
   const klien = [];
   for (let g = 0; g < P; g++) {
-    const o = await http_('POST', '/war/uji', { tim: [{ manusia: Math.ceil(K / 2) }, { manusia: Math.floor(K / 2) }], durasi: DETIK + 10, seed: 100 + g, tunda: 1500 });
+    const o = await http_('POST', '/war/uji', JD
+      ? { mode: 'jd', tim: [{ manusia: K }], cfg: { hp: 20000 }, jd: { hpAwal: 80000, hpMaks: 80000, cfg: { grandOn: 1, armadaOn: ARM ? 1 : 0 } }, durasi: DETIK + 10, seed: 100 + g, tunda: 1500 }
+      : { tim: [{ manusia: Math.ceil(K / 2) }, { manusia: Math.floor(K / 2) }], durasi: DETIK + 10, seed: 100 + g, tunda: 1500 });
     for (const t of o.tiket) klien.push({ laga: o.laga, slot: t.slot, tiket: t.tiket, g });
   }
   for (let i = 0; i < 60 && (await http_('GET', '/war/stat')).laga < P; i++) await tidur(250);   // server mengklaim laga lewat heartbeat
@@ -59,7 +62,7 @@ async function main() {
       c.turun(() => {
         const m = JSON.parse(s);
         if (m.t === 'hi') {
-          c.kl = new KL.Klien({ you: m.you, ships: m.ships, cfg: m.cfg });
+          c.kl = new KL.Klien({ you: m.you, ships: m.ships, cfg: m.cfg, jd: m.jd });
         } else if (m.t === 's' && c.kl) c.kl.terima(m, Date.now());
         else if (m.t === 'akhir') akhir += 1;
       }, andal);
@@ -88,7 +91,7 @@ async function main() {
   const pc = (p) => semua.length ? semua[Math.min(semua.length - 1, Math.floor(semua.length * p))] : 0;
   const ring = { klienTersambung: rk.length, snapshot: semua.length, koreksiP50: +pc(0.5).toFixed(2), koreksiP99: +pc(0.99).toFixed(2), koreksiMaks: +Math.max(0, ...rk.map((r) => r.maks)).toFixed(1), lompatTerlihat: rk.reduce((a, r) => a + r.lompat, 0) };
   const hasil = {
-    setelan: { klienPerLaga: K, paralel: P, detik: DETIK, loss: LOSS, jitterMs: JIT, baseMs: BASE, inti: os.cpus().length },
+    setelan: { mode: JD ? (ARM ? 'jd + armada 20 kapal' : 'jd') : 'bebas', klienPerLaga: K, paralel: P, detik: DETIK, loss: LOSS, jitterMs: JIT, baseMs: BASE, inti: os.cpus().length },
     server: stat, klien: ring,
     cpuMaksCuplikan: Math.max(...cuplik.map((c) => c.cpuPersenSatuCore)),
     kriteria: {
