@@ -23,7 +23,7 @@
   .ks-bell { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 1500; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 99px; border: 1px solid rgba(140,255,200,.7); background: radial-gradient(circle at 30% 30%, #1d4a3c, #071712); color: #c9ffe6; font-family: var(--font-title); letter-spacing: .06em; cursor: pointer; box-shadow: 0 0 24px rgba(110,255,190,.35); animation: ksBell 2.4s ease-in-out infinite; }
   .ks-actbar { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 1500; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 94vw; }
   .ks-actbar .ks-bell { position: static; transform: none; }
-  .ks-bell[disabled] { opacity: .55; cursor: default; animation: none; }
+  .ks-bell[disabled], .ks-bell.off { opacity: .55; cursor: default; animation: none; }
   .ks-bell .ico { width: 18px; height: 18px; }
   @keyframes ksBell { 0%, 100% { box-shadow: 0 0 18px rgba(110,255,190,.3); } 50% { box-shadow: 0 0 34px rgba(110,255,190,.65); } }
   .ks-riddle { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.62); border: 1px solid rgba(120,100,60,.3); }
@@ -632,7 +632,20 @@ var KS = (function () {
   function cityNow() { return (state && state.city && state.city.CityId) || null; }
   function inTransit() { return !!(state && state.voyage && state.voyage.inTransit); }
   function icon2(f) { return typeof f === 'string' ? f : face(f); }
-  function timeOk(t, s) { return t === 'fajar' ? !!s.fajar : t === 'senja' ? !!s.senja : t === 'night' ? !!s.night : t === 'nightfajar' ? !!(s.night || s.fajar) : true; }
+  // Cermin game.ks_fajar / ks_senja (migrasi 0174) & fish_is_night. f = porsi hari game 0..1.
+  function ksWindow(t, f) {
+    var fajar = f >= 0.93 || f < 0.12 || (f >= 4 / 24 && f < 7 / 24), night = f >= 0.72 || f < 0.04;
+    return t === 'fajar' ? fajar : t === 'senja' ? (f >= 0.55 && f < 0.72) || (f >= 17 / 24 && f < 19 / 24) : t === 'night' ? night : t === 'nightfajar' ? night || fajar : true;
+  }
+  function flagOk(t, s) { return t === 'fajar' ? !!s.fajar : t === 'senja' ? !!s.senja : t === 'night' ? !!s.night : t === 'nightfajar' ? !!(s.night || s.fajar) : true; }
+  // Bendera server disegarkan tiap 30 dtk; jam lokal membuka tombol tepat waktu. Server tetap penentu.
+  function timeOk(t, s) { return flagOk(t, s) || (typeof dayFrac_ === 'function' && ksWindow(t, dayFrac_())); }
+  function waitMin(t) {
+    if (typeof dayFrac_ !== 'function') return 0;
+    var len = (state && state.dayLengthMinutes) || 60, f = dayFrac_();
+    for (var m = 1; m <= len; m++) if (ksWindow(t, (f + m / len) % 1)) return m;
+    return 0;
+  }
 
   function steps2(b) {
     var S = (BAB[b.id] || {}).steps || [];
@@ -714,7 +727,8 @@ var KS = (function () {
         if (a.need === 'dock' && (tr || !cid || a.cityIn.indexOf(cid) < 0)) return;
         if (a.newPulau && (c.pulau || []).indexOf(cid) >= 0) return;
         var ok = timeOk(a.time, s);
-        a.btns.forEach(function (b) { out.push({ k: c.id, act: b[0], label: b[1], ok: ok, time: a.time }); });
+        var wait = ok ? 0 : waitMin(a.time);
+        a.btns.forEach(function (b) { out.push({ k: c.id, act: b[0], label: b[1], ok: ok, time: a.time, wait: wait }); });
       });
     });
     return out;
@@ -727,9 +741,14 @@ var KS = (function () {
     if (!actEl) { actEl = document.createElement('div'); actEl.className = 'ks-actbar'; document.body.appendChild(actEl); }
     actEl.innerHTML = '';
     list.forEach(function (x) {
-      var b = document.createElement('button'); b.className = 'ks-bell'; b.disabled = !x.ok;
-      b.innerHTML = ic('scroll') + ' ' + esc_(x.label) + (x.ok ? '' : ' &middot; ' + (WAITTXT[x.time] || 'belum waktunya'));
-      b.onclick = function () { doAct(x.k, x.act, b); };
+      // Belum waktunya: tetap bisa diketuk, supaya pemain diberi tahu kapan kembali.
+      var b = document.createElement('button'); b.className = 'ks-bell' + (x.ok ? '' : ' off'); b.setAttribute('aria-disabled', x.ok ? 'false' : 'true');
+      var wait = (WAITTXT[x.time] || 'belum waktunya') + (x.wait ? ' &plusmn;' + x.wait + ' mnt' : '');
+      b.innerHTML = ic('scroll') + ' ' + esc_(x.label) + (x.ok ? '' : ' &middot; ' + wait);
+      b.onclick = function () {
+        if (x.ok) return doAct(x.k, x.act, b);
+        showToast('Belum waktunya, Kapten.' + (x.wait ? ' Kembali sekitar ' + x.wait + ' menit lagi.' : ''), 'info');
+      };
       actEl.appendChild(b);
     });
   }
@@ -751,6 +770,7 @@ var KS = (function () {
   }
   setInterval(function () { var s = st(); if (!s || !(s.chapters || []).some(function (c) { return c.owned && !c.done && c.id !== 'kapal_tanpa_awak'; })) return;
     google.script.run.withSuccessHandler(function (r) { if (r && r.kisah && state) { state.kisah = r.kisah; applyAct(); } }).withFailureHandler(function () { }).api_kisah('status'); }, 30000);
+  setInterval(applyAct, 5000);
   wrap_('applyFreshState_', function () {
     applyAct();
     var s = st(); if (!s || !s.chapters) return;
