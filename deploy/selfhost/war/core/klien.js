@@ -68,7 +68,7 @@
       peta[m.sh[i][0]] = m.sh[i];
       if (!this.meta[m.sh[i][0]] && Jd) {                           // kapal AI yang muncul di tengah laga (kroco): meta dari jenis
         var jn = Jd.jenis(m.sh[i][0]);
-        this.meta[m.sh[i][0]] = { slot: m.sh[i][0], tim: jn === 'kapten' ? 0 : 1, nama: jn === 'kroco' ? 'Kroco' : jn, bot: true, hpMaks: m.sh[i][6], jenis: jn };
+        this.meta[m.sh[i][0]] = { slot: m.sh[i][0], tim: jn === 'kapten' ? 0 : 1, nama: jn === 'kroco' ? 'Kroco' : jn === 'laks' ? ((Jd.LAKS && Jd.LAKS[m.sh[i][0] - Jd.SLOT.LAKS] || {}).nama || 'Laksamana') : jn, bot: true, hpMaks: m.sh[i][6], jenis: jn };
       }
     }
     if (m.jd) { this.jdSnap = m.jd; if (Jd && m.jd.ph) this.rint = Jd.rintDari(m.jd.ph); }
