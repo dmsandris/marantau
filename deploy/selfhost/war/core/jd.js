@@ -27,7 +27,13 @@
     tantrumJeda: [90, 20, 600], tantrumSpiral: [8, 2, 30], tantrumRentan: [6, 1, 30],
     serentak: [0.05, 0, 0.5], serentakDetik: [10, 3, 30], serentakDmg: [900, 10, 5000],
     selaHpMaks: [5000, 0, 20000], selaTerima: [0.7, 0.1, 1], petiMulai: [210, 0, 900], pilarHp: [6000, 100, 100000],
-    bukaDetik: [8, 0, 60], ammoIsi: [0.35, 0, 5], krocoHp: [700, 50, 20000], krocoDmg: [45, 1, 500], krocoN: [4, 0, 12], krocoMaks: [8, 0, 24]
+    bukaDetik: [8, 0, 60], ammoIsi: [0.35, 0, 5], krocoHp: [700, 50, 20000], krocoDmg: [45, 1, 500], krocoN: [4, 0, 12], krocoMaks: [8, 0, 24],
+    // Panggung Terakhir G2 (rasa duel). grandOn=0: kapten selalu menembak Bola dan bar layar/awak tidak ada (laga persis seperti F1).
+    grandOn: [0, 0, 1],
+    rantaiDmg: [0.35, 0, 2], anggurDmg: [0.3, 0, 2],                          // pengali damage lambung per peluru (Bola = 1); per salvo: Rantai 3 butir, Anggur 7 butir
+    anggurKroco: [1.8, 1, 10], krocoLambat: [3, 0, 30], krocoKacau: [3, 0, 30],  // Anggur lebih ampuh ke kroco; Rantai memperlambat, Anggur mengacaukan isi ulang kroco (dtk)
+    layarMaks: [6000, 100, 10000000], layarDetik: [8, 1, 60], layarJeda: [45, 5, 600],   // bar layar Jhonpeace (diisi damage mentah Rantai); penuh = melambat layarDetik dtk
+    awakMaks: [4000, 100, 10000000], awakDetik: [8, 1, 60], awakJeda: [45, 5, 600], awakIsi: [0.5, 0, 5]   // bar awak (damage mentah Anggur x awakIsi); penuh = isi ulang x1,8 awakDetik dtk
   };
   var K = {};
   Object.keys(KAL).forEach(function (k) { K[k] = KAL[k][0]; });
@@ -104,6 +110,8 @@
       serentak: 0, serentakSudah: fase === 3 && hpAwal / hpMaks <= cfg.serentak, pilar: pilar, peti: [], his: {}, sorotTick: {}, oper: {}, heal: {},
       hantuKill: {}, krocoNo: 0, spir: 0, opCd: 0, sorotN: 0
     };
+    J.ly = 0; J.aw = 0; J.lyCd = 0; J.awCd = 0;          // bar layar dan awak Jhonpeace (G2), dan tick sampai boleh terisi lagi
+    S.pelK = [1, cfg.rantaiDmg, cfg.anggurDmg];
     S.hook = HOOK; S.rint = rintDari(pilar.map(function (q) { return q.hidup; }));
     return S;
   }
@@ -153,8 +161,28 @@
     if (sh.hp <= 0) { sh.hp = 0; sh.hidup = false; sh.v = 0; sh.tenggelamTick = S.tick + 1; S.ev.push(['x', sh.slot, 0]); HOOK.mati(S, sh, pem || null); }
   }
 
+  // Efek Rantai/Anggur dari kapten ke kapal AI (G2). Hanya peluru kapten (tim 0) dan hanya bila grandOn.
+  //   kroco: Rantai memperlambat, Anggur mengacaukan isi ulang. Jhonpeace: bar layar (Rantai) dan bar awak (Anggur) terisi damage mentah kapten;
+  //   penuh -> efek beberapa detik, bar kembali nol dan baru terisi lagi setelah jeda. Bar TIDAK mengubah HP bersama maupun batas damage laga.
+  function isiBagian(S, kena, bl, jn) {
+    var J = S.jd, cfg = J.cfg, t = S.tick, b = bl.dmg0 || 0;
+    if (kena.kroco) {
+      if (jn === 1 && cfg.krocoLambat > 0) kena.lambat = Math.max(kena.lambat || 0, cfg.krocoLambat);
+      else if (jn === 2 && cfg.krocoKacau > 0) kena.kacau = Math.max(kena.kacau || 0, cfg.krocoKacau);
+    } else if (kena.boss) {
+      if (jn === 1 && t >= J.lyCd) {
+        J.ly += b;
+        if (J.ly >= cfg.layarMaks) { J.ly = 0; J.lyCd = t + T(cfg.layarDetik + cfg.layarJeda); kena.lambat = cfg.layarDetik; S.ev.push(['j', 'lp', cfg.layarDetik]); }
+      } else if (jn === 2 && t >= J.awCd) {
+        J.aw += b * cfg.awakIsi;
+        if (J.aw >= cfg.awakMaks) { J.aw = 0; J.awCd = t + T(cfg.awakDetik + cfg.awakJeda); kena.kacau = cfg.awakDetik; S.ev.push(['j', 'ak', cfg.awakDetik]); }
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- kait sim.step
   var HOOK = {
+    jenis: function (S, sh, inp) { return S.jd.cfg.grandOn && sh.tim === 0 ? (inp.a | 0) : 0; },
     pra: function (S, inputs, dt) {
       var J = S.jd, cfg = J.cfg, boss = J.boss, t = S.tick, i, hd = kaptenHidup(S);
       if (t % 20 === 0) { for (i = 0; i < S.ships.length; i++) { var sr = S.ships[i]; if (sr.tim === 0) { (J.his[sr.slot] = J.his[sr.slot] || []).push(sr.dmg); if (J.his[sr.slot].length > 12) J.his[sr.slot].shift(); } } }
@@ -255,6 +283,9 @@
     kena: function (S, kena, bl, d) {
       var J = S.jd, cfg = J.cfg;
       if (S.tick < T(cfg.bukaDetik)) return 0;
+      var jn = bl.jn | 0;
+      if (jn && cfg.grandOn && bl.tim === 0) isiBagian(S, kena, bl, jn);
+      if (jn === 2 && kena.kroco) d *= cfg.anggurKroco;
       if (kena.boss) {
         var m = J.tant && J.tant.st === 2 ? cfg.rentanKali : J.sorot || J.serentak > S.tick ? cfg.terpesonaKali : cfg.defKali;
         return Math.max(0, Math.min(d * m, cfg.lagaMaks - (J.hpAwal - kena.hp)));       // batas damage satu laga: tirai turun, malam selesai
@@ -320,10 +351,19 @@
     for (var i = 0; i < S.ships.length; i++) { var s = S.ships[i]; if (s.hantu && S.tick < T(J.cfg.petiMulai)) continue; daftar.push(s); }
     return daftar;
   }
+  // Kapten bot memakai jenis peluru (hanya bila grandOn): Anggur ke kroco terdekat dalam jangkauannya; selain itu ke Jhonpeace, sepertiga bot Rantai, sepertiga Anggur bila dekat, sisanya Bola.
+  function pilihJenisBot(me, S) {
+    var kr = null, bd = 230 * 230, i, s;
+    for (i = 0; i < S.ships.length; i++) { s = S.ships[i]; if (!s.kroco || !s.hidup) continue; var d2 = (s.x - me.x) * (s.x - me.x) + (s.y - me.y) * (s.y - me.y); if (d2 < bd) { bd = d2; kr = s; } }
+    if (kr) return 2;
+    var bs = S.jd.boss, k = me.slot % 3, db = Math.sqrt((bs.x - me.x) * (bs.x - me.x) + (bs.y - me.y) * (bs.y - me.y));
+    return k === 1 ? 1 : k === 2 && db < 215 ? 2 : 0;
+  }
   function aiKapten(me, S) {
     var J = S.jd, inp = Bot.putuskan(me, bidikan(S)), R = zonaR(S), d = Math.sqrt(me.x * me.x + me.y * me.y);
     if (d > R - 50) { inp.t = Core.clamp(Core.ang(Math.atan2(-me.y, -me.x), me.h) * 2.5, -1, 1); inp.s = 1; }
     if (J.sorot && J.sorot.slot === me.slot && S.tick - J.sorot.mulai > T(3)) inp.o = true;
+    if (J.cfg.grandOn) inp.a = pilihJenisBot(me, S);
     return inp;
   }
 
@@ -333,7 +373,9 @@
     return {
       f: J.fase, z: Math.round(zonaR(S) * 10) / 10, zm: tiraiMenuju(S.tick), so: J.sorot ? J.sorot.slot : 0, sd: J.sorot ? Math.max(0, J.sorot.fin - S.tick) : 0,
       ta: J.tant ? J.tant.st : 0, tt: J.tant ? Math.max(0, J.tant.fin - S.tick) : 0, se: J.serentak > S.tick ? J.serentak - S.tick : 0,
-      ph: J.pilar.map(function (q) { return q.hidup ? Math.max(1, Math.round(q.hp / 100)) : 0; }), pt: pe
+      ph: J.pilar.map(function (q) { return q.hidup ? Math.max(1, Math.round(q.hp / 100)) : 0; }), pt: pe,
+      pb: J.cfg.grandOn ? [Math.min(100, Math.round(J.ly / J.cfg.layarMaks * 100)), Math.min(100, Math.round(J.aw / J.cfg.awakMaks * 100)),
+        Math.ceil(J.boss.lambat || 0), Math.ceil(J.boss.kacau || 0), Math.max(0, Math.ceil((J.lyCd - S.tick) * DT)), Math.max(0, Math.ceil((J.awCd - S.tick) * DT))] : undefined
     };
   }
 

@@ -13,6 +13,9 @@ var MTGelFx = (function () {
   var sprites = {}, trail = {}, lastB = {}, sinkAt = {}, tunda = [], judul = null, shake = { t: 0, k: 0 };
   var emaDt = 16, lambat = 0, tLast = 0, fpsTampil = 60;
   var meta = {}, tile1 = null, tile2 = null;
+  // G2: jenis peluru 0 Bola, 1 Rantai (baja kebiruan, dua bola berantai), 2 Anggur (ungu, butir kecil rapat)
+  var WJ = [{ n: 'Bola', c: '#ffe08c' }, { n: 'Rantai', c: '#8fd0ff' }, { n: 'Anggur', c: '#d49bff' }];
+  function pelJ(jn) { var P_ = window.WarCore && WarCore.PEL; return (P_ && P_[jn]) || null; }
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -205,8 +208,9 @@ var MTGelFx = (function () {
     var ada = {}, i, b, tr, j;
     for (i = 0; i < bl.length; i++) {
       b = bl[i]; ada[b.id] = 1; tr = trail[b.id] || (trail[b.id] = []);
-      tr.push(b.x, b.y); if (tr.length > (b.besar ? 14 : 8)) tr.splice(0, 2);
+      tr.push(b.x, b.y); if (tr.length > (b.besar ? 14 : b.jn === 2 ? 5 : 8)) tr.splice(0, 2);
       lastB[b.id] = { x: b.x, y: b.y, own: b.own, besar: b.besar };
+      if (b.jn === 1 || b.jn === 2) { gambarPeluruJenis(ctx, b, tr, t); continue; }
       if (tr.length >= 4) {
         ctx.lineCap = 'round';
         for (j = 2; j < tr.length; j += 2) {
@@ -234,6 +238,23 @@ var MTGelFx = (function () {
       for (j = 0; j < ships.length; j++) { var s = ships[j]; if (s.hidup && s.slot !== lb.own && Math.hypot(s.x - lb.x, s.y - lb.y) < (s.jenis === 'boss' ? 56 : 24)) { dekat = true; break; } }
       if (!dekat && lvl > 0) tambah('ring', lb.x, lb.y, 0, 0, 0.5, 3, 'rgba(220,240,255,');
       delete lastB[id]; delete trail[id];
+    }
+  }
+
+  // Rantai: dua bola baja dihubungkan rantai (arah dari jejak). Anggur: butir ungu kecil, jejak pendek. Peluru AI tidak pernah berjenis.
+  function gambarPeluruJenis(ctx, b, tr, t) {
+    var n = tr.length, dx = n >= 4 ? tr[n - 2] - tr[n - 4] : 1, dy = n >= 4 ? tr[n - 1] - tr[n - 3] : 0, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+    if (b.jn === 1) {
+      var bx = b.x - ux * 9, by = b.y - uy * 9;
+      ctx.strokeStyle = 'rgba(160,215,255,.9)'; ctx.lineWidth = 1.6; ctx.setLineDash([2.2, 1.8]); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(120,190,255,.25)'; ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, TAU); ctx.fill();
+      for (var k = 0; k < 2; k++) {
+        var qx = k ? bx : b.x, qy = k ? by : b.y;
+        ctx.fillStyle = '#1a2a38'; ctx.beginPath(); ctx.arc(qx, qy, 3.7, 0, TAU); ctx.fill(); ctx.fillStyle = '#b9e2ff'; ctx.beginPath(); ctx.arc(qx - 0.6, qy - 0.6, 2.3, 0, TAU); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = 'rgba(190,120,255,.28)'; ctx.beginPath(); ctx.arc(b.x, b.y, 4.6, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#7a3fc0'; ctx.beginPath(); ctx.arc(b.x, b.y, 2.3, 0, TAU); ctx.fill(); ctx.fillStyle = '#ecd2ff'; ctx.beginPath(); ctx.arc(b.x - 0.4, b.y - 0.4, 1.1, 0, TAU); ctx.fill();
     }
   }
 
@@ -271,7 +292,10 @@ var MTGelFx = (function () {
         s = cari(ships, e[1]); if (!s) return;
         sisi = e[2]; ang = s.h + (sisi === 0 ? -Math.PI / 2 : Math.PI / 2);
         var bos = s.jenis === 'boss', gx = s.x + Math.cos(ang) * (bos ? 20 : 10), gy = s.y + Math.sin(ang) * (bos ? 20 : 10);
-        tambah('fl', gx, gy, 0, 0, 0.14, bos ? 11 : 7, '#ffd78a');
+        var jf = e[3] | 0;
+        tambah('fl', gx, gy, 0, 0, 0.14, bos ? 11 : jf === 2 ? 9 : 7, '#ffd78a');
+        if (jf === 1) { tambah('ring', gx, gy, 0, 0, 0.35, 3, 'rgba(140,205,255,'); }
+        else if (jf === 2) { for (i = 0; i < (lvl ? 7 : 3); i++) { a = ang + rnd(-0.5, 0.5); tambah('sp', gx, gy, Math.cos(a) * rnd(60, 130), Math.sin(a) * rnd(60, 130), rnd(0.2, 0.4), 1, '#d49bff'); } }
         for (i = 0; i < (lvl ? 5 : 2); i++) tambah('sm', gx + rnd(-4, 4), gy + rnd(-4, 4), Math.cos(ang) * rnd(14, 36) + rnd(-6, 6), Math.sin(ang) * rnd(14, 36) + rnd(-6, 6), rnd(0.7, 1.2), rnd(4, 7), '#cfcac2');
         suara('boom', Math.hypot(s.x - v.cx, s.y - v.cy), e[1] === kunci, bos);
         if (bos) goyang(0.18, 1.2);
@@ -279,8 +303,8 @@ var MTGelFx = (function () {
       }
       case 'h': {                                                                      // kena: percikan; angka damage hanya yang melibatkan saya
         s = cari(ships, e[1]); if (!s) return;
-        var pct = Math.min(lvl ? 7 : 3, 2 + Math.round(e[3] / 120));
-        for (i = 0; i < pct; i++) { a = rnd(0, TAU); tambah('sp', s.x, s.y, Math.cos(a) * rnd(40, 110), Math.sin(a) * rnd(40, 110), rnd(0.2, 0.45), 1, i % 2 ? '#ffd78a' : '#ffffff'); }
+        var pct = Math.min(lvl ? 7 : 3, 2 + Math.round(e[3] / 120)), jh = e[4] | 0, cp = jh === 1 ? '#8fd0ff' : jh === 2 ? '#d49bff' : '#ffd78a';
+        for (i = 0; i < pct; i++) { a = rnd(0, TAU); tambah('sp', s.x, s.y, Math.cos(a) * rnd(40, 110), Math.sin(a) * rnd(40, 110), rnd(0.2, 0.45), 1, i % 2 ? cp : '#ffffff'); }
         if (lvl > 0) tambah('fl', s.x, s.y, 0, 0, 0.1, 5, '#ffd78a');
         if (e[2] === kunci) tambah('dn', s.x + rnd(-8, 8), s.y - 18, rnd(-6, 6), -34, 0.95, s.jenis === 'boss' ? 14 : 12, '#ffe27a', String(e[3]));
         else if (e[1] === kunci) { tambah('dn', s.x + rnd(-8, 8), s.y - 16, rnd(-6, 6), -30, 0.95, 12, '#ff6b5c', '-' + e[3]); goyang(0.12, 1.8); }
@@ -305,6 +329,16 @@ var MTGelFx = (function () {
           case 'tr': papan('RENTAN!', 'Serang Jhonpeace sekarang.', '#6edcff'); suara('chime', 0, true, false); break;
           case 'ta': papan('LIHAT AKU!', 'Hindari api spiral.', '#ff6b5c'); suara('gong', 0, true, false); break;
           case 'so': suara('chime', 0, true, false); break;
+          case 'lp': {                                                                 // layar Jhonpeace patah: melambat e[2] dtk
+            var bl = null; for (i = 0; i < ships.length; i++) if (ships[i].jenis === 'boss') bl = ships[i];
+            if (bl) { for (i = 0; i < (lvl ? 16 : 6); i++) { a = rnd(0, TAU); tambah('db', bl.x, bl.y, Math.cos(a) * rnd(30, 100), Math.sin(a) * rnd(30, 100), rnd(0.9, 1.6), rnd(2, 4), i % 2 ? '#d8cfa8' : '#8f8466'); } tambah('ring', bl.x, bl.y, 0, 0, 1, 3, 'rgba(143,208,255,'); }
+            papan('LAYAR PATAH!', 'Jhonpeace melambat ' + (e[2] | 0) + ' dtk.', '#8fd0ff'); suara('sink', 0, true, false); goyang(0.5, 3); break;
+          }
+          case 'ak': {                                                                 // awak Jhonpeace kacau: isi ulang meriam terganggu e[2] dtk
+            var bk = null; for (i = 0; i < ships.length; i++) if (ships[i].jenis === 'boss') bk = ships[i];
+            if (bk) { for (i = 0; i < (lvl ? 14 : 5); i++) { a = rnd(0, TAU); tambah('sp', bk.x, bk.y, Math.cos(a) * rnd(50, 120), Math.sin(a) * rnd(50, 120), rnd(0.3, 0.6), 1, '#d49bff'); } tambah('ring', bk.x, bk.y, 0, 0, 1, 3, 'rgba(212,155,255,'); }
+            papan('AWAK KACAU!', 'Meriam Jhonpeace tersendat ' + (e[2] | 0) + ' dtk.', '#d49bff'); suara('gong', 0, true, false); goyang(0.35, 2); break;
+          }
           case 'pil': {
             var J = v.jd, pp = (window.WarJd && WarJd.posPilar) ? WarJd.posPilar(e[2]) : null;
             if (pp) { for (i = 0; i < 14; i++) { a = rnd(0, TAU); tambah('db', pp[0], pp[1], Math.cos(a) * rnd(20, 80), Math.sin(a) * rnd(20, 80), rnd(0.8, 1.5), rnd(2, 4), '#6a7480'); } tambah('bm', pp[0], pp[1], 0, 0, 0.6, 12, '#fff'); }
@@ -366,16 +400,17 @@ var MTGelFx = (function () {
     ctx.strokeStyle = 'rgba(255,226,130,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(pegang.x, pegang.y, 34 + 3 * Math.sin(t * 6), 0, TAU); ctx.stroke();
   }
   // Busur salvo kapal sendiri: wajah "duel" (di mana bola akan jatuh). Terang bila meriam siap, redup saat isi ulang.
-  function busur(ctx, me, reload) {
+  function busur(ctx, me, reload, jenis) {
     if (!me.hidup) return;
-    var half = C.VOLLEY_GAP * (C.VOLLEY - 1) / 2 + C.SPREAD + 0.02, jang = C.BALL_V * C.BALL_LIFE;
+    var pj = jenis ? pelJ(jenis) : null, rgb = jenis === 1 ? '143,208,255' : jenis === 2 ? '212,155,255' : '255,224,140';
+    var half = pj ? pj.gap * (pj.n - 1) / 2 + pj.spread + 0.02 : C.VOLLEY_GAP * (C.VOLLEY - 1) / 2 + C.SPREAD + 0.02, jang = pj ? pj.v * pj.life : C.BALL_V * C.BALL_LIFE;
     for (var sisi = 0; sisi < 2; sisi++) {
       var rl = sisi === 0 ? me.rl0 : me.rl1, siap = rl <= 0.001, base = me.h + (sisi === 0 ? -Math.PI / 2 : Math.PI / 2), pr = 1 - Math.min(1, rl / reload);
       var gk = ctx.createRadialGradient(me.x, me.y, 10, me.x, me.y, jang);
-      gk.addColorStop(0, siap ? 'rgba(255,224,140,.16)' : 'rgba(150,170,190,.06)'); gk.addColorStop(1, siap ? 'rgba(255,224,140,.02)' : 'rgba(150,170,190,0)');
+      gk.addColorStop(0, siap ? 'rgba(' + rgb + ',.16)' : 'rgba(150,170,190,.06)'); gk.addColorStop(1, siap ? 'rgba(' + rgb + ',.02)' : 'rgba(150,170,190,0)');
       ctx.fillStyle = gk;
       ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.arc(me.x, me.y, jang * (siap ? 1 : 0.35 + 0.65 * pr), base - half, base + half); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = siap ? 'rgba(255,224,140,.45)' : 'rgba(150,170,190,.16)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 8]);
+      ctx.strokeStyle = siap ? 'rgba(' + rgb + ',.45)' : 'rgba(150,170,190,.16)'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 8]);
       ctx.beginPath(); ctx.moveTo(me.x + Math.cos(base - half) * 40, me.y + Math.sin(base - half) * 40); ctx.lineTo(me.x + Math.cos(base - half) * jang, me.y + Math.sin(base - half) * jang);
       ctx.moveTo(me.x + Math.cos(base + half) * 40, me.y + Math.sin(base + half) * 40); ctx.lineTo(me.x + Math.cos(base + half) * jang, me.y + Math.sin(base + half) * jang); ctx.stroke(); ctx.setLineDash([]);
     }
@@ -465,7 +500,7 @@ var MTGelFx = (function () {
   return {
     mulai: mulai, langkah: langkah, kejadian: kejadian, laut: laut, dinding: dinding, tirai: tirai, kapal: kapal, peluru: peluru, partikel: partikel,
     pilar: pilar, peti: peti, sorotan: sorotan, busur: busur, cincinKu: cincinKu, lapisanLayar: lapisanLayar, minimap: minimap, vinyetMerah: vinyetMerah,
-    bangun: bangun, setBisu: setBisu, bisu: function () { return bisu; }, kualitas: function () { return { lvl: lvl, fps: fpsTampil }; }, papan: papan
+    bangun: bangun, setBisu: setBisu, bisu: function () { return bisu; }, kualitas: function () { return { lvl: lvl, fps: fpsTampil }; }, papan: papan, namaJenis: function (j) { return (WJ[j] || WJ[0]).n; }, warnaJenis: function (j) { return (WJ[j] || WJ[0]).c; }
   };
 })();
 </script>

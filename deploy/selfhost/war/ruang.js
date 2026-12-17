@@ -48,7 +48,7 @@ class Ruang {
   }
 
   // Bab 4: kenop dan geometri untuk klien (gambar zona, pilar, tahap Tirai); tak ada yang rahasia
-  infoJd() { return this.jd ? { hpMaks: this.S.jd.hpMaks, hpAwal: this.S.jd.hpAwal, zona: Jd.ZONA, pilar: Jd.rintDari(this.S.jd.pilar.map((q) => q.hidup)), buka: this.S.jd.cfg.bukaDetik, lagaMaks: this.S.jd.cfg.lagaMaks } : null; }
+  infoJd() { return this.jd ? { hpMaks: this.S.jd.hpMaks, hpAwal: this.S.jd.hpAwal, zona: Jd.ZONA, pilar: Jd.rintDari(this.S.jd.pilar.map((q) => q.hidup)), buka: this.S.jd.cfg.bukaDetik, lagaMaks: this.S.jd.cfg.lagaMaks, grand: this.S.jd.cfg.grandOn ? 1 : 0 } : null; }
 
   sambung(slot, ws, nowMs) {
     const k = this.kl.get(slot);

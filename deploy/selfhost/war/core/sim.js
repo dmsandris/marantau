@@ -32,6 +32,18 @@
     SPAWN_R: 620
   });
 
+  /* Jenis peluru (Panggung Terakhir G2, hanya laga Jhonpeace dengan JdGrandOn=1; di luar itu selalu Bola):
+   *   0 Bola   : tiga bola lurus (sama dengan konstanta C di atas)
+   *   1 Rantai : tiga bola terikat rantai, damage ke lambung kecil; perlambat kapal AI, isi bar layar Jhonpeace
+   *   2 Anggur : tujuh butir sebaran lebar, jarak dekat; kacaukan awak kapal AI, isi bar awak Jhonpeace
+   *   (pengali damage lambung tiap jenis ada di core/jd.js: rantaiDmg, anggurDmg). */
+  var PEL = Object.freeze([
+    Object.freeze({ n: 3, gap: 0.16, spread: 0.04, v: 260, life: 1.4 }),
+    Object.freeze({ n: 3, gap: 0.10, spread: 0.03, v: 245, life: 1.4 }),
+    Object.freeze({ n: 7, gap: 0.075, spread: 0.05, v: 250, life: 0.9 })
+  ]);
+  var EFEK = Object.freeze({ LAMBAT_K: 0.55, KACAU_K: 1.8 });   // kapal AI terkena Rantai: laju dan belok x0,55; terkena Anggur: isi ulang x1,8
+
   var KFG = Object.freeze({  // stat kapal bawaan prototipe; Fase F menggantinya dengan game.jd_cfg_kapal (kapal asli)
     hp: 3000, dmg: 88, vmax: 55, turn: 0.9, reload: 2.6, ammo: 200
   });
@@ -48,6 +60,8 @@
   function wrap(a) { var p = Math.PI * 2; a = a % p; if (a > Math.PI) a -= p; else if (a < -Math.PI) a += p; return a; }
   function ang(a, b) { return wrap(a - b); }
 
+  function pilihJenis(v) { v = +v; return v === 1 ? 1 : v === 2 ? 2 : 0; }
+
   // Masukan dibersihkan: apa pun yang dikirim klien, hasilnya selalu dalam batas.
   function bersih(i) {
     i = i || {};
@@ -56,7 +70,8 @@
       q: (i.q | 0),
       t: isFinite(t) ? clamp(t, -1, 1) : 0,
       s: isFinite(s) ? clamp(s, 0, 1) : 0,
-      l: !!i.l, r: !!i.r, o: !!i.o       // o = oper Sorotan (hanya berarti di laga Jhonpeace)
+      l: !!i.l, r: !!i.r, o: !!i.o,      // o = oper Sorotan (hanya berarti di laga Jhonpeace)
+      a: pilihJenis(i.a)                 // a = jenis peluru 0 Bola, 1 Rantai, 2 Anggur (hanya berarti bila laga mengizinkan, lihat jd.js)
     };
   }
 
@@ -72,10 +87,13 @@
   // Bagian gerak + reload: SATU fungsi untuk server dan prediksi klien.
   function stepShip(sh, inp, dt, rint) {
     var cf = sh.cfg, mx = C.SAIL_RATE * dt, ds = inp.s - sh.sail;
+    var lk = 1;                       // kapal AI yang terkena Rantai (sh.lambat > 0 dtk): lebih lambat; kapten tidak pernah terkena
+    if (sh.lambat > 0) { lk = EFEK.LAMBAT_K; sh.lambat = sh.lambat > dt ? sh.lambat - dt : 0; }
+    if (sh.kacau > 0) sh.kacau = sh.kacau > dt ? sh.kacau - dt : 0;
     sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
-    var ma = C.ACC * dt, dv = cf.vmax * sh.sail - sh.v;
+    var ma = C.ACC * dt, dv = cf.vmax * lk * sh.sail - sh.v;
     sh.v += dv > ma ? ma : dv < -ma ? -ma : dv;
-    sh.h = wrap(sh.h + inp.t * cf.turn * (C.TURN_MIN + (1 - C.TURN_MIN) * (sh.v / cf.vmax)) * dt);
+    sh.h = wrap(sh.h + inp.t * cf.turn * lk * (C.TURN_MIN + (1 - C.TURN_MIN) * (sh.v / cf.vmax)) * dt);
     sh.x += Math.cos(sh.h) * sh.v * dt;
     sh.y += Math.sin(sh.h) * sh.v * dt;
     var d = Math.sqrt(sh.x * sh.x + sh.y * sh.y), lim = C.ARENA_R - C.SHIP_R;
@@ -122,11 +140,13 @@
     return null;
   }
 
-  function tembak(S, sh, sisi) {
+  function tembak(S, sh, sisi, jn) {
     if (sh.ammo <= 0) return;
     sh.ammo -= 1;
-    if (sisi === 0) sh.rl0 = sh.cfg.reload; else sh.rl1 = sh.cfg.reload;
+    var rl = sh.kacau > 0 ? sh.cfg.reload * EFEK.KACAU_K : sh.cfg.reload;
+    if (sisi === 0) sh.rl0 = rl; else sh.rl1 = rl;
     var base = sh.h + (sisi === 0 ? -Math.PI / 2 : Math.PI / 2);
+    if (jn > 0) { tembakJenis(S, sh, sisi, base, jn); return; }
     for (var j = 0; j < C.VOLLEY; j++) {
       var a = base + (j - (C.VOLLEY - 1) / 2) * C.VOLLEY_GAP + (S.rng() - 0.5) * 2 * C.SPREAD;
       S.bullets.push({
@@ -136,6 +156,19 @@
       });
     }
     S.ev.push(['f', sh.slot, sisi]);
+  }
+  // Rantai / Anggur: peluru membawa jn dan dmg0 (damage mentah kapal, dipakai bar layar/awak Jhonpeace); dmg = dmg0 x pengali lambung jenisnya
+  function tembakJenis(S, sh, sisi, base, jn) {
+    var P = PEL[jn], k = (S.pelK && S.pelK[jn]) || 1;
+    for (var j = 0; j < P.n; j++) {
+      var a = base + (j - (P.n - 1) / 2) * P.gap + (S.rng() - 0.5) * 2 * P.spread;
+      S.bullets.push({
+        id: S.nextB++, x: sh.x + Math.cos(base) * 10, y: sh.y + Math.sin(base) * 10,
+        vx: Math.cos(a) * P.v + Math.cos(sh.h) * sh.v, vy: Math.sin(a) * P.v + Math.sin(sh.h) * sh.v,
+        life: P.life, own: sh.slot, tim: sh.tim, dmg: sh.cfg.dmg * k, dmg0: sh.cfg.dmg, jn: jn
+      });
+    }
+    S.ev.push(['f', sh.slot, sisi, jn]);
   }
 
   // jarak titik (px,py) ke segmen (ax,ay)-(bx,by)
@@ -158,8 +191,9 @@
       if (!sh.hidup) continue;
       var inp = bersih(inputs[sh.slot]);
       stepShip(sh, inp, dt, S.rint);
-      if (inp.l && sh.rl0 <= 0) tembak(S, sh, 0);
-      if (inp.r && sh.rl1 <= 0) tembak(S, sh, 1);
+      var jn = H && H.jenis && (inp.l || inp.r) ? H.jenis(S, sh, inp) : 0;      // jenis peluru: hanya laga Jhonpeace dengan JdGrandOn=1
+      if (inp.l && sh.rl0 <= 0) tembak(S, sh, 0, jn);
+      if (inp.r && sh.rl1 <= 0) tembak(S, sh, 1, jn);
     }
     // tabrakan kapal: saling dorong (tanpa damage)
     for (i = 0; i < S.ships.length; i++) {
@@ -194,7 +228,7 @@
         var asli = kena.hp, nyata = Math.min(mentah, asli);
         kena.hp = asli - nyata; kena.kena += nyata;
         if (pem) pem.dmg += nyata;
-        if (nyata > 0) S.ev.push(['h', kena.slot, bl.own, Math.round(nyata)]);
+        if (nyata > 0) S.ev.push(bl.jn ? ['h', kena.slot, bl.own, Math.round(nyata), bl.jn] : ['h', kena.slot, bl.own, Math.round(nyata)]);
         if (kena.hp <= 0) {
           kena.hidup = false; kena.v = 0; kena.tenggelamTick = S.tick + 1;
           if (pem) pem.tenggelamkan += 1;
@@ -236,13 +270,15 @@
     }
     for (i = 0; i < S.bullets.length; i++) {
       var q = S.bullets[i];
-      b.push(q.besar ? [q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own, 1] : [q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own]);
+      var bq = [q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own];
+      if (q.jn) { bq.push(q.besar ? 1 : 0, q.jn); } else if (q.besar) bq.push(1);       // indeks 7 = besar, indeks 8 = jenis (hanya bila bukan Bola)
+      b.push(bq);
     }
     return { t: 's', k: S.tick, a: ack | 0, sh: sh, b: b, ev: S.ev };
   }
 
   return {
-    C: C, KFG: KFG, mulberry32: mulberry32, clamp: clamp, wrap: wrap, ang: ang, bersih: bersih, cfgBersih: cfgBersih,
+    C: C, PEL: PEL, EFEK: EFEK, KFG: KFG, mulberry32: mulberry32, clamp: clamp, wrap: wrap, ang: ang, bersih: bersih, cfgBersih: cfgBersih,
     stepShip: stepShip, buat: buat, step: step, potret: potret, bySlot: bySlot
   };
 });
