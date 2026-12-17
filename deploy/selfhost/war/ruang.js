@@ -29,7 +29,7 @@ class Ruang {
     this.hasil = null;
     this.evBuf = [];                 // kejadian sejak snapshot terakhir (tembak/kena/tenggelam), dikirim sekali
     this.pmap = new Map(laga.peserta.map((p) => [p.slot, p]));
-    for (const p of laga.peserta) if (!p.bot) this.kl.set(p.slot, { ws: null, antre: [], ack: 0, lastQ: 0, terakhir: DIAM, pesan: 0, jendela: 0 });
+    for (const p of laga.peserta) if (!p.bot) this.kl.set(p.slot, { slot: p.slot, ws: null, antre: [], ack: 0, lastQ: 0, terakhir: DIAM, pesan: 0, jendela: 0 });
   }
 
   slotDariPid(pid) { for (const p of this.peserta) if (p.pid === pid && !p.bot) return p.slot;
@@ -56,10 +56,12 @@ class Ruang {
     if (k.ws && k.ws !== ws) { try { k.ws.close(4001, 'tersambung dari tempat lain'); } catch (e) { /* abaikan */ } }
     k.ws = ws; k.antre.length = 0; k.lastQ = 0; k.ack = 0; k.terakhir = DIAM;
     const sh = Core.bySlot(this.S, slot);
-    this.kirim(k, JSON.stringify({
+    const hi = {
       t: 'hi', laga: this.id, you: slot, k: this.S.tick, mulaiMs: this.mulaiMs, sNow: nowMs, durasi: this.durasi,
       cfg: sh.cfg, ships: this.meta(), jd: this.infoJd()
-    }));
+    };
+    if (this.jd && sh.sk) hi.sk = Jd.skInfo(this.S, sh);          // daftar skill HANYA untuk pemiliknya (meta() yang dibagi ke semua tak memuatnya)
+    this.kirim(k, JSON.stringify(hi));
     return true;
   }
 
@@ -122,11 +124,12 @@ class Ruang {
 
   siar() {
     const S = this.S, p = Core.potret(S, 0);
-    const badan = JSON.stringify(this.jd ? { sh: p.sh, b: p.b, ev: this.evBuf, jd: Jd.potret(S) } : { sh: p.sh, b: p.b, ev: this.evBuf }).slice(1);
+    const badan = JSON.stringify(this.jd ? { sh: p.sh, b: p.b, ev: this.evBuf, jd: Jd.potret(S) } : { sh: p.sh, b: p.b, ev: this.evBuf }).slice(1, -1);
     this.evBuf = [];
     for (const k of this.kl.values()) {
       if (!k.ws) continue;
-      this.kirim(k, '{"t":"s","k":' + S.tick + ',"a":' + k.ack + ',' + badan);
+      const sk = this.jd && k.slot !== undefined ? Core.bySlot(S, k.slot) : null;
+      this.kirim(k, '{"t":"s","k":' + S.tick + ',"a":' + k.ack + ',' + badan + (sk && sk.sk ? ',"sk":' + JSON.stringify(Jd.skSisa(S, sk)) : '') + '}');   // "sk": sisa jeda, hanya untuk pemilik
     }
   }
 
