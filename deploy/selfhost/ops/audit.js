@@ -114,7 +114,8 @@ order by 1 desc limit 300`,
   hakLot: `
 select to_char(h.day_wib, 'YYYY-MM-DD') as hari, coalesce(ci.name, h.city_id) as pulau, h.used::int as lot
 from game.honor_lot h left join game.cities ci on ci.city_id = h.city_id
-where h.player_id = ${PID} and h.used > 0 and h.day_wib >= (now() at time zone 'Asia/Jakarta')::date - 13
+where h.player_id = ${PID} and h.used > 0
+  and ($1::int is null or true)   -- selalu 14 hari; $1 tetap disebut supaya Postgres tahu tipenya and h.day_wib >= (now() at time zone 'Asia/Jakarta')::date - 13
 order by h.day_wib desc, h.used desc`,
 
   log: `
