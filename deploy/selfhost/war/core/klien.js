@@ -53,6 +53,7 @@
     var n = this.pending.length, kirim = this.pending.slice(Math.max(0, n - 3)).map(function (p) {
       var it = { q: p.q, t: p.t, s: p.s, l: p.l ? 1 : 0, r: p.r ? 1 : 0 };
       if (p.o) it.o = 1;                                            // oper Sorotan (Bab 4)
+      if (p.a) it.a = p.a;                                          // jenis peluru 1 Rantai / 2 Anggur (Bab 4 dengan JdGrandOn)
       return it;
     });
     return { t: 'in', i: kirim };
@@ -150,7 +151,7 @@
     var peluru = [], dt2 = Math.max(0, (rt + interp - last.k)) * C.DT;
     for (i = 0; i < last.b.length; i++) {
       var q2 = last.b[i], lf = q2[5] - dt2;
-      if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6], besar: q2[7] === 1 });
+      if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6], besar: q2[7] === 1, jn: q2[8] | 0 });
     }
     return { tick: rt, ships: ships, bullets: peluru, me: saya, jd: last.jd || this.jdSnap };
   };
