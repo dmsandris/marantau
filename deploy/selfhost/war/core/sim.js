@@ -56,7 +56,7 @@
       q: (i.q | 0),
       t: isFinite(t) ? clamp(t, -1, 1) : 0,
       s: isFinite(s) ? clamp(s, 0, 1) : 0,
-      l: !!i.l, r: !!i.r
+      l: !!i.l, r: !!i.r, o: !!i.o       // o = oper Sorotan (hanya berarti di laga Jhonpeace)
     };
   }
 
@@ -70,7 +70,7 @@
   }
 
   // Bagian gerak + reload: SATU fungsi untuk server dan prediksi klien.
-  function stepShip(sh, inp, dt) {
+  function stepShip(sh, inp, dt, rint) {
     var cf = sh.cfg, mx = C.SAIL_RATE * dt, ds = inp.s - sh.sail;
     sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
     var ma = C.ACC * dt, dv = cf.vmax * sh.sail - sh.v;
@@ -80,6 +80,12 @@
     sh.y += Math.sin(sh.h) * sh.v * dt;
     var d = Math.sqrt(sh.x * sh.x + sh.y * sh.y), lim = C.ARENA_R - C.SHIP_R;
     if (d > lim) { var k = lim / d; sh.x *= k; sh.y *= k; sh.v *= 0.6; }
+    if (rint) {                       // rintangan bulat [x, y, r] (pilar rantai Bab 4): kapal terdorong keluar
+      for (var ri = 0; ri < rint.length; ri++) {
+        var rx = sh.x - rint[ri][0], ry = sh.y - rint[ri][1], rm = rint[ri][2] + C.SHIP_R, rd2 = rx * rx + ry * ry;
+        if (rd2 < rm * rm) { var rd = Math.sqrt(rd2) || 0.001; sh.x = rint[ri][0] + rx / rd * rm; sh.y = rint[ri][1] + ry / rd * rm; sh.v *= 0.7; }
+      }
+    }
     sh.rl0 = sh.rl0 > dt ? sh.rl0 - dt : 0;
     sh.rl1 = sh.rl1 > dt ? sh.rl1 - dt : 0;
   }
@@ -145,12 +151,13 @@
     dt = dt || C.DT;
     if (S.over) return S;
     S.ev = [];
-    var i, j, sh;
+    var i, j, sh, H = S.hook;
+    if (H && H.pra) H.pra(S, inputs, dt);          // laga bos (core/jd.js): AI, jam Sorotan/Tirai/tantrum, masukan kapal AI
     for (i = 0; i < S.ships.length; i++) {
       sh = S.ships[i];
       if (!sh.hidup) continue;
       var inp = bersih(inputs[sh.slot]);
-      stepShip(sh, inp, dt);
+      stepShip(sh, inp, dt, S.rint);
       if (inp.l && sh.rl0 <= 0) tembak(S, sh, 0);
       if (inp.r && sh.rl1 <= 0) tembak(S, sh, 1);
     }
@@ -159,10 +166,10 @@
       var a = S.ships[i]; if (!a.hidup) continue;
       for (j = i + 1; j < S.ships.length; j++) {
         var b = S.ships[j]; if (!b.hidup) continue;
-        var dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, m = C.SHIP_R * 2;
-        if (d2 < m * m) {
-          var d = Math.sqrt(d2) || 0.001, p = (m - d) / 2, nx = dx / d, ny = dy / d;
-          a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+        var dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, m = (a.r || C.SHIP_R) + (b.r || C.SHIP_R);
+        if (d2 < m * m && !(a.tetap && b.tetap)) {
+          var d = Math.sqrt(d2) || 0.001, p = m - d, nx = dx / d, ny = dy / d, wa = a.tetap ? 0 : b.tetap ? 1 : 0.5;
+          a.x -= nx * p * wa; a.y -= ny * p * wa; b.x += nx * p * (1 - wa); b.y += ny * p * (1 - wa);
         }
       }
     }
@@ -171,30 +178,35 @@
     for (i = 0; i < S.bullets.length; i++) {
       var bl = S.bullets[i], ox = bl.x, oy = bl.y;
       bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.life -= dt;
+      if (H && H.blok && H.blok(S, bl, ox, oy)) continue;          // peluru terserap pilar
       var kena = null, tmin = 1e9;
       for (j = 0; j < S.ships.length; j++) {
         sh = S.ships[j];
         if (!sh.hidup || sh.tim === bl.tim) continue;
         var dj = jarakSeg(sh.x, sh.y, ox, oy, bl.x, bl.y);
-        if (dj <= C.SHIP_R + C.BALL_R) {
+        if (dj <= (sh.r || C.SHIP_R) + C.BALL_R) {
           var dd = (sh.x - ox) * (sh.x - ox) + (sh.y - oy) * (sh.y - oy);
           if (dd < tmin) { tmin = dd; kena = sh; }
         }
       }
       if (kena) {
-        var asli = kena.hp, nyata = Math.min(bl.dmg, asli), pem = bySlot(S, bl.own);
+        var pem = bySlot(S, bl.own), mentah = H && H.kena ? H.kena(S, kena, bl, bl.dmg) : bl.dmg;
+        var asli = kena.hp, nyata = Math.min(mentah, asli);
         kena.hp = asli - nyata; kena.kena += nyata;
         if (pem) pem.dmg += nyata;
-        S.ev.push(['h', kena.slot, bl.own, Math.round(nyata)]);
+        if (nyata > 0) S.ev.push(['h', kena.slot, bl.own, Math.round(nyata)]);
         if (kena.hp <= 0) {
           kena.hidup = false; kena.v = 0; kena.tenggelamTick = S.tick + 1;
           if (pem) pem.tenggelamkan += 1;
           S.ev.push(['x', kena.slot, bl.own]);
+          if (H && H.mati) H.mati(S, kena, pem);
         }
       } else if (bl.life > 0) sisa.push(bl);
     }
     S.bullets = sisa;
     S.tick += 1;
+    if (H && H.pasca) H.pasca(S, dt);                // Tirai, peti, fase, pengisian amunisi
+    if (H && H.akhir) { var oj = H.akhir(S); if (oj) S.over = oj; return S; }
     // akhir laga: tinggal satu tim, atau waktu habis (menang = sisa HP tim terbesar; seri = -1)
     var hidupTim = {}, nTim = 0, hpTim = {};
     for (i = 0; i < S.ships.length; i++) {
@@ -224,7 +236,7 @@
     }
     for (i = 0; i < S.bullets.length; i++) {
       var q = S.bullets[i];
-      b.push([q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own]);
+      b.push(q.besar ? [q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own, 1] : [q.id, r1(q.x), r1(q.y), r1(q.vx), r1(q.vy), r3(q.life), q.own]);
     }
     return { t: 's', k: S.tick, a: ack | 0, sh: sh, b: b, ev: S.ev };
   }

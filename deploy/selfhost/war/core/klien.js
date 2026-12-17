@@ -5,11 +5,13 @@
  *   - terima(msg, nowMs): snapshot 10 Hz -> rekonsiliasi (reset ke posisi resmi + putar ulang masukan yang belum di-ack).
  *   - lihat(nowMs)  : pandangan untuk digambar; kapal lain diinterpolasi di belakang waktu server. Jaraknya (buffer jitter) menyesuaikan
  *                     jaringan: minimal 2 tick (100 ms), naik bila snapshot datang tak rata supaya kapal lawan jarang "ditebak" lalu meloncat.
+ *   Bab 4 (laga Jhonpeace): snapshot membawa m.jd (zona, Sorotan, pilar, peti); pilar yang masih berdiri menjadi rintangan prediksi
+ *   (WarJd.rintDari, kode yang sama dengan server); kapal AI (bos, kroco, hantu) mendapat jenis dan radius dari meta atau WarJd.jenis.
  */
 (function (root, fac) {
-  if (typeof module === 'object' && module.exports) module.exports = fac(require('./sim'));
-  else root.WarKlien = fac(root.WarCore);
-})(typeof self !== 'undefined' ? self : this, function (Core) {
+  if (typeof module === 'object' && module.exports) module.exports = fac(require('./sim'), require('./jd'));
+  else root.WarKlien = fac(root.WarCore, root.WarJd);
+})(typeof self !== 'undefined' ? self : this, function (Core, Jd) {
   'use strict';
   var C = Core.C, TICK_MS = C.DT * 1000, LOMPAT = 60;
   // buffer jitter kapal lain (dalam tick): lantai 2 (100 ms), atap 8 (400 ms); naik cepat, turun pelan supaya gerak tidak terasa mulur
@@ -19,6 +21,9 @@
     this.you = opt.you;
     this.meta = {};
     for (var i = 0; i < opt.ships.length; i++) this.meta[opt.ships[i].slot] = opt.ships[i];
+    this.jdInfo = opt.jd || null;                                   // {hpMaks, hpAwal, zona[], pilar[[x,y,r]], buka, lagaMaks} (hanya laga Bab 4)
+    this.rint = this.jdInfo ? this.jdInfo.pilar : null;
+    this.jdSnap = null;
     this.cfg = Core.cfgBersih(opt.cfg);
     this.own = null;
     this.seq = 0; this.ack = 0; this.pending = [];
@@ -33,8 +38,8 @@
     this.stat = { snap: 0, n: 0, lompat: 0, maks: 0, corr: [], terlambat: 0, frame: 0, ekstra: 0 };
   }
 
-  function langkah(sh, inp) {
-    Core.stepShip(sh, inp, C.DT);
+  function langkah(sh, inp, rint) {
+    Core.stepShip(sh, inp, C.DT, rint);
     if (inp.l && sh.rl0 <= 0 && sh.ammo > 0) { sh.rl0 = sh.cfg.reload; sh.ammo -= 1; }
     if (inp.r && sh.rl1 <= 0 && sh.ammo > 0) { sh.rl1 = sh.cfg.reload; sh.ammo -= 1; }
   }
@@ -42,11 +47,13 @@
   Klien.prototype.masukan = function (inp) {
     if (!this.own) return null;
     var bi = Core.bersih(inp); bi.q = ++this.seq;
-    if (this.own.hidup) langkah(this.own, bi);
+    if (this.own.hidup) langkah(this.own, bi, this.rint);
     this.pending.push(bi);
     if (this.pending.length > 60) this.pending.shift();
     var n = this.pending.length, kirim = this.pending.slice(Math.max(0, n - 3)).map(function (p) {
-      return { q: p.q, t: p.t, s: p.s, l: p.l ? 1 : 0, r: p.r ? 1 : 0 };
+      var it = { q: p.q, t: p.t, s: p.s, l: p.l ? 1 : 0, r: p.r ? 1 : 0 };
+      if (p.o) it.o = 1;                                            // oper Sorotan (Bab 4)
+      return it;
     });
     return { t: 'in', i: kirim };
   };
@@ -54,8 +61,15 @@
   Klien.prototype.terima = function (m, nowMs) {
     if (m.t !== 's') return;
     var peta = {}, i;
-    for (i = 0; i < m.sh.length; i++) peta[m.sh[i][0]] = m.sh[i];
-    this.buf.push({ k: m.k, sh: peta, b: m.b });
+    for (i = 0; i < m.sh.length; i++) {
+      peta[m.sh[i][0]] = m.sh[i];
+      if (!this.meta[m.sh[i][0]] && Jd) {                           // kapal AI yang muncul di tengah laga (kroco): meta dari jenis
+        var jn = Jd.jenis(m.sh[i][0]);
+        this.meta[m.sh[i][0]] = { slot: m.sh[i][0], tim: jn === 'kapten' ? 0 : 1, nama: jn === 'kroco' ? 'Kroco' : jn, bot: true, hpMaks: m.sh[i][6], jenis: jn };
+      }
+    }
+    if (m.jd) { this.jdSnap = m.jd; if (Jd && m.jd.ph) this.rint = Jd.rintDari(m.jd.ph); }
+    this.buf.push({ k: m.k, sh: peta, b: m.b, jd: m.jd || null });
     if (m.ev && m.ev.length) { for (i = 0; i < m.ev.length; i++) this.evq.push(m.ev[i]); if (this.evq.length > 200) this.evq.splice(0, this.evq.length - 200); }
     if (this.buf.length > 20) this.buf.shift();
     this.offs.push({ t: nowMs, o: nowMs - m.k * TICK_MS });
@@ -79,7 +93,7 @@
     };
     this.ack = m.a;
     while (this.pending.length && this.pending[0].q <= this.ack) this.pending.shift();
-    if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i]);
+    if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i], this.rint);
     if (lama) {
       var ex = lama.x - baru.x, ey = lama.y - baru.y, err = Math.sqrt(ex * ex + ey * ey);
       this.stat.n += 1; this.stat.corr.push(err); if (this.stat.corr.length > 6000) this.stat.corr.shift();
@@ -112,6 +126,9 @@
         x: p[1] + (q[1] - p[1]) * f, y: p[2] + (q[2] - p[2]) * f, h: Core.wrap(p[3] + Core.wrap(q[3] - p[3]) * f),
         v: q[4], sail: q[5], hp: q[6], rl0: q[7], rl1: q[8], hidup: !!q[9], ammo: q[10], hpMaks: m.hpMaks || q[6]
       };
+      if (m.jenis) { s.jenis = m.jenis; s.r = m.r || null; }
+      if (m.peran) s.peran = m.peran;
+      if (m.look) s.look = m.look;
       if (ekstra) { s.x += Math.cos(s.h) * s.v * ekstra; s.y += Math.sin(s.h) * s.v * ekstra; }
       ships.push(s);
     }
@@ -125,14 +142,17 @@
         x: this.own.x + this.viewOff.x, y: this.own.y + this.viewOff.y, h: this.own.h, v: this.own.v, sail: this.own.sail,
         hp: this.own.hp, rl0: this.own.rl0, rl1: this.own.rl1, hidup: this.own.hidup, ammo: this.own.ammo
       };
+      var ms = this.meta[this.you] || {};
+      if (ms.peran) saya.peran = ms.peran;
+      if (ms.look) saya.look = ms.look;
       for (i = 0; i < ships.length; i++) if (ships[i].slot === this.you) { ships[i] = saya; break; }
     }
     var peluru = [], dt2 = Math.max(0, (rt + interp - last.k)) * C.DT;
     for (i = 0; i < last.b.length; i++) {
       var q2 = last.b[i], lf = q2[5] - dt2;
-      if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6] });
+      if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6], besar: q2[7] === 1 });
     }
-    return { tick: rt, ships: ships, bullets: peluru, me: saya };
+    return { tick: rt, ships: ships, bullets: peluru, me: saya, jd: last.jd || this.jdSnap };
   };
 
   // kejadian baru sejak panggilan terakhir: ['f', slot, sisi] · ['h', korban, penembak, dmg] · ['x', korban, penembak]

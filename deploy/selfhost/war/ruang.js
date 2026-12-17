@@ -8,6 +8,7 @@
 'use strict';
 const Core = require('./core/sim');
 const Bot = require('./core/bot');
+const Jd = require('./core/jd');
 const C = Core.C;
 
 const ANTRE_MAKS = 4, SIMPAN_TICK = 100, SELANG_Q = 200;
@@ -18,7 +19,10 @@ class Ruang {
     this.id = laga.id; this.mode = laga.mode; this.mulaiMs = laga.mulaiMs; this.durasi = laga.durasi;
     this.peserta = laga.peserta;
     this.db = opsi.db; this.log = opsi.log || (() => {});
-    this.S = Core.buat(laga.seed, laga.peserta.map((p) => ({ slot: p.slot, tim: p.tim, nama: p.nama, bot: p.bot, cfg: p.cfg })), laga.durasi);
+    this.jd = laga.mode === 'jd';     // Bab 4: rombongan kapten melawan Jhonpeace (core/jd.js); mode lain: dua tim saling tembak (core/sim.js)
+    this.S = this.jd
+      ? Jd.buat(laga.seed, laga.peserta.map((p) => ({ slot: p.slot, nama: p.nama, bot: p.bot, cfg: p.cfg, peran: p.peran })), laga.durasi, laga.jd || {})
+      : Core.buat(laga.seed, laga.peserta.map((p) => ({ slot: p.slot, tim: p.tim, nama: p.nama, bot: p.bot, cfg: p.cfg })), laga.durasi);
     this.kl = new Map();             // slot -> { ws, antre: [], ack, lastQ, terakhir, pesan, jendela }
     this.mulai = false; this.selesai = false; this.batal = false;
     this.bytes = 0; this.pesanKeluar = 0;
@@ -32,8 +36,18 @@ class Ruang {
     return null; }
 
   meta() {
-    return this.peserta.map((p) => ({ slot: p.slot, tim: p.tim, nama: p.nama, bot: !!p.bot, hpMaks: Core.cfgBersih(p.cfg).hp }));
+    const m = this.peserta.map((p) => {
+      const o = { slot: p.slot, tim: this.jd ? 0 : p.tim, nama: p.nama, bot: !!p.bot, hpMaks: Core.cfgBersih(p.cfg).hp };
+      if (p.cfg && p.cfg.look) o.look = p.cfg.look;               // rupa kapal asli (Bab 4), dikirim sekali di 'hi'
+      if (p.peran) o.peran = p.peran;
+      return o;
+    });
+    if (this.jd) for (const s of this.S.ships) if (s.tim === 1) m.push({ slot: s.slot, tim: 1, nama: s.nama, bot: true, hpMaks: s.boss ? this.S.jd.hpMaks : s.cfg.hp, jenis: Jd.jenis(s.slot), r: s.r || null });
+    return m;
   }
+
+  // Bab 4: kenop dan geometri untuk klien (gambar zona, pilar, tahap Tirai); tak ada yang rahasia
+  infoJd() { return this.jd ? { hpMaks: this.S.jd.hpMaks, hpAwal: this.S.jd.hpAwal, zona: Jd.ZONA, pilar: Jd.rintDari(this.S.jd.pilar.map((q) => q.hidup)), buka: this.S.jd.cfg.bukaDetik, lagaMaks: this.S.jd.cfg.lagaMaks } : null; }
 
   sambung(slot, ws, nowMs) {
     const k = this.kl.get(slot);
@@ -43,7 +57,7 @@ class Ruang {
     const sh = Core.bySlot(this.S, slot);
     this.kirim(k, JSON.stringify({
       t: 'hi', laga: this.id, you: slot, k: this.S.tick, mulaiMs: this.mulaiMs, sNow: nowMs, durasi: this.durasi,
-      cfg: sh.cfg, ships: this.meta()
+      cfg: sh.cfg, ships: this.meta(), jd: this.infoJd()
     }));
     return true;
   }
@@ -91,7 +105,7 @@ class Ruang {
     for (const sh of S.ships) {
       if (!sh.hidup) continue;
       const p = this.pmap.get(sh.slot);
-      if (p && p.bot) { masukan[sh.slot] = Bot.putuskan(sh, S.ships); continue; }
+      if (p && p.bot) { masukan[sh.slot] = this.jd ? Jd.aiKapten(sh, S) : Bot.putuskan(sh, S.ships); continue; }
       const k = this.kl.get(sh.slot);
       if (!k) continue;
       if (k.antre.length) { k.terakhir = k.antre.shift(); k.ack = k.terakhir.q; masukan[sh.slot] = k.terakhir; }
@@ -100,14 +114,14 @@ class Ruang {
     Core.step(S, masukan, C.DT);
     for (const e of S.ev) this.evBuf.push(e);
     if (S.tick % C.KIRIM_TIAP === 0 || S.over) this.siar();
-    if (S.tick % SIMPAN_TICK === 0 && !S.over) this.db.simpanHp(this.id, null, S.tick).catch((e) => this.log('simpanHp: ' + e.message));
+    if (S.tick % SIMPAN_TICK === 0 && !S.over) this.db.simpanHp(this.id, this.jd ? Math.round(S.jd.boss.hp) : null, S.tick).catch((e) => this.log('simpanHp: ' + e.message));
     if (S.over) { this.akhiri(); return true; }
     return false;
   }
 
   siar() {
     const S = this.S, p = Core.potret(S, 0);
-    const badan = JSON.stringify({ sh: p.sh, b: p.b, ev: this.evBuf }).slice(1);
+    const badan = JSON.stringify(this.jd ? { sh: p.sh, b: p.b, ev: this.evBuf, jd: Jd.potret(S) } : { sh: p.sh, b: p.b, ev: this.evBuf }).slice(1);
     this.evBuf = [];
     for (const k of this.kl.values()) {
       if (!k.ws) continue;
@@ -117,13 +131,15 @@ class Ruang {
 
   hasilLaga() {
     const S = this.S;
-    return {
+    const h = {
       durasiMs: Math.round(S.tick * C.DT * 1000), timMenang: S.over ? S.over.tim : -1, sebab: S.over ? S.over.why : 'batal', tick: S.tick,
-      peserta: S.ships.map((s) => ({
+      peserta: S.ships.filter((s) => this.pmap.has(s.slot)).map((s) => ({
         slot: s.slot, dmg: Math.round(s.dmg), ditahan: Math.round(s.kena), selamat: !!s.hidup,
         tenggelamMs: s.tenggelamTick >= 0 ? Math.round(s.tenggelamTick * C.DT * 1000) : null, tenggelamkan: s.tenggelamkan
       }))
     };
+    if (this.jd) h.jd = Jd.hasil(S);
+    return h;
   }
 
   akhiri() {

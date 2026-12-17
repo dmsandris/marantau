@@ -109,7 +109,9 @@ function buatServer(env, opsi) {
           if (!bot) tiket.push({ slot, tim, tiket: Tiket.buat(rahasia, pid, id, exp) });
         };
         for (let t = 0; t < (o.tim || []).length; t++) { for (let i = 0; i < (o.tim[t].manusia | 0); i++) tambah(t, false); for (let i = 0; i < (o.tim[t].bot | 0); i++) tambah(t, true); }
-        db.tambah({ id, mode: 'bebas', seed: o.seed | 0 || 12345, mulaiMs: Date.now() + (o.tunda | 0), durasi: o.durasi || 300, peserta });
+        const jdMode = o.mode === 'jd';                // laga Bab 4 uji: semua satu tim melawan Jhonpeace
+        db.tambah({ id, mode: jdMode ? 'jd' : 'bebas', seed: o.seed | 0 || 12345, mulaiMs: Date.now() + (o.tunda | 0), durasi: o.durasi || 300, peserta,
+          jd: jdMode ? Object.assign({ hpAwal: 80000, hpMaks: 80000, cfg: {} }, o.jd || {}) : undefined });
         return json(200, { laga: id, tiket });
       } catch (e) { return json(400, { galat: e.message }); }
     }
