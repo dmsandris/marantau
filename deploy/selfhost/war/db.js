@@ -36,7 +36,8 @@ function memori() {
       return { mulai, batal: ids.filter((id) => batalSet.has(id)) };
     },
     async ambil(id) { return aktif.get(id); },
-    async simpanHp() { return { ok: true }; },
+    simpanan: [],
+    async simpanHp(id, hp, tick) { this.simpanan.push([id, hp, tick]); return { ok: true }; },
     async selesai(id, h) { if (hasil.has(id)) return { ok: true, sudah: true }; hasil.set(id, h); return { ok: true, sudah: false }; },
     async tutup() {}
   };
