@@ -584,19 +584,61 @@
   var BARIS_X = function (port) { return port ? [0.5, 0.2, 0.8, 0.35, 0.65] : [0.5, 0.26, 0.74, 0.1, 0.9]; };
 
   /* ---------- S6 · pembukaan laga ---------- */
+  // Bila opts.armada ada (laga membawa tiga laksamana dan cut-in belum pernah tayang di perangkat ini), 3,5 dtk "ARMADA JHONPEACE" disambung di ujung S6, satu lapisan dan satu tombol Lewati:
+  //   0-0,5 S6 larut ke bidikan armada (tanpa layar hitam; kamera sedikit maju) · 0,5-1,3 kamera menarik mundur, Sorak Hitam di tengah, tribun hantu menyala ·
+  //   1,3-2,9 tiga pelat nama masuk tiap 0,5 dtk · 1,6-3,1 judul + satu dentum · 3,1-3,5 sisa 0,4 dtk: lapisan keluar larut ke arena (diurus pemanggil, 0,5 dtk).
+  // Tanpa dialog di cut-in; tanpa kilat putih di akhir S6 bila cut-in menyusul (kilat hanya untuk S6 yang berdiri sendiri).
+  function judulArmada(ctx, W, H, a, y, teks) {
+    if (a <= 0.01) return;
+    var maks = W * 0.9, fs = Math.min(W * 0.12, H * 0.15);
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '100px ' + C.TITLE_FONT; var w100 = ctx.measureText(teks).width * 1.06 || 1; fs = Math.min(fs, 100 * maks / w100);
+    ctx.font = fs.toFixed(1) + 'px ' + C.TITLE_FONT; try { ctx.letterSpacing = (fs * 0.06).toFixed(1) + 'px'; } catch (e) { }
+    var g = ctx.createLinearGradient(0, y - fs * 0.5, 0, y + fs * 0.45); g.addColorStop(0, '#fff3c4'); g.addColorStop(0.45, '#e8bf55'); g.addColorStop(1, '#8a6424');
+    var yy = y + (1 - a) * fs * 0.18;
+    ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = fs * 0.35; ctx.shadowOffsetY = fs * 0.04; ctx.fillStyle = g; ctx.fillText(teks, W / 2, yy);
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(60,40,10,0.55)'; ctx.lineWidth = Math.max(1, fs * 0.02); ctx.strokeText(teks, W / 2, yy);
+    ctx.restore();
+  }
+  function pelatArmada(ctx, x, y, w, h, p, a, dx) {
+    if (a <= 0.01) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(dx || 0, 0);
+    var g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(55,35,22,.94)'); g.addColorStop(1, 'rgba(23,14,9,.94)');
+    var r = 7; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(143,101,34,.95)'; ctx.stroke();
+    ctx.fillStyle = p.aksen || '#d3a342'; ctx.fillRect(x + 7, y + 8, 3, h - 16);
+    var tx = x + w / 2 + 4, fs1 = Math.max(12, Math.min(16, w * 0.068));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 ' + fs1.toFixed(1) + 'px ' + C.SUB_FONT; ctx.fillStyle = '#f0cf78'; ctx.fillText(p.nama, tx, y + h * 0.36, w - 24);
+    ctx.font = 'italic 500 ' + Math.max(11, fs1 * 0.8).toFixed(1) + 'px "EB Garamond", Georgia, serif'; ctx.fillStyle = '#f4e7c8'; ctx.fillText(p.gelar, tx, y + h * 0.62, w - 24);
+    ctx.font = '600 ' + Math.max(10, fs1 * 0.72).toFixed(1) + 'px "EB Garamond", Georgia, serif'; ctx.fillStyle = 'rgba(232,214,170,.85)'; ctx.fillText('Kapal ' + p.kapal, tx, y + h * 0.86, w - 24);
+    ctx.restore();
+  }
+  var RUPA_ARMADA = [
+    { masts: 2, hull: '#3d3836', trim: '#cf4b33', sail: '#a89f92', flag: '#cf4b33' },
+    { masts: 3, hull: '#34363a', trim: '#d8d6cc', sail: '#c9c6bb', flag: '#e8d6aa' },
+    { masts: 3, hull: '#241810', trim: '#d3a342', sail: '#8f8466', flag: '#8f6522' }
+  ];
   MTCine.register('jd_pembuka', function (opts) {
     opts = opts || {};
-    var TOT = Math.max(4, Math.min(12.5, Number(opts.dur) || 12)), names = (opts.nama || []).slice(0, 5), beat = opts.beat || [], tBuka = Number(opts.tBuka) || (TOT - 3);
+    var ARM = opts.armada && Number(opts.armada.dur) > 0 ? opts.armada : null;
+    var T6 = Math.max(4, Math.min(12.5, Number(opts.dur) || 12)), names = (opts.nama || []).slice(0, 5), beat = opts.beat || [], tBuka = Number(opts.tBuka) || (T6 - 3);
+    var pelat = ARM ? (ARM.pelat || []).slice(0, 3) : [], judul = ARM && ARM.judul ? String(ARM.judul) : 'ARMADA JHONPEACE', dentum = false;
     var r = U.rng(6612), L = C.makeLit(), clouds = MTSky.makeClouds(r, 6), P = new C.Particles();
+    var armR = U.rng(9917), flotila = [];                                    // armada kecil di belakang: posisi tetap (tanpa acak saat menggambar)
+    if (ARM) for (var fi = 0; fi < 13; fi++) flotila.push({ x: 0.06 + 0.88 * (fi + armR() * 0.5) / 13, d: fi % 2 ? 0 : 1, ph: armR() * 6, k: 0.3 + armR() * 0.1 });
     function draw(ctx, W, H, t, dt) {
       if (typeof opts.tick === 'function') { try { opts.tick(t); } catch (e) { } }
       var port = W < H, hy = H * (port ? 0.46 : 0.5), p = langit(ctx, W, H, hy, t, r, clouds, dt, P), u = port ? W * 0.0034 : Math.min(W * 0.0015, H * 0.0028);
       L.set(p.tint);
       var ww = W * (port ? 1.7 : 0.9), hh = H * (port ? 0.4 : 0.58), cx = W / 2, by = hy + H * 0.02, gy = hy + H * (port ? 0.2 : 0.22);
+      var fS6 = ARM ? sm(T6, T6 + 0.5, t) : 0, ca = t - T6;                    // fS6: S6 larut keluar; ca: jam cut-in
+      var kam = ARM ? 1 + 0.12 * sm(T6, T6 + 0.5, t) * (1 - sm(T6 + 0.5, T6 + 1.3, t)) : 1;
+      ctx.save(); if (kam !== 1) { ctx.translate(cx, by); ctx.scale(kam, kam); ctx.translate(-cx, -by); }
       var buka = sm(0.4, 1.8, t);
-      panggung(ctx, cx, by, ww, hh, { rise: 1, t: t, gate: 0.55 * buka + 0.45 * sm(tBuka, TOT - 0.3, t), frames: 1, bendera: 1, cahaya: 0.9 * buka, meriam: 0 });
+      panggung(ctx, cx, by, ww, hh, { rise: 1, t: t, gate: 0.55 * buka + 0.45 * sm(tBuka, T6 - 0.3, t), frames: 1, bendera: 1, cahaya: Math.min(1, 0.9 * buka + (ARM ? 0.1 * fS6 : 0)), meriam: 0 });
       hantuTribun(ctx, cx, by, ww, hh, u, t, 0.9, 0);
-      var js = Math.min(W * (port ? 0.0034 : 0.0015), H * 0.003), ja = sm(0.8, 1.8, t), jy = by - hh * 0.03;
+      var js = Math.min(W * (port ? 0.0034 : 0.0015), H * 0.003), ja = sm(0.8, 1.8, t) * (1 - fS6), jy = by - hh * 0.03;
       jhon(ctx, cx, jy, js, t, ja);
       var spread = sm(tBuka, tBuka + 0.8, t);                                   // "Sekarang, silakan lihat aku." tangan terentang
       if (spread > 0.01 && ja > 0.5) {
@@ -614,16 +656,57 @@
         ctx.save(); ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(cx - u * 6, 0); ctx.lineTo(cx + u * 6, 0); ctx.lineTo(tx + u * 34, gy + u * 8); ctx.lineTo(tx - u * 34, gy + u * 8); ctx.closePath(); ctx.fill(); ctx.restore();
       }
       for (var i = 0; i < n; i++) {
-        var sx = W * xs[i], sy2 = gy + (i === 0 ? u * 12 : 0) + Math.sin(t * 1.5 + i) * u * 1.5, a = sm(0.2 + i * 0.2, 1.2 + i * 0.2, t);
+        var sx = W * xs[i], sy2 = gy + (i === 0 ? u * 12 : 0) + Math.sin(t * 1.5 + i) * u * 1.5, a = sm(0.2 + i * 0.2, 1.2 + i * 0.2, t) * (1 - fS6);
+        if (a <= 0.004) continue;
         ctx.save(); ctx.globalAlpha = a;
         drawSafe(ctx, sx, sy2, u * (i === 0 ? 0.9 : 0.62), shipOf(i === 0 ? opts.look : null, t + i, L, { furl: 0.3, lanterns: 0.4 }));
         ctx.restore();
         tag(ctx, sx, sy2 - u * (i === 0 ? 40 : 30), names[i] || '', a * ((cur === i || t >= tBuka) ? 1 : 0.55), Math.max(10, Math.round(u * 6.2)));
       }
+      if (ARM && ca > -0.01) {                                                    // ---- cut-in ARMADA JHONPEACE ----
+        var gl = sm(0.3, 1.3, ca);
+        ctx.fillStyle = 'rgba(6,8,14,' + (0.32 * fS6).toFixed(3) + ')'; ctx.fillRect(-W, -H, W * 3, H * 3);
+        glow(ctx, cx, by - hh * 0.35, hh * 0.9, '232,191,85', 0.22 * gl);
+        for (var fk = 0; fk < flotila.length; fk++) {                              // armada kecil di belakang, dua lapis
+          var f = flotila[fk], fa = sm(0.7, 1.5, ca) * (1 - sm(0, 0.01, -ca)), fx = W * f.x, fy = gy - u * (f.d ? 14 : 4) + Math.sin(t * 1.3 + f.ph) * u * 1.2;
+          if (fa <= 0.004) continue;
+          ctx.save(); ctx.globalAlpha = fa * 0.9;
+          drawSafe(ctx, fx, fy, u * f.k * (f.d ? 0.8 : 1), shipOf(null, t + f.ph, L, { masts: 2, hull: '#1a1412', trim: '#7a5a22', sail: '#6a6258', flag: '#7a1c1c', furl: 0.5, lanterns: 0.2 }));
+          ctx.restore();
+        }
+        var ha = sm(0.2, 1.0, ca);                                                // Sorak Hitam di tengah
+        if (ha > 0.004) {
+          ctx.save(); ctx.globalAlpha = ha;
+          drawSafe(ctx, cx, gy - u * 4 + Math.sin(t * 1.1) * u * 1.4, u * 1.5, shipOf(null, t, L, { masts: 4, hull: '#0d0b0b', trim: '#d3a342', sail: '#2a1a1c', flag: '#8d1c1c', furl: 0.15, lanterns: 0.9 }));
+          ctx.restore();
+        }
+        var lx = port ? [0.2, 0.8, 0.7] : [0.16, 0.84, 0.66], ly = port ? [0, 0, u * 12] : [0, 0, u * 10];
+        for (var li = 0; li < 3; li++) {
+          var la = sm(0.5 + li * 0.18, 1.3 + li * 0.18, ca), lyy = gy + ly[li] + u * 4 + Math.sin(t * 1.4 + li * 2) * u * 1.3;
+          if (la <= 0.004) continue;
+          ctx.save(); ctx.globalAlpha = la;
+          drawSafe(ctx, W * lx[li], lyy, u * (li === 2 ? 1.0 : 0.95), shipOf(null, t + li, L, { masts: RUPA_ARMADA[li].masts, hull: RUPA_ARMADA[li].hull, trim: RUPA_ARMADA[li].trim, sail: RUPA_ARMADA[li].sail, flag: RUPA_ARMADA[li].flag, furl: 0.2, lanterns: 0.6 }));
+          ctx.restore();
+        }
+      }
+      ctx.restore();                                                              // akhir kamera
       P.run(ctx, dt);
       C.vignette(ctx, W, H, 0.55);
+      if (ARM && ca > 0) {
+        var ph = 40, gp = 12;
+        if (port) {                                                               // layar tegak: tiga pelat bertumpuk di bawah, jarak 12 px
+          var pw = Math.min(W * 0.82, 250), tp = Math.max(gy + u * 22, H * 0.95 - (ph * 3 + gp * 2));
+          for (var pi = 0; pi < pelat.length; pi++) { var pa = sm(1.3 + pi * 0.5, 1.55 + pi * 0.5, ca); pelatArmada(ctx, Math.round((W - pw) / 2), Math.round(tp + pi * (ph + gp)), pw, ph, pelat[pi], pa, (1 - pa) * (pi % 2 ? 24 : -24)); }
+        } else {                                                                  // layar lebar: tiga pelat sebaris di bawah
+          var pw2 = Math.min((W - 24 * 2 - gp * 2) / 3, 260), tot2 = pw2 * 3 + gp * 2, x0 = Math.round((W - tot2) / 2), tp2 = Math.round(H - ph - Math.max(12, H * 0.07));
+          for (var pj = 0; pj < pelat.length; pj++) { var pb = sm(1.3 + pj * 0.5, 1.55 + pj * 0.5, ca); pelatArmada(ctx, Math.round(x0 + pj * (pw2 + gp)), tp2, pw2, ph, pelat[pj], pb, (1 - pb) * 0); }
+        }
+        var ja2 = sm(1.6, 2.0, ca) * (1 - sm(3.0, 3.35, ca));
+        judulArmada(ctx, W, H, ja2, H * (port ? 0.2 : 0.2), judul);
+        if (ca >= 1.6 && !dentum) { dentum = true; try { if (window.MTAudio && MTAudio.sfx) MTAudio.sfx('rumble'); } catch (e) { } }
+      }
       if (t < 0.5) { ctx.fillStyle = 'rgba(0,0,0,' + (1 - sm(0, 0.5, t)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
-      if (t > TOT - 0.5) { ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * sm(TOT - 0.5, TOT, t)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+      if (!ARM && t > T6 - 0.5) { ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * sm(T6 - 0.5, T6, t)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }   // kilat putih hanya untuk S6 yang berdiri sendiri
     }
     return { draw: draw, intro: 0.6 };
   });
