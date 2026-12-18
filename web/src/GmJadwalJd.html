@@ -1,0 +1,82 @@
+<!-- Panel GM: Jadwal Murka JD - geser S1, tombol Bab 1, Bab 2, Malam Umpan, Bobby, dan akhir event. Server: api_gmJd (0192). -->
+<style>
+  #mtGmPanel .gmj-row { display: grid; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(79,51,30,.3); background: rgba(255,255,255,.35); }
+  #mtGmPanel .gmj-row b { font-family: var(--font-title, Georgia, serif); font-size: 13px; }
+  #mtGmPanel .gmj-now { font-size: 12.5px; color: var(--parch-muted, #7b6445); }
+  #mtGmPanel .gmj-row.lewat { opacity: .6; }
+  #mtGmPanel .gmj-set { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  #mtGmPanel .gmj-note { font-size: 12px; color: var(--parch-muted, #7b6445); margin-top: 6px; line-height: 1.45; }
+</style>
+<script>
+(function () {
+  'use strict';
+  var D = null, tunda = null;   // tunda = {k, v}: perubahan yang menunggu ketukan kedua
+  var LABEL = {
+    JdMulai: 'S1 · Panggung Agung muncul, cegatan mulai',
+    JdBab1Jam: 'Tombol Bab 1 muncul',
+    JdBab2Buka: 'Bab 2 dibuka',
+    JdUmpan: 'Malam Umpan (S3)',
+    JdBobby: 'Bobby tampil di Lapau (hari)',
+    JdAkhir: 'Akhir event (hari terakhir)'
+  };
+  var URUT = ['JdMulai', 'JdBab1Jam', 'JdBab2Buka', 'JdUmpan', 'JdBobby', 'JdAkhir'];
+  function $(id) { return document.getElementById(id); }
+  function rpc(args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r.api_gmJd.apply(r, args); }); }
+  function msg(t, err) { var m = $('gmjMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function iso(ms) { return new Date(Number(ms) + 7 * 3600000).toISOString(); }     // bidang UTC dari waktu yang digeser = jam dinding WIB
+  function tampil(ms, jenis) { var s = iso(ms); var t = s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4); return jenis === 'w' ? t + ' ' + s.slice(11, 16) + ' WIB' : t; }
+  function nilai(ms, jenis) { var s = iso(ms); return jenis === 'w' ? s.slice(0, 16) : s.slice(0, 10); }
+  function tampilNilai(v, jenis) { var d = String(v).slice(0, 10).split('-'); var t = d[2] + '/' + d[1] + '/' + d[0]; return jenis === 'w' ? t + ' ' + String(v).slice(11, 16) + ' WIB' : t; }
+  function baris(k) { if (!D || !D.jadwal) return null; for (var i = 0; i < D.jadwal.length; i++) if (D.jadwal[i].kunci === k) return D.jadwal[i]; return null; }
+  function paint() {
+    var el = $('gmjList'); if (!el || !D) return;
+    var h = '';
+    URUT.forEach(function (k) {
+      var b = baris(k); if (!b) return;
+      h += '<div class="gmj-row' + (b.ubah ? '' : ' lewat') + '"><b>' + LABEL[k] + '</b>' +
+        '<div class="gmj-now">Sekarang: ' + tampil(b.ms, b.jenis) + (b.ubah ? '' : ' · sudah lewat, tidak bisa diubah') + '</div>';
+      if (b.ubah) {
+        h += '<div class="gmj-set"><input type="' + (b.jenis === 'w' ? 'datetime-local' : 'date') + '" id="gmjIn-' + k + '" value="' + nilai(b.ms, b.jenis) + '">' +
+          '<button type="button" class="alt" id="gmjBt-' + k + '">Ubah</button></div>';
+      }
+      h += '</div>';
+    });
+    el.innerHTML = h;
+    URUT.forEach(function (k) {
+      var b = baris(k); if (!b || !b.ubah) return;
+      var i = $('gmjIn-' + k), t = $('gmjBt-' + k);
+      if (i) i.onchange = function () { msg(''); };
+      if (t) t.onclick = function () { ubah(k); };
+    });
+    var s = $('gmjSum'); if (s) s.textContent = '';
+  }
+  function load() { rpc(['jadwal']).then(function (x) { D = x; paint(); msg(''); }, function (e) { msg(e.message, true); }); }
+  function ubah(k) {
+    var b = baris(k), i = $('gmjIn-' + k); if (!b || !i) return;
+    var v = String(i.value || '');
+    if (!v) { msg('Isi tanggal dulu.', true); return; }
+    if (!tunda || tunda.k !== k || tunda.v !== v) {
+      tunda = { k: k, v: v };
+      msg(LABEL[k] + ': ' + tampil(b.ms, b.jenis) + ' → ' + tampilNilai(v.replace('T', ' '), b.jenis) + '. Ketuk Ubah sekali lagi untuk menyimpan.');
+      return;
+    }
+    tunda = null; msg('Menyimpan…');
+    rpc(['jadwal_set', k, v.replace('T', ' ')]).then(function (x) { D = x; paint(); msg(LABEL[k] + ' diubah.'); }, function (e) { msg(e.message, true); });
+  }
+  function mount() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('gmjGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child');
+    var sec = document.createElement('div'); sec.id = 'gmjGm'; sec.setAttribute('data-k', 'jadwaljd');
+    sec.innerHTML = '<h4>Jadwal Murka JD<span class="mtp-sum" id="gmjSum"></span></h4>' +
+      '<div class="gmj-note">Jam dalam WIB. Jadwal yang sudah lewat tidak bisa diubah. Urutan dijaga server: S1, tombol Bab 1, Bab 2, Malam Umpan; ubah S1 lebih dulu bila memajukan semuanya. ' +
+      'Pemain yang sedang online menerima jadwal baru saat game memuat data berikutnya, jadi ubah jauh sebelum jamnya.</div>' +
+      '<div id="gmjList"></div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" id="gmjRef">Muat ulang</button></div>' +
+      '<div class="mtp-msg" id="gmjMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('gmjRef').onclick = load;
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) load(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();
+</script>
