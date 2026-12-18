@@ -63,7 +63,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
   assert(await c('JdBab1Jam') === '2026-12-20T12:00:00+07:00', 'JdBab1Jam bawaan');
   assert(await c('JdBab2Buka') === '2026-12-25T00:00:00+07:00', 'JdBab2Buka bawaan');
-  assert(await c('JdPapanTarget') === '0:8,1:10,2:16,3:22,4:28,5:28,6:30', 'JdPapanTarget bawaan (0199)');
+  assert(await c('JdPapanTarget') === '0:18,1:20,2:36,3:42,4:58,5:68,6:70', 'JdPapanTarget bawaan (0199)');
   await cfg('JdPapanTarget', '0:3,1:4,2:6,3:8,4:9,5:9,6:9');    // skenario berikut memakai target kecil agar tes singkat; angka bawaan dijaga 0199-jd-papan-target
   assert(await c('JdPapanPoin') === '1:1,2:2,3:3', 'JdPapanPoin bawaan');
 
