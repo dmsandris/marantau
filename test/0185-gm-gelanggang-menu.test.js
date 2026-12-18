@@ -39,7 +39,7 @@ const document = {
 };
 
 // ---- server tiruan ----
-const S = { jdOn: false, jdBuka: false, jdGrand: false, jdSkill: false, jdArmada: false, jdHpPersen: 73, galat: null };
+const S = { jdOn: false, jdBuka: false, jdGrand: false, jdSkill: false, jdArmada: false, jdSkTerdekat: true, jdHpPersen: 73, galat: null };
 const panggilan = [];
 const google = { script: { run: { withSuccessHandler: (ok) => ({ withFailureHandler: (fail) => ({
   api_gmWar: (...a) => {
@@ -49,6 +49,7 @@ const google = { script: { run: { withSuccessHandler: (ok) => ({ withFailureHand
       if (a[0] === 'jdgrand') S.jdGrand = !!a[1];
       if (a[0] === 'jdskill') S.jdSkill = !!a[1];
       if (a[0] === 'jdarmada') S.jdArmada = !!a[1];
+      if (a[0] === 'jdskterdekat') S.jdSkTerdekat = !!a[1];
       if (a[0] === 'jdon') { S.jdOn = !!a[1]; S.jdBuka = !!a[1]; }
       ok(Object.assign({}, S));
     });
@@ -69,7 +70,7 @@ const tick = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => 
   const sec = box.children[0];
   assert(sec && sec.id === 'gmgGm' && sec.getAttribute('data-k') === 'panggung', 'bagian Panggung Agung terpasang di panel GM');
   assert(/<h4>Panggung Agung/.test(sec.innerHTML), 'bagian berjudul Panggung Agung (h4 pertama, agar bisa dilipat)');
-  for (const id of ['gmgBuka', 'gmgGrand', 'gmgSkill', 'gmgArmada', 'gmgRef', 'gmgSt', 'gmgSum', 'gmgMsg']) assert(reg[id], 'elemen ' + id + ' ada');
+  for (const id of ['gmgBuka', 'gmgGrand', 'gmgSkill', 'gmgArmada', 'gmgSkDekat', 'gmgRef', 'gmgSt', 'gmgSum', 'gmgMsg']) assert(reg[id], 'elemen ' + id + ' ada');
   assert(!/jdon|JdLagaOn<\/button>|id="gmgLaga/i.test(sec.innerHTML.replace(/<dt>JdLagaOn<\/dt>/, '')), 'tidak ada tombol untuk JdLagaOn');
   assert(!/'jdon'/.test(skrip), 'skrip tidak pernah memanggil aksi jdon');
 
@@ -96,6 +97,15 @@ const tick = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => 
   reg.gmgGrand.onclick(); await tick();
   assert(JSON.stringify(panggilan[4]) === '["jdgrand",0]' && S.jdGrand === false && reg.gmgGrand.textContent === 'Nyalakan JdGrandOn', 'JdGrandOn dimatikan lagi');
   assert(S.jdOn === false && panggilan.every((a) => a[0] !== 'jdon'), 'JdLagaOn tidak pernah disentuh');
+
+  // ---- G6: saklar skill ke kapal terdekat (bawaan menyala): menekan mematikan, menekan lagi menyalakan; saklar lain tak ikut berubah ----
+  assert(reg.gmgSkDekat.textContent === 'Matikan JdSkTerdekat' && /JdSkTerdekat<\/dt><dd>1 \(nyala\) · skill ke kapal musuh terdekat/.test(reg.gmgSt.innerHTML), 'JdSkTerdekat menyala bawaan: tombol berlabel Matikan, status menjelaskan artinya');
+  reg.gmgSkDekat.onclick(); await tick();
+  assert(JSON.stringify(panggilan[5]) === '["jdskterdekat",0]' && S.jdSkTerdekat === false && reg.gmgSkDekat.textContent === 'Nyalakan JdSkTerdekat' && /JdSkTerdekat<\/dt><dd>0 \(mati\) · skill hanya ke Jhonpeace/.test(reg.gmgSt.innerHTML), 'JdSkTerdekat dimatikan: kembali ke hanya Jhonpeace');
+  assert(S.jdSkill === true && S.jdArmada === true && S.jdGrand === false, 'saklar lain tidak ikut berubah');
+  reg.gmgSkDekat.onclick(); await tick();
+  assert(JSON.stringify(panggilan[6]) === '["jdskterdekat",1]' && S.jdSkTerdekat === true && reg.gmgSkDekat.textContent === 'Matikan JdSkTerdekat', 'JdSkTerdekat dinyalakan lagi');
+  assert(/#gelanggang/.test(html) && /masuk lewat alamat game/.test(html), 'catatan menyebut pintu penguji: alamat game + #gelanggang');
 
   // ---- buka lobi: modal ditutup dulu, lalu lobi dibuka ----
   reg.gmgBuka.onclick();

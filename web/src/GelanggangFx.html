@@ -11,6 +11,7 @@ var MTGelFx = (function () {
   var lvl = 2, lvlMaks = 2;                         // kualitas efek: 2 penuh, 1 sedang, 0 hemat (turun otomatis bila berat)
   var P = [], PMAKS = [60, 150, 280];               // partikel
   var sprites = {}, trail = {}, lastB = {}, sinkAt = {}, tunda = [], judul = null, shake = { t: 0, k: 0 };
+  var hitAt = {}, vinKena = { t: 0, k: 0 }, hpEko = {};      // G6: kilat lambung per kapal yang baru terkena, kilat tepi layar bila kapal sendiri terkena, jejak nyawa yang baru hilang
   var emaDt = 16, lambat = 0, tLast = 0, fpsTampil = 60;
   var meta = {}, tile1 = null, tile2 = null;
   // G2: jenis peluru 0 Bola, 1 Rantai (baja kebiruan, dua bola berantai), 2 Anggur (ungu, butir kecil rapat)
@@ -49,10 +50,15 @@ var MTGelFx = (function () {
   function bilah(ctx, x, y, w, h, fr, c1, c2, o) {
     o = o || {}; fr = clamp(fr || 0, 0, 1);
     ctx.save(); rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = 'rgba(7,12,18,.9)'; ctx.fill();
-    if (fr > 0) {
+    if (fr > 0 || o.eko > 0 || o.kilat > 0) {
       ctx.save(); rr(ctx, x, y, w, h, h / 2); ctx.clip();
-      var g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2 || c1); ctx.fillStyle = g; ctx.fillRect(x, y, w * fr, h);
-      ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(x, y + 1, w * fr, Math.max(1, h * 0.26)); ctx.restore();
+      if (o.eko > fr) { ctx.fillStyle = 'rgba(255,236,170,.92)'; ctx.fillRect(x + w * fr, y, w * (clamp(o.eko, 0, 1) - fr), h); }          // G6: nyawa yang baru hilang: putih kekuningan, lalu menyusut
+      if (fr > 0) {
+        var g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2 || c1); ctx.fillStyle = g; ctx.fillRect(x, y, w * fr, h);
+        ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(x, y + 1, w * fr, Math.max(1, h * 0.26));
+      }
+      if (o.kilat > 0) { ctx.fillStyle = 'rgba(255,90,70,' + (0.55 * clamp(o.kilat, 0, 1)) + ')'; ctx.fillRect(x, y, w, h); }                       // G6: bilah berkedip merah saat kapal sendiri terkena
+      ctx.restore();
     }
     rr(ctx, x, y, w, h, h / 2); ctx.lineWidth = 1; ctx.strokeStyle = o.tepi || 'rgba(143,101,34,.85)'; ctx.stroke();
     if (o.tanda) { ctx.fillStyle = 'rgba(244,231,200,.85)'; for (var i = 0; i < o.tanda.length; i++) ctx.fillRect(Math.round(x + w * o.tanda[i]) - 0.5, y - 2, 1, h + 4); }
@@ -79,7 +85,7 @@ var MTGelFx = (function () {
   function mulai(m) {
     siapFont();
     meta = {}; (m.ships || []).forEach(function (s) { meta[s.slot] = s; });
-    P = []; sprites = {}; trail = {}; lastB = {}; sinkAt = {}; tunda = []; judul = null; shake = { t: 0, k: 0 };
+    P = []; sprites = {}; trail = {}; lastB = {}; sinkAt = {}; tunda = []; judul = null; shake = { t: 0, k: 0 }; hitAt = {}; vinKena = { t: 0, k: 0 }; hpEko = {};
     lvl = lvlMaks; emaDt = 16; lambat = 0; tLast = 0;
     if (!tile1) { tile1 = buatTile(192, 11, 0.14); tile2 = buatTile(256, 7, 0.09); }
   }
@@ -189,6 +195,18 @@ var MTGelFx = (function () {
     ctx.fillStyle = 'rgba(0,0,0,.26)'; ctx.save(); ctx.rotate(s.h); ctx.translate(2.5, 3.5); ctx.beginPath(); ctx.ellipse(0, 0, sp.Lh * 0.98, sp.B * 1.02, 0, 0, TAU); ctx.fill(); ctx.restore();
     ctx.rotate(s.h + miring); ctx.scale(1 + bob * 0.01, 1 + bob * 0.01);
     ctx.drawImage(sp.cv, -sp.w / 2, -sp.h / 2, sp.w, sp.h);
+    var ht = hitAt[s.slot];                                                         // G6: lambung berkilat sebentar saat terkena (merah bila kapal sendiri, kuning bila musuh, putih bila lainnya)
+    if (ht) {
+      var uh = (now - ht.t) / 230;
+      if (uh >= 1 || uh < 0 || !hidup) delete hitAt[s.slot];
+      else {
+        var ah = (1 - uh) * (0.55 + 0.35 * Math.min(1, ht.k));
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ah * 0.8; ctx.drawImage(sp.cv, -sp.w / 2, -sp.h / 2, sp.w, sp.h);
+        ctx.globalAlpha = ah * 0.7; ctx.fillStyle = ht.m === 2 ? 'rgb(255,70,50)' : ht.m === 1 ? 'rgb(255,215,110)' : 'rgb(255,245,225)';
+        ctx.beginPath(); ctx.ellipse(0, 0, sp.Lh * 1.02, sp.B * 1.12, 0, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alfa;
+      }
+    }
     // bendera di buritan (bergelombang)
     var fl = Math.sin(t * 6 + s.slot) * 1.6;
     ctx.fillStyle = sp.flag; ctx.beginPath(); ctx.moveTo(-sp.Lh * 0.96, -1.2); ctx.lineTo(-sp.Lh * 0.96 - 7 - fl, -2.4 + fl * 0.4); ctx.lineTo(-sp.Lh * 0.96 - 9 - fl, 0.4); ctx.lineTo(-sp.Lh * 0.96 - 6, 1.6); ctx.closePath(); ctx.fill();
@@ -366,14 +384,22 @@ var MTGelFx = (function () {
         if (bos) goyang(0.18, 1.2);
         break;
       }
-      case 'h': {                                                                      // kena: percikan; angka damage hanya yang melibatkan saya
+      case 'h': {                                                                      // kena: percikan, cincin, serpihan kayu, kilat lambung; angka damage hanya yang melibatkan saya
         s = cari(ships, e[1]); if (!s) return;
-        var pct = Math.min(lvl ? 7 : 3, 2 + Math.round(e[3] / 120)), jh = e[4] | 0, cp = jh === 1 ? '#8fd0ff' : jh === 2 ? '#d49bff' : jh === 11 || jh === 13 ? '#fff27a' : '#ffd78a';
-        for (i = 0; i < pct; i++) { a = rnd(0, TAU); tambah('sp', s.x, s.y, Math.cos(a) * rnd(40, 110), Math.sin(a) * rnd(40, 110), rnd(0.2, 0.45), 1, i % 2 ? cp : '#ffffff'); }
-        if (lvl > 0) tambah('fl', s.x, s.y, 0, 0, 0.1, 5, '#ffd78a');
-        if (e[2] === kunci) tambah('dn', s.x + rnd(-8, 8), s.y - 18, rnd(-6, 6), -34, 0.95, s.jenis === 'boss' ? 14 : 12, '#ffe27a', String(e[3]));
-        else if (e[1] === kunci) { tambah('dn', s.x + rnd(-8, 8), s.y - 16, rnd(-6, 6), -30, 0.95, 12, '#ff6b5c', '-' + e[3]); goyang(0.12, 1.8); }
-        suara('hit', Math.hypot(s.x - v.cx, s.y - v.cy), e[1] === kunci || e[2] === kunci, false);
+        var kS = e[1] === kunci, tS = e[2] === kunci, dm = e[3] | 0, jh = e[4] | 0, kt = clamp(dm / (kS ? 260 : 380), 0.3, 1.6);
+        var cp = jh === 1 ? '#8fd0ff' : jh === 2 ? '#d49bff' : jh === 11 || jh === 13 ? '#fff27a' : kS ? '#ff9a7a' : '#ffd78a';
+        var pct = (lvl ? 7 : 4) + Math.round(kt * (lvl ? 5 : 2));
+        for (i = 0; i < pct; i++) { a = rnd(0, TAU); var kc = rnd(55, 150) * (0.8 + 0.3 * kt); tambah('sp', s.x, s.y, Math.cos(a) * kc, Math.sin(a) * kc, rnd(0.25, 0.5), 1, i % 2 ? cp : '#ffffff'); }
+        tambah('fl', s.x, s.y, 0, 0, 0.12, 6 + 5 * kt, '#ffd78a');
+        tambah('ring', s.x, s.y, 0, 0, 0.32, 3, kS ? 'rgba(255,120,100,' : 'rgba(255,238,170,');
+        if (lvl > 0) for (i = 0; i < 2 + Math.round(kt * 2); i++) { a = rnd(0, TAU); tambah('db', s.x, s.y, Math.cos(a) * rnd(25, 80), Math.sin(a) * rnd(25, 80), rnd(0.5, 1), rnd(1.1, 2.2), i % 2 ? '#7a4f2a' : '#4a2f18'); }
+        hitAt[e[1]] = { t: Date.now(), m: kS ? 2 : tS ? 1 : 0, k: kt };
+        if (tS) tambah('dn', s.x + rnd(-8, 8), s.y - 18, rnd(-6, 6), -34, 0.95, (s.jenis === 'boss' ? 14 : 12) + Math.round(3 * kt), '#ffe27a', String(dm));
+        else if (kS) {
+          tambah('dn', s.x + rnd(-8, 8), s.y - 16, rnd(-6, 6), -30, 0.95, 12 + Math.round(3 * kt), '#ff6b5c', '-' + dm);
+          goyang(0.16 + 0.12 * kt, 1.6 + 2.2 * kt); vinKena = { t: Date.now(), k: kt }; getar(kt);                                      // kapal sendiri terkena: layar bergoyang, tepi layar memerah, HP bergetar
+        }
+        suara('hit', Math.hypot(s.x - v.cx, s.y - v.cy), kS || tS, false);
         break;
       }
       case 'x': {                                                                      // tenggelam: ledakan, serpihan, riak
@@ -410,14 +436,16 @@ var MTGelFx = (function () {
             else { tambah('ring', s.x, s.y, 0, 0, e[3] === 3 ? 0.9 : 0.5, 3, e[3] === 3 ? 'rgba(255,240,150,' : 'rgba(190,225,255,'); suara('chime', Math.hypot(s.x - v.cx, s.y - v.cy), e[2] === kunci, e[3] === 3); if (e[3] === 3) goyang(0.2, 1.2); }
             break;
           }
-          case 'sh': {                                                                 // sambaran ke Jhonpeace: e[3] kode, e[4] kena (1) atau meleset (0)
-            var bt = null; for (i = 0; i < ships.length; i++) if (ships[i].jenis === 'boss') bt = ships[i];
+          case 'sh': {                                                                 // sambaran skill: e[3] kode, e[4] kena (1) atau meleset (0), e[5] slot sasaran (G6: kapal musuh terdekat; tanpa e[5] = Jhonpeace seperti G3)
+            var bt = e[5] !== undefined ? cari(ships, e[5]) : null;
+            if (!bt) for (i = 0; i < ships.length; i++) if (ships[i].jenis === 'boss') bt = ships[i];
             if (!bt) break;
+            var bsT = bt.jenis === 'boss';
             if (e[4]) {
               tambah('bolt', bt.x + rnd(-6, 6), bt.y + rnd(-6, 6), 0, 0, e[3] === 3 ? 0.55 : 0.3, e[3] === 3 ? 8 : 3.2, e[3] === 3 ? '#fff0a0' : '#bfe6ff');
               for (i = 0; i < (lvl ? 12 : 5); i++) { a = rnd(0, TAU); tambah('sp', bt.x, bt.y, Math.cos(a) * rnd(60, 150), Math.sin(a) * rnd(60, 150), rnd(0.25, 0.5), 1, i % 2 ? '#fff27a' : '#ffffff'); }
               tambah('ring', bt.x, bt.y, 0, 0, 0.5, 3, 'rgba(255,245,170,');
-              suara('hit', Math.hypot(bt.x - v.cx, bt.y - v.cy), e[2] === kunci, e[3] === 3); goyang(e[3] === 3 ? 0.6 : 0.2, e[3] === 3 ? 3.5 : 1.6);
+              suara('hit', Math.hypot(bt.x - v.cx, bt.y - v.cy), e[2] === kunci, e[3] === 3); goyang(e[3] === 3 ? (bsT ? 0.6 : 0.4) : 0.2, e[3] === 3 ? 3.5 : 1.6);
             } else {
               tambah('bolt', bt.x + rnd(-70, 70), bt.y + rnd(-50, 50), 0, 0, 0.22, 2.4, '#bfe6ff');                    // meleset: menyambar air di dekatnya
               suara('boom', Math.hypot(bt.x - v.cx, bt.y - v.cy), e[2] === kunci, false);
@@ -442,6 +470,7 @@ var MTGelFx = (function () {
       }
     }
   }
+  function getar(k) { if (diam) return; try { if (navigator.vibrate) navigator.vibrate(Math.round(16 + 24 * clamp(k, 0, 1.6))); } catch (er) { } }   // HP: getar singkat saat kapal sendiri terkena
   function goyang(dur, k) { if (diam) return; shake.t = Math.max(shake.t, dur); shake.k = Math.max(shake.k, k); }
   function papan(teks, sub, warna) { judul = { t0: Date.now(), teks: teks, sub: sub, warna: warna }; }
 
@@ -586,6 +615,23 @@ var MTGelFx = (function () {
     ctx.stroke();
     ctx.restore();
   }
+  // G6: seberapa kuat kapal sendiri baru terkena (1 -> 0 dalam 0,45 dtk); dipakai tepi layar dan bilah nyawa sendiri
+  function kenaSaya(now) { var u = (now - vinKena.t) / 450; return u >= 0 && u < 1 && vinKena.t > 0 ? (1 - u) * Math.min(1, 0.5 + 0.5 * vinKena.k) : 0; }
+  function kenaLayar(ctx, W, H, now) {
+    var a = kenaSaya(now); if (a <= 0 || diam) return;
+    var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+    g.addColorStop(0, 'rgba(210,25,25,0)'); g.addColorStop(1, 'rgba(210,25,25,' + (0.6 * a) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  // G6: jejak nyawa. Mengembalikan pecahan nyawa yang masih "terlihat": naik seketika bila nyawa naik; saat turun bertahan 0,45 dtk lalu menyusut perlahan ke nyawa sebenarnya.
+  function chip(kunci, fr, now) {
+    var e = hpEko[kunci];
+    if (!e || fr >= e.v) { hpEko[kunci] = { v: fr, fr: fr, t: now, l: now }; return fr; }
+    var dt = clamp((now - e.l) / 1000, 0, 0.25); e.l = now;
+    if (fr < e.fr) e.t = now;
+    e.fr = fr;
+    if (now - e.t > 450) e.v = Math.max(fr, e.v - dt * 0.7);
+    return e.v;
+  }
   function vinyetMerah(ctx, W, H, a) {
     var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) / 2);
     g.addColorStop(0, 'rgba(160,20,30,0)'); g.addColorStop(1, 'rgba(160,20,30,' + (0.4 * a) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -633,7 +679,7 @@ var MTGelFx = (function () {
 
   return {
     mulai: mulai, langkah: langkah, kejadian: kejadian, laut: laut, dinding: dinding, tirai: tirai, kapal: kapal, peluru: peluru, partikel: partikel,
-    kubah: kubah, pilar: pilar, peti: peti, sorotan: sorotan, busur: busur, cincinKu: cincinKu, lapisanLayar: lapisanLayar, minimap: minimap, vinyetMerah: vinyetMerah,
+    kubah: kubah, pilar: pilar, peti: peti, sorotan: sorotan, busur: busur, cincinKu: cincinKu, lapisanLayar: lapisanLayar, minimap: minimap, vinyetMerah: vinyetMerah, kenaLayar: kenaLayar, kenaSaya: kenaSaya, chip: chip,
     bangun: bangun, setBisu: setBisu, siapFont: siapFont, plak: plak, bilah: bilah, pita: pita, rr: rr, fn: fn, G: G, FF: FF, bisu: function () { return bisu; }, kualitas: function () { return { lvl: lvl, fps: fpsTampil }; }, papan: papan, namaJenis: function (j) { return (WJ[j] || WJ[0]).n; }, warnaJenis: function (j) { return (WJ[j] || WJ[0]).c; }
   };
 })();
