@@ -1,0 +1,220 @@
+<script>
+/* =====================================================================
+ * Murka JD · seruan tiga laksamana + baris Jhonpeace di arena Bab 4, dan data pelat cut-in "ARMADA JHONPEACE"
+ * Teks dan aturan: KONSEP-Laksamana-Dialog-dan-Cut-in-Armada.md v0.2 (disetujui pemilik 18 Des 2026, lingkup C). Hanya klien: tanpa migrasi, tanpa perubahan server.
+ *
+ * Bentuk: SATU kartu seruan di tumpukan pita HUD (di bawah panel kapten dan peta mini), jadi tidak pernah menutupi kendali.
+ *   - nama (Cinzel), gelar, wajah kecil, isi (EB Garamond miring); masuk dan keluar 0,25 dtk; tampil = max(1,5 dtk; 0,06 dtk x karakter) + 0,5 dtk
+ *   - satu kartu pada satu waktu; jeda minimal 2,5 dtk antar seruan; antrean peristiwa maksimal satu; separuh nyawa yang menunggu > 4 dtk dibuang (basi);
+ *     kata terakhir saat tenggelam diberi batas 8 dtk (satu kartu tenggelam + jeda sudah 6 dtk, jadi batas 4 dtk akan membuang kata terakhir laksamana kedua yang tenggelam berdekatan)
+ *   - tiap seruan sekali per laksamana per laga; varian pembuka dari nomor laga (genap A, ganjil B), bukan acak: semua klien melihat yang sama
+ *   - pembuka berjalan beruntun (Gagak +1,5 dtk, Madam +4 dtk, Tuan +6,5 dtk, bila perlu menunggu giliran) dan hangus bila sudah lewat 22 dtk laga
+ *   - peristiwa (separuh nyawa, tenggelam) lebih penting dari pembuka; tenggelam memotong kartu yang sedang tampil (keluar 0,25 dtk); laksamana yang sudah tenggelam tidak bicara lagi
+ *   - baris Jhonpeace tampil sekali, sesudah laksamana TERAKHIR tenggelam (setelah seruan tenggelamnya, bila ada); paling banyak dua kartu mendahuluinya (yang tampil dan satu antrean), jadi paling lama menunggu sekitar 14 dtk dan tidak perlu batas basi
+ *   - dilihat semua, termasuk penonton yang kapalnya sudah tenggelam. Tanpa suara baru.
+ * Jam: semua waktu memakai detik laga (lt = -sisa hitung mundur), bukan jam dinding, supaya mudah diuji dan ikut berhenti bersama laga.
+ * Hanya teks yang disetujui pemilik; tidak ada nama skill, imbalan, angka, atau petunjuk cerita lain di berkas ini.
+ * ===================================================================== */
+(function () {
+  'use strict';
+
+  var MASUK = 0.25, JEDA = 2.5, BASI = 4, BASI_TENGGELAM = 8, HANGUS_PEMBUKA = 22, ARMADA_AWAL_SLOT = 700, GELAR_JHON = 'Penguasa Panggung Agung';
+  // Seruan (teks disetujui apa adanya). Kunci: p = pembuka A/B, s = separuh nyawa, t = tenggelam.
+  var LAKS = [
+    { slot: 700, nama: 'Gagak Sorak', gelar: 'Squadron Commander JD', kapal: 'Gagak Kelabu', aksen: '#cf4b33', tBuka: 1.5,
+      baris: { A: 'Tuan Dandy menonton! Jangan memalukanku, Kapten!', B: 'Gagak Kelabu di sini! Semua mata ke aku dulu, baru ke Tuan!', s: 'Aduh! Lambungku! Tuan Dandy, jangan lihat bagian ini!', t: 'Tuan Dandy... tadi bagus, kan? Katakan tadi bagus...' },
+      seed: 'laksamana-gagak-sorak', fem: 0,
+      wajah: { age: 0.28, skin: 2, hair: 5, hairStyle: 10, facial: 2, head: 'bandana', eyes: 3, iris: 0, brows: 3, cloth: 2, eye: 'none', ear: 'hoop2', neck: 'tooth', mark: 'scar_cheek', item: 'none' } },
+    { slot: 701, nama: 'Madam Rante', gelar: 'Rear-Admiral JD', kapal: 'Rantai Kelabu', aksen: '#d8d6cc', tBuka: 4,
+      baris: { A: 'Rantaiku sudah menghitungmu, Kapten. Tenanglah.', B: 'Dinding ini kuatur. Jangan menyentuh rantainya.', s: 'Satu mata rantai lepas. Kucatat.', t: 'Ternyata rantaiku pun punya ujung.' },
+      seed: 'laksamana-madam-rante', fem: 1,
+      wajah: { age: 0.58, skin: 1, hair: 4, hairStyle: 1, facial: 0, head: 'tricorne', eyes: 3, iris: 1, brows: 3, cloth: 4, eye: 'none', ear: 'hoop', neck: 'chain', mark: 'scar_eye', item: 'none' } },
+    { slot: 702, nama: 'Tuan Ruyung', gelar: 'Vice-Admiral JD', kapal: 'Taring Utara', aksen: '#d3a342', tBuka: 6.5,
+      baris: { A: 'Maaf, Kapten. Cabis masih tanggunganku.', B: 'Maaf, Kapten. Aku sudah tua, tapi panggung ini belum selesai.', s: 'Tulangku berbunyi. Belum, Nak. Belum.', t: 'Maafkan aku, Cabis. Aku tak bisa menemanimu sampai akhir.' },
+      seed: 'laksamana-tuan-ruyung', fem: 0,
+      wajah: { age: 0.92, skin: 3, hair: 7, hairStyle: 4, facial: 7, head: 'bicorne', eyes: 4, iris: 0, brows: 2, cloth: 4, eye: 'patch', ear: 'none', neck: 'medallion', mark: 'scar_cheek', item: 'none' } }
+  ];
+  var JHON = { nama: 'Jhonpeace dandy', gelar: GELAR_JHON, aksen: '#8f6522', teks: 'Satu per satu mereka pergi. Tapi kalian masih menontonku, kan?',
+    seed: 'jhonpeace-dandy-panggung', fem: 0,
+    wajah: { age: 0.6, skin: 1, hair: 0, hairStyle: 2, facial: 8, head: 'plumed', eyes: 3, iris: 0, brows: 1, cloth: 5, eye: 'none', ear: 'none', neck: 'jabot', mark: 'none', item: 'none' } };
+
+  /* ---------- fungsi murni (diuji langsung) ---------- */
+  // nomor laga: angka bila id berupa angka; selain itu hash deterministik (semua klien mendapat nomor sama)
+  function nomor(laga) {
+    var s = String(laga == null ? '' : laga);
+    if (/^\d{1,15}$/.test(s)) return parseInt(s, 10);
+    var h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  function varian(laga) { return nomor(laga) % 2 === 0 ? 'A' : 'B'; }
+  // lama tampil (dtk): kalimat tampil >= 1,5 dtk dan >= 0,06 dtk per karakter (standar proyek), ditambah 0,5 dtk
+  function lama(teks) { return Math.max(1.5, 0.06 * String(teks).length) + 0.5; }
+  function ada(ships) { // laksamana hanya ada bila server mengirim kapal berjenis 'laks'
+    for (var i = 0; i < (ships || []).length; i++) if (ships[i] && ships[i].jenis === 'laks') return true;
+    return false;
+  }
+  function pelat() { return LAKS.map(function (l) { return { nama: l.nama.toUpperCase(), gelar: l.gelar, kapal: l.kapal, aksen: l.aksen }; }); }
+  function indeks(slot) { var i = (slot | 0) - ARMADA_AWAL_SLOT; return i >= 0 && i < LAKS.length ? i : -1; }
+
+  /* ---------- keadaan per laga ---------- */
+  var st = null;
+  function baru(m) {
+    return { laga: m && m.laga, varian: varian(m && m.laga), pembuka: [false, false, false], separuh: [false, false, false], tenggelam: [false, false, false], mati: [false, false, false],
+      jhon: null, aktif: null, antre: null, tAkhir: -1e9, lewatiJeda: false, awal: true, wajah: {}, nTenggelam: 0 };
+  }
+  function mulai(m) {
+    st = null;
+    if (!m || !m.jd || !ada(m.ships)) return false;
+    st = baru(m); siapWajah();
+    return true;
+  }
+  function reset() { st = null; }
+  function aktifLaga() { return !!st; }
+
+  // wajah kecil: MTFace dibuat sekali per laga lalu dimuat sebagai gambar; sebelum siap kartu digambar tanpa wajah (tidak pernah menahan seruan)
+  function buatWajah(def) {
+    var o = { img: null, ok: false };
+    try {
+      if (!window.MTFace || typeof Image === 'undefined') return o;
+      var ap = MTFace.npc(def.seed, 'bajak', def.fem);
+      for (var k in def.wajah) ap[k] = def.wajah[k];
+      var svg = MTFace.svg(ap, { bgColors: ['#3a2a1a', '#140e08'] });
+      if (!svg) return o;
+      svg = String(svg).replace('<svg ', '<svg width="96" height="96" ');
+      var im = new Image(); im.onload = function () { o.ok = true; }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      o.img = im;
+    } catch (e) { }
+    return o;
+  }
+  function siapWajah() {
+    if (!st) return;
+    LAKS.forEach(function (l, i) { st.wajah['l' + i] = buatWajah(l); });
+    st.wajah.jhon = buatWajah(JHON);
+  }
+
+  /* ---------- antrean dan pemilihan ---------- */
+  var PRI = { t: 3, s: 2 };                                     // peristiwa: tenggelam lebih penting dari separuh nyawa
+  function seruan(i, jenis) { var l = LAKS[i]; return { tokoh: i, jenis: jenis, nama: l.nama, gelar: l.gelar, aksen: l.aksen, teks: l.baris[jenis === 'p' ? st.varian : jenis], wajah: 'l' + i, basi: jenis === 't' ? BASI_TENGGELAM : BASI }; }
+  function antreKan(s, lt) {                                    // peristiwa baru: satu tempat antre, yang lebih penting menang; yang sama pentingnya: yang lama tetap (urutan cerita)
+    s.lahir = lt;
+    if (!st.antre || PRI[s.jenis] > PRI[st.antre.jenis]) st.antre = s;
+  }
+  function potong(lt) {                                         // kartu yang sedang tampil keluar dalam 0,25 dtk
+    var a = st.aktif; if (!a) return;
+    var sisa = a.t0 + a.lama - lt; if (sisa > MASUK) a.lama = (lt - a.t0) + MASUK;
+    st.lewatiJeda = true;
+  }
+  function tampilkan(s, lt) {
+    s.t0 = lt; s.lama = lama(s.teks); st.aktif = s;
+  }
+
+  /* ---------- satu langkah per frame ---------- */
+  // lt = detik laga (negatif selama hitung mundur). ships = v.ships dari klien (jenis, slot, hp, hpMaks, hidup).
+  function langkah(lt, ships) {
+    if (!st) return;
+    var i;
+    st.lt = lt;
+    // langkah pertama sesudah laga berjalan (sambung ulang; pesan mulai selalu tiba sebelum hitung mundur habis): yang sudah lewat tidak diputar ulang
+    if (st.awal) {
+      st.awal = false;
+      if (lt > 1) {
+        st.pembuka = [true, true, true];
+        (ships || []).forEach(function (k) {
+          var j = k && k.jenis === 'laks' ? indeks(k.slot) : -1; if (j < 0) return;
+          if (!k.hidup) { st.separuh[j] = st.tenggelam[j] = st.mati[j] = true; st.nTenggelam++; }
+          else if (k.hpMaks > 0 && k.hp / k.hpMaks < 0.5) st.separuh[j] = true;
+        });
+      }
+    }
+    // pemicu dari data kapal
+    (ships || []).forEach(function (k) {
+      var j = k && k.jenis === 'laks' ? indeks(k.slot) : -1; if (j < 0 || st.mati[j]) return;
+      if (k.hidup && k.hpMaks > 0 && !st.separuh[j] && k.hp / k.hpMaks < 0.5) { st.separuh[j] = true; antreKan(seruan(j, 's'), lt); }
+    });
+    // kartu yang sedang tampil: selesai?
+    if (st.aktif && lt >= st.aktif.t0 + st.aktif.lama) {
+      st.aktif = null; st.tAkhir = st.lewatiJeda ? lt - JEDA : lt; st.lewatiJeda = false;
+    }
+    // basi
+    if (st.antre && lt - st.antre.lahir > st.antre.basi) st.antre = null;
+    // pilih berikutnya
+    if (!st.aktif && lt - st.tAkhir >= JEDA) {
+      var pilih = null;
+      if (st.antre) { pilih = st.antre; st.antre = null; }
+      else if (st.jhon) { pilih = st.jhon; st.jhon = null; }
+      else if (lt <= HANGUS_PEMBUKA) {
+        for (i = 0; i < LAKS.length; i++) if (!st.pembuka[i] && !st.mati[i] && lt >= LAKS[i].tBuka) { st.pembuka[i] = true; pilih = seruan(i, 'p'); break; }
+      }
+      if (pilih) tampilkan(pilih, lt);
+    }
+  }
+
+  // laksamana tenggelam (kejadian 'lk'): dipanggil dari efek arena. slot = nomor kapal laksamana. lt = detik laga.
+  function tenggelam(slot, lt) {
+    if (!st) return;
+    if (typeof lt !== 'number' || !isFinite(lt)) lt = st.lt || 0;       // kejadian arena tidak membawa jam laga: pakai jam frame terakhir
+    var i = indeks(slot); if (i < 0 || st.mati[i]) return;
+    st.mati[i] = true; st.nTenggelam++;                                // seruan separuh nyawa yang menunggu darinya tergantikan oleh seruan tenggelam (lebih penting)
+    var jenisTerakhir = st.nTenggelam >= LAKS.length;
+    if (!st.tenggelam[i]) {
+      st.tenggelam[i] = true;
+      var s = seruan(i, 't');
+      var a = st.aktif;
+      if (a && a.jenis !== 't' && a.jenis !== 'j') potong(lt);                  // seruan lain yang sedang tampil dipotong; tenggelam menggantikannya
+      antreKan(s, lt);
+    }
+    if (jenisTerakhir && !st.jhon) st.jhon = { tokoh: -1, jenis: 'j', nama: JHON.nama, gelar: JHON.gelar, aksen: JHON.aksen, teks: JHON.teks, wajah: 'jhon', lahir: lt };
+  }
+
+  /* ---------- gambar ---------- */
+  var T_KARTU = 64;
+  function alfa(a, lt) { var masuk = (lt - a.t0) / MASUK, keluar = (a.t0 + a.lama - lt) / MASUK; return Math.max(0, Math.min(1, masuk, keluar)); }
+  function bungkus(ctx, FX, teks, lebar) {                     // pilih huruf terbesar (13 sampai 10,5 px) yang muat dalam 2 baris; bila tidak, 3 baris; terakhir dipotong
+    var px, baris, kata = String(teks).split(' ');
+    for (px = 13; px >= 10.5; px -= 0.5) {
+      ctx.font = 'italic 500 ' + px + 'px ' + FX.FF.body; baris = []; var cur = '';
+      for (var i = 0; i < kata.length; i++) {
+        var uji = cur ? cur + ' ' + kata[i] : kata[i];
+        if (ctx.measureText(uji).width <= lebar || !cur) cur = uji; else { baris.push(cur); cur = kata[i]; }
+      }
+      if (cur) baris.push(cur);
+      if (baris.length <= 2 || (px <= 11.5 && baris.length <= 3)) return { px: px, baris: baris };
+    }
+    var b = baris.slice(0, 3); if (baris.length > 3) b[2] = b[2].replace(/\s*\S*$/, '') + '\u2026';
+    return { px: px + 0.5, baris: b };
+  }
+  // y = posisi atas kartu di tumpukan pita, cx/maks = titik tengah dan lebar maksimal pita. Mengembalikan tinggi yang dipakai (termasuk jarak 12 px) atau 0.
+  function gambar(ctx, FX, y, cx, maks, lt) {
+    if (!st || !st.aktif || !FX) return 0;
+    var a = st.aktif, al = alfa(a, lt); if (al <= 0) return 0;
+    var w = Math.max(160, Math.min(maks || 340, 360)), x = Math.round((cx != null ? cx : 0) - w / 2), h = T_KARTU, G = FX.G;
+    var yy = y + (1 - al) * -6;                                // meluncur 6 px dari atas saat masuk, naik lagi saat keluar
+    ctx.save(); ctx.globalAlpha = al;
+    FX.plak(ctx, x, yy, w, h, { r: 8, a: 0.92, garis: a.aksen });
+    var fx = x + 8, fy = yy + 8, fs = 48, wj = st.wajah[a.wajah];
+    ctx.save(); FX.rr(ctx, fx, fy, fs, fs, 6); ctx.fillStyle = '#140e08'; ctx.fill(); ctx.clip();
+    if (wj && wj.img && wj.ok) { try { ctx.drawImage(wj.img, fx, fy, fs, fs); } catch (e) { } }
+    ctx.restore();
+    FX.rr(ctx, fx, fy, fs, fs, 6); ctx.lineWidth = 1.2; ctx.strokeStyle = a.aksen; ctx.stroke();
+    var tx = fx + fs + 9, lebar = w - (tx - x) - 10;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    var kunci = a.teks + '|' + Math.round(lebar); if (a.kunci !== kunci) { a.kunci = kunci; a.tata = bungkus(ctx, FX, a.teks, lebar); }
+    var lh = a.tata.px + 2.5, n = a.tata.baris.length, geser = Math.max(0, Math.round((h - (29 + (n - 1) * lh)) / 2 - 8));   // blok teks di tengah tinggi kartu (1 baris tidak menggantung di atas)
+    ctx.font = FX.fn(700, 11.5, 'title'); ctx.fillStyle = G.brass3; var nm = a.nama; ctx.fillText(nm, tx, yy + 18 + geser);
+    var wn = ctx.measureText(nm).width; ctx.font = FX.fn(500, 10, 'body'); ctx.fillStyle = 'rgba(232,214,170,.8)';
+    var gl = a.gelar; while (gl.length > 3 && wn + 8 + ctx.measureText(gl).width > lebar) gl = gl.slice(0, -2) + '\u2026';
+    if (wn + 8 < lebar) ctx.fillText(gl, tx + wn + 8, yy + 18 + geser);
+    ctx.font = 'italic 500 ' + a.tata.px + 'px ' + FX.FF.body; ctx.fillStyle = G.parch1;
+    var y0 = yy + 33 + geser; for (var i = 0; i < n; i++) ctx.fillText(a.tata.baris[i], tx, y0 + i * lh);
+    ctx.restore();
+    return h + 12;
+  }
+
+  window.JdArmada = {
+    mulai: mulai, reset: reset, aktif: aktifLaga, langkah: langkah, tenggelam: tenggelam, gambar: gambar, pelat: pelat,
+    nomor: nomor, varian: varian, lama: lama, ada: ada,
+    LAKS: LAKS, JHON: JHON, KONST: { MASUK: MASUK, JEDA: JEDA, BASI: BASI, BASI_TENGGELAM: BASI_TENGGELAM, HANGUS_PEMBUKA: HANGUS_PEMBUKA, TINGGI: T_KARTU },
+    _st: function () { return st; }
+  };
+})();
+</script>

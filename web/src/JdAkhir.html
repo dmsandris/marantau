@@ -26,6 +26,7 @@
 var JDAkhir = (function () {
   if (!window.S5Kartu || !window.MTFace || !window.JD || !window.MTCine || typeof wrap_ !== 'function') return {};
   var sedang = false, jalan = false, tertunda = false, kartuTunda = false, kartuCoba = 0, tamatKirim = false, pembukaLaga = 0, DUA_EMPAT_JAM = 24 * 3600000;
+  var ARMADA_DUR = 3.5;                                                                     // detik cut-in ARMADA JHONPEACE di ujung S6
 
   /* ---------- keadaan ---------- */
   function s_() { return (window.state && state.jd) || null; }
@@ -78,7 +79,7 @@ var JDAkhir = (function () {
   //      dari: overlay adegan sebelumnya (tetap menutup layar sampai overlay ini terlihat penuh, lalu dilepas: larut 0,5 dtk tanpa kilasan layar game),
   //      sambung: function(ov) -> true bila adegan berikutnya sudah dimulai langsung di atas overlay ini (done tidak dipanggil) }
   function main(o) {
-    var finished = false, timers = [], ivs = [], t0 = Date.now(), dariAdegan = false, capI = 0, usai = false;
+    var finished = false, timers = [], ivs = [], t0 = Date.now(), dariAdegan = false, capI = 0, usai = false, picuI = 0;
     sedang = true; try { closeModal(); } catch (e) { }
     var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine jd-cine';
     ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button><div class="qt-cap"><div class="qt-captext"></div></div>';
@@ -93,6 +94,7 @@ var JDAkhir = (function () {
     function gerak(t, tot) {
       if (finished) return;
       while (capI < o.cap.length && t >= o.cap[capI][0]) { cap(o.cap[capI][1]); capI++; }
+      while (o.picu && picuI < o.picu.length && t >= o.picu[picuI][0]) { var fp = o.picu[picuI++][1]; try { fp(); } catch (e) { } }   // pemicu pada jam adegan (mis. tanda cut-in sudah tayang)
       if (t >= (tot || o.tot) && !usai) { usai = true; setTimeout(function () { selesai(false); }, 80); }
     }
     var opts = o.opts || {}; opts.tick = function (t, tot) { dariAdegan = true; gerak(t, tot); };
@@ -134,7 +136,9 @@ var JDAkhir = (function () {
   function pembuka(m, sisa) {
     try {
       if (!m || !m.jd || !m.laga || pembukaLaga === m.laga || sedang) return false;
-      var dur = Math.min(12.5, Number(sisa) - 0.3);
+      var sis = Number(sisa) - 0.3, arm = false, dur = Math.min(12.5, sis);
+      // cut-in ARMADA JHONPEACE (3,5 dtk) disambung di ujung S6 hanya bila: laga membawa laksamana, belum pernah tayang di perangkat ini, dan sisa hitung mundur cukup (S6 tetap >= 4 dtk)
+      try { if (window.JdArmada && JdArmada.ada(m.ships) && !sudah('armada') && Math.min(12.5, sis - ARMADA_DUR) >= 4) { arm = true; dur = Math.min(12.5, sis - ARMADA_DUR); } } catch (e) { arm = false; dur = Math.min(12.5, sis); }
       if (!(dur >= 4)) return false;                                                        // tersambung terlambat: hitung mundur biasa
       pembukaLaga = m.laga;
       var nm = [], meta = {}, you = m.you;
@@ -152,7 +156,13 @@ var JDAkhir = (function () {
       }
       var tBuka = Math.min(t, dur - tAkhir);
       cap.push([tBuka, akhir]);
-      main({ kind: 'jd_pembuka', tot: dur, key: null, cap: cap, opts: { dur: dur, nama: nm, beat: beat, tBuka: tBuka, look: look() } });
+      var o6 = { dur: dur, nama: nm, beat: beat, tBuka: tBuka, look: look() }, picu = null;
+      if (arm) {
+        cap.push([dur, '']);                                                                // subtitel S6 hilang saat cut-in dimulai (cut-in tanpa dialog)
+        o6.armada = { dur: ARMADA_DUR, pelat: JdArmada.pelat(), judul: 'ARMADA JHONPEACE' };
+        picu = [[dur, function () { tandai('armada'); }]];                                // sekali per perangkat: ditandai saat cut-in benar-benar mulai
+      }
+      main({ kind: 'jd_pembuka', tot: arm ? dur + ARMADA_DUR : dur, key: null, cap: cap, picu: picu, opts: o6 });
       return true;
     } catch (e) { console.warn('[JDA] pembuka', e); sedang = false; return false; }
   }
