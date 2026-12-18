@@ -44,8 +44,9 @@
     layarMaks: [6000, 100, 10000000], layarDetik: [8, 1, 60], layarJeda: [45, 5, 600],   // bar layar Jhonpeace (diisi damage mentah Rantai); penuh = melambat layarDetik dtk
     awakMaks: [4000, 100, 10000000], awakDetik: [8, 1, 60], awakJeda: [45, 5, 600], awakIsi: [0.5, 0, 5],  // bar awak (damage mentah Anggur x awakIsi); penuh = isi ulang x1,8 awakDetik dtk
     // Panggung Terakhir G3 (skill kitab di laga). skillOn=0 (atau grandOn=0): tidak ada skill sama sekali dan laga persis seperti sebelumnya.
-    // Skill hanya mengenai Jhonpeace dan lewat jalur damage yang sama dengan peluru (pengali Sorotan/rentan, batas lagaMaks tetap berlaku).
-    skillOn: [0, 0, 1], skillCdKali: [1, 0.1, 5],
+    // Skill mengenai kapal musuh TERDEKAT dalam jangkauan (Jhonpeace, laksamana, atau pengawal; G6, usul pemilik 18 Des). Ke Jhonpeace lewat jalur damage yang sama dengan peluru
+    // (pengali Sorotan/rentan, batas lagaMaks tetap berlaku). skTerdekat=0: kembali ke G3 (hanya Jhonpeace).
+    skillOn: [0, 0, 1], skillCdKali: [1, 0.1, 5], skTerdekat: [1, 0, 1], v1Kapal: [1, 0, 20], v3Kapal: [6, 0, 50],   // v1Kapal/v3Kapal: pengali damage kapal untuk sasaran BUKAN Jhonpeace (laksamana, pengawal), tanpa pengali pertahanan Jhonpeace
     v1Kali: [0.1, 0, 10], v1Kena: [85, 0, 100], v1N: [3, 1, 6], v1Jarak: [480, 100, 900], v1Sela: [0.4, 0.1, 3],        // v1: petir beruntun v1N kali, tiap kali v1Kena% kena, damage = damage kapal x v1Kali
     v2Detik: [6, 1, 30],                                                                                                // v2: kubah menahan semua peluru ke kapal sendiri v2Detik dtk (zona Tirai tetap berlaku)
     v3Kali: [3, 0, 50], v3Jarak: [650, 100, 1000], v3Lambat: [12, 0, 60],                                               // v3: sekali per laga, pasti kena, damage kapal x v3Kali, Jhonpeace melambat v3Lambat dtk
@@ -257,50 +258,68 @@
   function jarakKe(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
   function skKode(v) { return v === 'v1' ? 1 : v === 'v2' ? 2 : 3; }
 
-  // Damage skill ke Jhonpeace: SAMA dengan peluru (HOOK.kena: pengali Sorotan/rentan, batas lagaMaks, masa pembukaan), lalu sama dengan jalur kena di sim.step.
-  function hantam(S, pem, dmg, kode) {
-    var boss = S.jd.boss; if (!boss.hidup) return 0;
-    var mentah = HOOK.kena(S, boss, { tim: 0, jn: 0, dmg: dmg, besar: 0 }, dmg), asli = boss.hp, nyata = Math.min(mentah, asli);
-    boss.hp = asli - nyata; boss.kena += nyata; pem.dmg += nyata;
-    if (nyata > 0) S.ev.push(['h', boss.slot, pem.slot, Math.round(nyata), kode]);
-    if (boss.hp <= 0) {
-      boss.hidup = false; boss.v = 0; boss.tenggelamTick = S.tick + 1; pem.tenggelamkan += 1;
-      S.ev.push(['x', boss.slot, pem.slot]); HOOK.mati(S, boss, pem);
+  // Kapal musuh terdekat dari kapten (tepi ke tepi) dalam jarak. Tribun hantu tidak dihitung. skTerdekat=0: hanya Jhonpeace dan jarak titik tengah, persis G3.
+  function sasaran(S, sh, jarak) {
+    var J = S.jd, boss = J.boss, best = null, bd = 1e9, i, s, d;
+    if (!J.cfg.skTerdekat) return boss.hidup && jarakKe(sh, boss) <= jarak ? boss : null;
+    for (i = 0; i < S.ships.length; i++) {
+      s = S.ships[i];
+      if (!s.hidup || s.tim === sh.tim || s.hantu) continue;
+      d = jarakKe(sh, s) - (s.r || C.SHIP_R);
+      if (d <= jarak && d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  // Damage skill: SAMA dengan peluru (HOOK.kena: ke Jhonpeace pengali Sorotan/rentan, batas lagaMaks, masa pembukaan), lalu sama dengan jalur kena di sim.step.
+  function hantam(S, pem, tgt, dmg, kode) {
+    if (!tgt || !tgt.hidup) return 0;
+    var mentah = HOOK.kena(S, tgt, { tim: pem.tim, jn: 0, dmg: dmg, besar: 0 }, dmg), asli = tgt.hp, nyata = Math.min(mentah, asli);
+    tgt.hp = asli - nyata; tgt.kena += nyata; pem.dmg += nyata;
+    if (nyata > 0) S.ev.push(['h', tgt.slot, pem.slot, Math.round(nyata), kode]);
+    if (tgt.hp <= 0) {
+      tgt.hidup = false; tgt.v = 0; tgt.tenggelamTick = S.tick + 1; pem.tenggelamkan += 1;
+      S.ev.push(['x', tgt.slot, pem.slot]); HOOK.mati(S, tgt, pem);
     }
     return nyata;
   }
 
   function skTekan(S, sh, k) {
-    var J = S.jd, cfg = J.cfg, t = S.tick, boss = J.boss, s = null, i;
+    var J = S.jd, cfg = J.cfg, t = S.tick, s = null, i;
     for (i = 0; i < sh.sk.length; i++) if (sh.sk[i].i === k) s = sh.sk[i];
     if (!s || t < s.siap || (s.v === 'v3' && s.pakai)) return;
     var buka = t < T(cfg.bukaDetik);
     if (s.v === 'v1') {
-      if (!boss.hidup || buka || jarakKe(sh, boss) > cfg.v1Jarak) return;
+      if (buka || !sasaran(S, sh, cfg.v1Jarak)) return;
       for (i = 0; i < cfg.v1N; i++) J.skQ.push({ at: t + T(0.4) + i * T(cfg.v1Sela), slot: sh.slot, v: 1 });
       S.ev.push(['j', 'sk', sh.slot, 1]);
     } else if (s.v === 'v2') {
       sh.kub = t + T(cfg.v2Detik);
       S.ev.push(['j', 'sk', sh.slot, 2, cfg.v2Detik]);
     } else {
-      if (!boss.hidup || buka || jarakKe(sh, boss) > cfg.v3Jarak) return;
+      if (buka || !sasaran(S, sh, cfg.v3Jarak)) return;
       J.skQ.push({ at: t + T(0.6), slot: sh.slot, v: 3 }); s.pakai = true;
       S.ev.push(['j', 'sk', sh.slot, 3]);
     }
     s.siap = t + T(s.cd * cfg.skillCdKali);
   }
 
+  // Sambaran dijadwalkan saat tombol ditekan, tetapi sasarannya dipilih SAAT sambaran jatuh: kapal terdekat dalam jangkauan dari posisi kapten pada saat itu
+  // (sasaran yang sudah tenggelam diganti yang berikutnya; tak ada sasaran = sambaran menyambar air). Kejadian: ['j','sh', pemilik, kode, kena, sasaranSlot].
   function skSerang(S, q) {
     var J = S.jd, cfg = J.cfg, pem = Core.bySlot(S, q.slot), boss = J.boss;
-    if (!pem || !pem.hidup || !boss.hidup) return;
+    if (!pem || !pem.hidup) return;
+    var tgt = cfg.skTerdekat ? sasaran(S, pem, q.v === 1 ? cfg.v1Jarak : cfg.v3Jarak) : (boss.hidup ? boss : null);     // skTerdekat=0 (G3): jarak dicek saat tekan saja
+    if (!tgt) { if (cfg.skTerdekat) S.ev.push(['j', 'sh', q.slot, q.v, 0, boss.slot]); return; }
+    var kali = tgt.boss ? (q.v === 1 ? cfg.v1Kali : cfg.v3Kali) : (q.v === 1 ? cfg.v1Kapal : cfg.v3Kapal);
     if (q.v === 1) {
       var kena = S.rng() * 100 < cfg.v1Kena;
-      S.ev.push(['j', 'sh', q.slot, 1, kena ? 1 : 0]);
-      if (kena) hantam(S, pem, pem.cfg.dmg * cfg.v1Kali, 11);
+      S.ev.push(['j', 'sh', q.slot, 1, kena ? 1 : 0, tgt.slot]);
+      if (kena) hantam(S, pem, tgt, pem.cfg.dmg * kali, 11);
     } else {
-      S.ev.push(['j', 'sh', q.slot, 3, 1]);
-      hantam(S, pem, pem.cfg.dmg * cfg.v3Kali, 13);
-      if (boss.hidup && cfg.v3Lambat > 0) boss.lambat = Math.max(boss.lambat || 0, cfg.v3Lambat);
+      S.ev.push(['j', 'sh', q.slot, 3, 1, tgt.slot]);
+      hantam(S, pem, tgt, pem.cfg.dmg * kali, 13);
+      if (tgt.boss && tgt.hidup && cfg.v3Lambat > 0) tgt.lambat = Math.max(tgt.lambat || 0, cfg.v3Lambat);
     }
   }
 
@@ -331,12 +350,12 @@
     return o;
   }
   function skBot(me, S) {          // kapten bot yang diberi skill (kalibrasi): pakai bila siap dan masuk akal
-    var J = S.jd, cfg = J.cfg, boss = J.boss, d = jarakKe(me, boss), buka = S.tick < T(cfg.bukaDetik);
+    var J = S.jd, cfg = J.cfg, boss = J.boss, buka = S.tick < T(cfg.bukaDetik);
     for (var i = 0; i < me.sk.length; i++) {
       var s = me.sk[i];
       if (S.tick < s.siap || (s.v === 'v3' && s.pakai)) continue;
-      if (s.v === 'v1' && boss.hidup && !buka && d <= cfg.v1Jarak) return s.i;
-      if (s.v === 'v3' && boss.hidup && !buka && d <= cfg.v3Jarak && (J.tant && J.tant.st === 2 || J.sorot || J.fase === 3)) return s.i;
+      if (s.v === 'v1' && !buka && sasaran(S, me, cfg.v1Jarak)) return s.i;
+      if (s.v === 'v3' && !buka && sasaran(S, me, cfg.v3Jarak) && (J.tant && J.tant.st === 2 || J.sorot || J.fase === 3)) return s.i;
       if (s.v === 'v2' && (J.sorot && J.sorot.slot === me.slot || me.hp < me.cfg.hp * 0.5)) return s.i;
     }
     return 0;

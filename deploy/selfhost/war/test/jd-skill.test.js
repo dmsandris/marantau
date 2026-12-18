@@ -39,6 +39,7 @@ const hampir = (a, b, m) => assert(Math.abs(a - b) < 1e-6, m + ' (' + a + ' vs '
   assert(K.skillOn[0] === 0 && K.skillCdKali[0] === 1, 'bawaan: skill mati');
   assert(K.v1Kali[0] === 0.1 && K.v1Kena[0] === 85 && K.v1N[0] === 3 && K.v1Jarak[0] === 480 && K.v1Sela[0] === 0.4, 'bawaan petir beruntun');
   assert(K.v2Detik[0] === 6 && K.v3Kali[0] === 3 && K.v3Jarak[0] === 650 && K.v3Lambat[0] === 12, 'bawaan kubah dan sekali-pakai');
+  assert(K.skTerdekat[0] === 1 && K.v1Kapal[0] === 1 && K.v3Kapal[0] === 6, 'bawaan G6: skill ke kapal terdekat, v1 x1 dan v3 x6 untuk kapal selain Jhonpeace');
   const c = Jd.bersihCfg({ skillOn: 9, v1N: 99, v1Kali: -1, v3Jarak: 'x' });
   assert(c.skillOn === 1 && c.v1N === 6 && c.v1Kali === 0 && c.v3Jarak === 650, 'kenop dijepit ke rentang dan nilai sampah jatuh ke bawaan: ' + JSON.stringify([c.skillOn, c.v1N, c.v1Kali, c.v3Jarak]));
 }
@@ -116,11 +117,11 @@ const hampir = (a, b, m) => assert(Math.abs(a - b) < 1e-6, m + ' (' + a + ' vs '
   const k7 = Core.bySlot(S7, 1); k7.hp = 0; k7.hidup = false;
   semuaEv(S7, 60);
   assert(dmgBoss(S7) === 0, 'pemilik tenggelam: sambaran yang tertunda batal');
-  // tak melukai kapal AI lain
-  const S8 = laga(2, { v1Kena: 100 }); jauhkan(S8); dekat(S8, 1, 250);
+  // skTerdekat=0 (mode G3 yang dipertahankan sebagai cadangan): tak melukai kapal AI lain
+  const S8 = laga(2, { v1Kena: 100, skTerdekat: 0 }); jauhkan(S8); dekat(S8, 1, 250);
   S8.ships.push({ slot: 100, tim: 1, nama: 'Kroco', bot: true, cfg: Core.cfgBersih({ hp: 700, dmg: 45 }), x: 300, y: 40, h: 0, v: 0, sail: 0, hp: 700, rl0: 0, rl1: 0, ammo: 0, hidup: true, dmg: 0, kena: 0, tenggelamkan: 0, tenggelamTick: -1, ack: 0, kroco: true, matiAt: -1 });
   semuaEv(S8, 60, { 1: { t: 0, s: 0, k: 1 } });
-  assert(Core.bySlot(S8, 100).hp === 700 && Core.bySlot(S8, 2).hp === 3250, 'skill hanya mengenai Jhonpeace');
+  assert(Core.bySlot(S8, 100).hp === 700 && Core.bySlot(S8, 2).hp === 3250, 'skTerdekat=0: skill hanya mengenai Jhonpeace');
   // slot yang tak dimiliki
   const S9 = laga(2, { v1Kena: 100 }); jauhkan(S9); dekat(S9, 1, 250);
   tekan(S9, 2, 2); maju(S9, 5, { 2: { t: 0, s: 0, k: 1 } });
@@ -250,6 +251,104 @@ const hampir = (a, b, m) => assert(Math.abs(a - b) < 1e-6, m + ' (' + a + ' vs '
   assert(a.hitung.sk > 5 && a.hitung.sh > 5, 'bot memakai skill: ' + JSON.stringify(a.hitung));
   assert(a.hitung.v3 <= 8, 'v3 paling banyak sekali per kapten: ' + a.hitung.v3);
   assert(a.dmg <= 25000 + 1e-6, 'damage laga tetap di bawah batas: ' + Math.round(a.dmg));
+}
+
+// ---- 9. G6: skill menyerang kapal musuh TERDEKAT (bukan hanya Jhonpeace); skTerdekat=0 mengembalikan G3 ----
+{
+  const AI = (slot, x, y, hp, jenis) => ({ slot, tim: 1, nama: 'AI' + slot, bot: true, cfg: Core.cfgBersih({ hp, dmg: 45 }), x, y, h: 0, v: 0, sail: 0, hp, rl0: 0, rl1: 0, ammo: 0, hidup: true, dmg: 0, kena: 0, tenggelamkan: 0, tenggelamTick: -1, ack: 0, matiAt: -1, kroco: jenis !== 'laks', laks: jenis === 'laks', r: jenis === 'laks' ? 18 : undefined });
+  const siap = (cfg, n) => { const S = laga(n || 2, Object.assign({ v1Kena: 100 }, cfg || {})); jauhkan(S); dekat(S, 1, 250); return S; };
+  const hpPem = (S, slot) => Core.bySlot(S, slot).hp;
+  const shEv = (ev) => ev.filter((e) => e[0] === 'j' && e[1] === 'sh');
+
+  // a. kroco lebih dekat daripada Jhonpeace: semua sambaran v1 ke kroco; Jhonpeace utuh; kredit ke pemilik; kejadian memuat slot sasaran
+  {
+    const S = siap(); S.ships.push(AI(100, 330, 0, 700));
+    const ev = semuaEv(S, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(Core.bySlot(S, 100).hp === 700 - 3 * 88, 'v1 ke kroco terdekat: 3 sambaran x damage kapal (x1): hp ' + Core.bySlot(S, 100).hp);
+    assert(dmgBoss(S) === 0, 'Jhonpeace tidak disentuh saat ada kapal yang lebih dekat');
+    assert(Core.bySlot(S, 1).dmg === 264 && shEv(ev).length === 3 && shEv(ev).every((e) => e.length === 6 && e[2] === 1 && e[3] === 1 && e[4] === 1 && e[5] === 100), 'kredit damage ke pemilik; kejadian "sh" memuat kena dan slot sasaran: ' + JSON.stringify(shEv(ev)));
+    assert(ev.filter((e) => e[0] === 'h' && e[1] === 100 && e[2] === 1 && e[4] === 11).length === 3, 'kejadian "h" ke kroco membawa kode skill 11');
+  }
+  // a2. pengali kenop: v1Kapal untuk tiap sambaran, v3Kapal untuk tombak; dibatasi kenop (0..20 dan 0..50) lewat bersihCfg
+  {
+    const S = siap({ v1Kapal: 2 }); S.ships.push(AI(100, 330, 0, 700));
+    semuaEv(S, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(Core.bySlot(S, 100).hp === 700 - 3 * 176, 'v1Kapal=2: tiap sambaran 2 x damage kapal: ' + Core.bySlot(S, 100).hp);
+    const T = siap({ v3Kapal: 3 }); T.ships.push(AI(100, 330, 0, 700));
+    semuaEv(T, 60, { 1: { t: 0, s: 0, k: 3 } });
+    assert(Core.bySlot(T, 100).hp === 700 - 3 * 88, 'v3Kapal=3: tombak 3 x damage kapal: ' + Core.bySlot(T, 100).hp);
+    const N = siap({ v1Kapal: 0 }); N.ships.push(AI(100, 330, 0, 700));
+    semuaEv(N, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(Core.bySlot(N, 100).hp === 700, 'v1Kapal=0: sambaran ke kapal lain tak melukai (Jhonpeace tetap menurut v1Kali)');
+    const B = siap({ v1Kapal: 0 }); semuaEv(B, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(dmgBoss(B) > 0, 'v1Kapal tidak memengaruhi damage ke Jhonpeace');
+    const K = Jd.bersihCfg({ v1Kapal: 99, v3Kapal: -4, skTerdekat: 7 });
+    assert(K.v1Kapal === 20 && K.v3Kapal === 0 && K.skTerdekat === 1, 'kenop G6 dibatasi: ' + JSON.stringify([K.v1Kapal, K.v3Kapal, K.skTerdekat]));
+  }
+  // b. sasaran tenggelam di tengah rangkaian: sambaran berikutnya pindah ke kapal terdekat berikutnya (Jhonpeace)
+  {
+    const S = siap(); S.ships.push(AI(100, 330, 0, 100)); const k = Core.bySlot(S, 100);      // kapal tenggelam dilepas dari daftar beberapa detik kemudian: pegang acuannya
+    const ev = semuaEv(S, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(!k.hidup && Core.bySlot(S, 1).tenggelamkan === 1 && ev.some((e) => e[0] === 'x' && e[1] === 100 && e[2] === 1), 'kroco tenggelam oleh skill dan dikreditkan');
+    const sasar = shEv(ev).map((e) => e[5]);
+    assert(JSON.stringify(sasar) === '[100,100,900]', 'sambaran ketiga pindah ke Jhonpeace: ' + JSON.stringify(sasar));
+    assert(dmgBoss(S) > 0, 'sambaran terakhir melukai Jhonpeace lewat jalur pengali pertahanan');
+  }
+  // b2. sasaran satu-satunya tenggelam di sambaran pertama dan tak ada kapal lain dalam jangkauan: sisa sambaran meleset (kejadian "sh" kena=0), Jhonpeace utuh
+  {
+    const S = siap(); taruh(Core.bySlot(S, 1), 700, 0, 0); S.ships.push(AI(100, 1000, 0, 80)); const k = Core.bySlot(S, 100);
+    const ev = semuaEv(S, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(!k.hidup && dmgBoss(S) === 0, 'kroco tenggelam di sambaran pertama; Jhonpeace di luar jangkauan tak disentuh');
+    assert(JSON.stringify(shEv(ev).map((e) => [e[4], e[5]])) === '[[1,100],[0,900],[0,900]]', 'sambaran sisa meleset ke arah Jhonpeace tanpa melukai siapa pun: ' + JSON.stringify(shEv(ev)));
+  }
+  // c. tak ada kapal dalam jangkauan: skill gagal, tanpa jeda dan tanpa efek
+  {
+    const S = siap(); taruh(Core.bySlot(S, 1), 700, 0, 0); S.ships.push(AI(100, -900, 0, 700));
+    const ev = semuaEv(S, 40, { 1: { t: 0, s: 0, k: 1 } });
+    assert(!ev.some((e) => e[0] === 'j' && (e[1] === 'sk' || e[1] === 'sh')) && Core.bySlot(S, 1).sk[0].siap === 0, 'jauh dari semua kapal: tak ada kejadian dan jeda tidak terpakai');
+  }
+  // d. jarak dihitung tepi ke tepi di mode terdekat, titik tengah di mode G3
+  {
+    const SA = siap(); taruh(Core.bySlot(SA, 1), 500, 0, 0);      // tepi Jhonpeace 466 <= 480, titik tengah 500 > 480
+    const evA = semuaEv(SA, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(evA.some((e) => e[0] === 'j' && e[1] === 'sk') && dmgBoss(SA) > 0, 'mode terdekat: tepi Jhonpeace dalam jangkauan, skill jalan');
+    const SB = siap({ skTerdekat: 0 }); taruh(Core.bySlot(SB, 1), 500, 0, 0);
+    const evB = semuaEv(SB, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(!evB.some((e) => e[0] === 'j' && e[1] === 'sk') && dmgBoss(SB) === 0, 'mode G3: titik tengah 500 > 480, skill ditolak seperti dulu');
+  }
+  // e. v3 (sekali per laga) ke kapal lain: damage kapal x v3Kapal, tanpa melambatkan Jhonpeace; pemakaian kedua tetap ditolak
+  {
+    const S = siap(); S.ships.push(AI(100, 330, 0, 700));
+    semuaEv(S, 60, { 1: { t: 0, s: 0, k: 3 } });
+    assert(Core.bySlot(S, 100).hp === 700 - 88 * 6, 'v3 ke kroco: damage kapal x 6: ' + Core.bySlot(S, 100).hp);
+    assert(!boss(S).lambat && !Core.bySlot(S, 100).lambat && dmgBoss(S) === 0, 'sasaran bukan Jhonpeace: tak ada yang melambat, Jhonpeace tidak terluka');
+    const sebelum = Core.bySlot(S, 100).hp; semuaEv(S, 60, { 1: { t: 0, s: 0, k: 3 } });
+    assert(Core.bySlot(S, 100).hp === sebelum, 'v3 kedua ditolak');
+  }
+  // f. memilih yang paling dekat, bukan yang pertama dalam daftar; rekan satu tim tidak pernah jadi sasaran
+  {
+    const S = siap({}, 3); S.ships.push(AI(100, 400, 0, 700)); S.ships.push(AI(101, 300, 30, 700)); taruh(Core.bySlot(S, 2), 262, 6, 0);
+    semuaEv(S, 80, { 1: { t: 0, s: 0, k: 1 } });
+    assert(Core.bySlot(S, 101).hp === 700 - 264 && Core.bySlot(S, 100).hp === 700 && hpPem(S, 2) === 3250 && dmgBoss(S) === 0, 'hanya kapal musuh terdekat yang kena; rekan di sebelahnya aman');
+  }
+  // g. tribun hantu bukan sasaran skill
+  {
+    const S = siap(); const hn = S.ships.filter((x) => x.hantu)[0]; taruh(Core.bySlot(S, 1), hn.x + 30, hn.y, 0);
+    const ev = semuaEv(S, 40, { 1: { t: 0, s: 0, k: 1 } });
+    assert(hn.hp === 2500 && !ev.some((e) => e[0] === 'j' && e[1] === 'sk'), 'hantu tribun tak dibidik skill; tak ada kapal lain dalam jangkauan: skill gagal tanpa jeda');
+  }
+  // h. laksamana tenggelam oleh skill: Peti Tribun jatuh, tercatat sebagai tenggelamnya laksamana
+  {
+    const S = siap(); S.ships.push(AI(700, 330, 0, 500, 'laks')); const lk = Core.bySlot(S, 700);
+    const ev = semuaEv(S, 60, { 1: { t: 0, s: 0, k: 3 } });
+    assert(!lk.hidup && S.jd.laksKill[1] === 1 && ev.some((e) => e[0] === 'j' && e[1] === 'lk' && e[2] === 700) && ev.some((e) => e[0] === 'j' && e[1] === 'pt'), 'laksamana tenggelam oleh skill: kredit, Peti Tribun, kejadian "lk"');
+  }
+  // i. Jhonpeace dalam batas lagaMaks tetap dijaga walau skill dipakai terus (kapal lain tak menyedot batas itu)
+  {
+    const S = siap({ lagaMaks: 100, skillCdKali: 0.1 }); S.ships.push(AI(100, 330, 0, 99999));
+    for (let i = 0; i < 400 && !S.over; i++) Core.step(S, { 1: { t: 0, s: 0, k: 1 } }, C.DT);
+    assert(dmgBoss(S) === 0 && !S.over, 'sasaran kapal lain: batas damage Jhonpeace tidak terpakai');
+  }
 }
 
 console.log('jd-skill OK');

@@ -114,7 +114,7 @@ const gambarBanyak = (E, v, n) => { for (let f = 0; f < n; f++) { E.jam.t += 16;
   const mk = () => {
     const wadah = { style: {}, innerHTML: '', anak: [], appendChild(b) { this.anak.push(b); } };
     const doc = { getElementById: (id) => (id === 'gelSk' ? wadah : null),
-      createElement: () => { const b = { className: '', title: '', lastChild: { textContent: '' }, handlers: {}, addEventListener(k, f) { this.handlers[k] = f; } }; Object.defineProperty(b, 'innerHTML', { set(v) { this._h = v; }, get() { return this._h; } }); return b; } };
+      createElement: () => { const b = { className: '', title: '', lastChild: { textContent: '' }, firstChild: { style: { v: {}, setProperty(k, x) { this.v[k] = x; } } }, handlers: {}, addEventListener(k, f) { this.handlers[k] = f; } }; Object.defineProperty(b, 'innerHTML', { set(v) { this._h = v; }, get() { return this._h; } }); return b; } };
     const sb = { document: doc, window: {}, grand: true, kl: { skSisa: [], you: 1 }, Math, Array, String }; vm.createContext(sb);
     vm.runInContext(m[0] + '\n;globalThis.api = { bangun: bangunSkill, pakai: pakaiSkill, baru: perbaruiSkill, daftar: () => skDaftar, minta: () => skMinta, ag: (a) => { jdSnapAg = a; } };', sb);
     return { sb, wadah };
@@ -129,18 +129,66 @@ const gambarBanyak = (E, v, n) => { for (let f = 0; f < n; f++) { E.jam.t += 16;
   assert(sb.api.minta() === 0, 'belum ada permintaan');
   wadah.anak[1].handlers.pointerdown({ preventDefault() { }, stopPropagation() { } }); assert(sb.api.minta() === 2, 'tombol 2 diketuk: minta slot 2');
   sb.api.pakai(9); assert(sb.api.minta() === 2, 'slot yang tak dimiliki diabaikan');
-  // status
-  const me = { x: 0, y: 0, hidup: true }, bos = { x: 300, y: 0, hidup: true };
-  sb.kl.skSisa = [0, 0, 0]; sb.api.baru(me, bos);
+  // status. G6: sasaran = kapal musuh hidup terdekat (bukan hanya Jhonpeace), jarak tepi ke titik tengah kapal sendiri; waktu (tn) diberikan, tidak membaca jam
+  const me = { x: 0, y: 0, hidup: true, tim: 0 }, bos = { x: 300, y: 0, hidup: true, tim: 1, jenis: 'boss', r: 34 };
+  const kr = (x, o) => Object.assign({ x, y: 0, hidup: true, tim: 1, jenis: 'kroco' }, o || {});
+  const baru = (kapal, tn) => sb.api.baru(me, kapal, tn === undefined ? 0 : tn);
+  sb.kl.skSisa = [0, 0, 0]; baru([bos]);
   const kls = () => wadah.anak.map((b) => b.className);
   assert(kls().every((c) => c === 'gel-s'), 'semua siap bila jeda 0 dan dalam jarak: ' + kls());
-  bos.x = 700; sb.api.baru(me, bos); assert(kls()[0] === 'gel-s jauh' && kls()[1] === 'gel-s' && kls()[2] === 'gel-s jauh', 'v1 dan v3 redup bila terlalu jauh; kubah (tanpa jarak) tetap siap: ' + kls());
-  bos.x = 300; sb.kl.skSisa = [7, 0, -1]; sb.api.baru(me, bos);
-  assert(kls()[0] === 'gel-s cd' && wadah.anak[0].lastChild.textContent === '7 dtk' && kls()[2] === 'gel-s habis' && wadah.anak[2].lastChild.textContent === 'terpakai', 'jeda menghitung mundur; skill sekali pakai tampil terpakai');
-  sb.api.ag([[1, 80]]); sb.api.baru(me, bos); assert(kls()[1] === 'gel-s aktif', 'kubah aktif milik sendiri ditandai');
-  sb.api.ag([[2, 80]]); sb.api.baru(me, bos); assert(kls()[1] === 'gel-s', 'kubah kapal lain tidak menandai tombol saya');
-  me.hidup = false; sb.api.baru(me, bos); assert(wadah.style.display === 'none', 'kapal tenggelam: tombol disembunyikan');
-  me.hidup = true; sb.api.baru(me, bos); assert(wadah.style.display === 'flex', 'kapal hidup lagi (data baru): tombol tampil kembali');
+  bos.x = 700; baru([bos]); assert(kls()[0] === 'gel-s jauh' && kls()[1] === 'gel-s' && kls()[2] === 'gel-s jauh', 'v1 dan v3 redup bila terlalu jauh; kubah (tanpa jarak) tetap siap: ' + kls());
+  // G6: kapal lain yang dekat membuat skill siap walau Jhonpeace jauh; yang tak boleh dibidik tidak dihitung
+  baru([bos, kr(400)]); assert(kls()[0] === 'gel-s' && kls()[2] === 'gel-s', 'ada kroco musuh dalam jangkauan: v1 dan v3 siap walau Jhonpeace jauh: ' + kls());
+  baru([bos, kr(400, { hidup: false })]); assert(kls()[0] === 'gel-s jauh', 'kroco yang sudah tenggelam tidak dihitung');
+  baru([bos, kr(400, { jenis: 'hantu' })]); assert(kls()[0] === 'gel-s jauh', 'tribun hantu tidak dihitung');
+  baru([bos, kr(400, { tim: 0 })]); assert(kls()[0] === 'gel-s jauh', 'rekan satu tim tidak dihitung');
+  baru([bos, kr(470, { r: 18 })]); assert(kls()[0] === 'gel-s', 'jarak dihitung ke tepi kapal sasaran: titik tengah 470, jari-jari 18, tepi 452 <= 480');
+  baru([kr(500, { r: 14 })]); assert(kls()[0] === 'gel-s jauh' && kls()[2] === 'gel-s', 'kroco di 500, tepi 486: v1 (jarak 480) jauh, v3 (jarak 650) siap');
+  baru([kr(494, { r: 14 })]); assert(kls()[0] === 'gel-s', 'kroco di 494, tepi 480: tepat di batas masih siap');
+  bos.x = 300; sb.kl.skSisa = [7, 0, -1]; baru([bos]);
+  assert(kls()[0] === 'gel-s cd' && wadah.anak[0].lastChild.textContent === '7' && kls()[2] === 'gel-s habis' && wadah.anak[2].lastChild.textContent === 'terpakai', 'jeda menghitung mundur (angka detik); skill sekali pakai tampil terpakai');
+  sb.api.ag([[1, 80]]); baru([bos]); assert(kls()[1] === 'gel-s aktif', 'kubah aktif milik sendiri ditandai');
+  sb.api.ag([[2, 80]]); baru([bos]); assert(kls()[1] === 'gel-s', 'kubah kapal lain tidak menandai tombol saya');
+  me.hidup = false; baru([bos]); assert(wadah.style.display === 'none', 'kapal tenggelam: tombol disembunyikan');
+  me.hidup = true; baru([bos]); assert(wadah.style.display === 'flex', 'kapal hidup lagi (data baru): tombol tampil kembali');
+  // G6: cincin hitung mundur. --p = sisa jeda / jeda penuh; antar dua angka bulat dari server dihitung turun sendiri (tidak melompat tiap detik, tidak lewat batas sv - 1)
+  {
+    const t = mk(); t.sb.grand = true; t.sb.api.bangun([{ i: 1, v: 'v1', n: 'x', j: 480 }, { i: 2, v: 'v2', n: 'y', j: 0 }, { i: 3, v: 'v3', n: 'z', j: 650 }]);
+    const ringP = (n) => t.wadah.anak[n].firstChild.style.v['--p'], kt = (n) => t.wadah.anak[n].className, tx = (n) => t.wadah.anak[n].lastChild.textContent;
+    const per = (tn) => t.sb.api.baru(me, [bos], tn);
+    t.sb.kl.skSisa = [30, 0, 0]; per(0);
+    assert(ringP(0) === '1.000' && kt(0) === 'gel-s cd' && tx(0) === '30', 'jeda baru dipakai: cincin penuh, angka 30: ' + ringP(0));
+    per(500); assert(ringP(0) === '0.983', 'setengah detik kemudian (angka bulat sama): 29,5/30 = 0,983: ' + ringP(0));
+    per(900); assert(ringP(0) === '0.970', 'terus turun mulus: 29,1/30 = 0,970: ' + ringP(0));
+    per(5000); assert(ringP(0) === '0.967', 'tak pernah kurang dari sv - 1 selama angka belum berganti (29/30): ' + ringP(0));
+    t.sb.kl.skSisa = [29, 0, 0]; per(5100); assert(ringP(0) === '0.967' && tx(0) === '29', 'angka berganti: 29/30 = 0,967, teks 29: ' + ringP(0) + ' ' + tx(0));
+    t.sb.kl.skSisa = [29, 0, 0]; per(5600); assert(ringP(0) === '0.950' && tx(0) === '29', '28,5/30 = 0,950: ' + ringP(0));
+    t.sb.kl.skSisa = [15, 0, 0]; per(9000); assert(ringP(0) === '0.500', 'nilai dari server dipercaya penuh saat berganti (15/30): ' + ringP(0));
+    t.sb.kl.skSisa = [1, 0, 0]; per(9100); assert(ringP(0) === '0.033' && tx(0) === '1', 'sisa 1: 1/30 = 0,033');
+    // selesai: terang kembali dan berdenyut sekali
+    t.sb.kl.skSisa = [0, 0, 0]; per(10000);
+    assert(ringP(0) === '0.000' && kt(0) === 'gel-s baru', 'jeda selesai: cincin kosong dan tombol berdenyut sekali (kelas baru): ' + kt(0));
+    per(10500); assert(kt(0) === 'gel-s baru', 'kelas baru bertahan selama siap (animasi CSS jalan sekali)');
+    // kubah tak punya jeda penuh sebelum dipakai: tanpa cincin
+    assert(ringP(1) === '0.000' && kt(1) === 'gel-s', 'tombol yang tak sedang jeda: cincin kosong, tanpa denyut');
+    // sekali pakai terpakai: gelap penuh
+    t.sb.kl.skSisa = [0, 0, -1]; per(11000); assert(ringP(2) === '1.000' && kt(2) === 'gel-s habis', 'skill sekali pakai yang terpakai: gelap penuh');
+    // denyut tidak muncul bila jeda selesai tetapi tak ada sasaran (jauh), dan tidak muncul untuk tombol yang belum pernah jeda
+    const u = mk(); u.sb.grand = true; u.sb.api.bangun([{ i: 1, v: 'v1', n: 'x', j: 480 }]);
+    u.sb.kl.skSisa = [3]; u.sb.api.baru(me, [], 0); u.sb.kl.skSisa = [0]; u.sb.api.baru(me, [], 100);
+    assert(u.wadah.anak[0].className === 'gel-s jauh', 'jeda selesai tetapi tak ada kapal musuh dalam jangkauan: jauh, tanpa denyut: ' + u.wadah.anak[0].className);
+    u.sb.api.baru(me, [kr(300)], 200); assert(u.wadah.anak[0].className === 'gel-s', 'kapal musuh mendekat: siap tanpa denyut (denyut hanya saat jeda selesai)');
+    // ditolak: tombol bergetar 0,35 dtk bila ditekan saat jeda atau jauh; ditekan saat siap tidak bergetar
+    t.sb.kl.skSisa = [20, 0, 0]; per(12000);
+    const s0 = t.sb.api.daftar()[0]; t.wadah.anak[0].handlers.pointerdown({ preventDefault() { }, stopPropagation() { } });
+    assert(s0.tl > 0, 'tekan saat jeda: waktu tolak tercatat');
+    per(s0.tl + 100); assert(kt(0) === 'gel-s cd tolak', 'bergetar sesudah ditekan saat jeda: ' + kt(0));
+    per(s0.tl + 400); assert(kt(0) === 'gel-s cd', 'getar berhenti sesudah 0,35 dtk: ' + kt(0));
+    t.wadah.anak[0].handlers.pointerdown({ preventDefault() { }, stopPropagation() { } }); t.sb.kl.skSisa = [0, 0, 0]; per(s0.tl + 100);
+    assert(kt(0) === 'gel-s baru', 'ditekan saat jeda lalu jeda selesai dalam 0,35 dtk: siap, tidak ikut bergetar: ' + kt(0));
+    const s1 = t.sb.api.daftar()[1]; t.wadah.anak[1].handlers.pointerdown({ preventDefault() { }, stopPropagation() { } });
+    assert(s1.tl === undefined && t.sb.api.minta() === 2, 'tekan saat siap: tidak ada getar, permintaan tetap dikirim');
+  }
   assert(/rpc\('api_gmWar', \['jdskill', s\.jdSkill \? 0 : 1\]\)/.test(kontrol) && /id="gelJdSkill">' \+ \(s\.jdSkill \? 'Matikan' : 'Nyalakan'\) \+ ' JdSkillOn/.test(kontrol), 'tombol GM JdSkillOn (menyalakan/mematikan lewat api_gmWar jdskill)');
   assert(/#gelSk \.gel-s\.cd/.test(g) && /@media \(max-height: 520px\) \{ #gelSk \{ flex-direction: row; right: auto; left: 50%; transform: translateX\(-50%\); bottom: 12px; \} \}/.test(g), 'tata letak HP landscape: baris di tengah bawah, tidak menimpa kapal, minimap, panel, atau kendali jempol');
   assert(/case 'bolt':/.test(fx) && /function kubah\(ctx, v, t\)/.test(fx) && /kubah: kubah/.test(fx), 'Fx memuat sambaran, kubah, dan ekspornya');
