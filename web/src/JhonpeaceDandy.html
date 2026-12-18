@@ -1,3 +1,10 @@
+<style>
+  /* Sinematik JD: masuk dan keluar 0,5 dtk (standar proyek: crossfade 0,5 dtk). `instant` = muncul penuh seketika, dipakai saat layar judul
+     sedang memudar di atasnya, sehingga judul larut langsung ke adegan (tanpa kilasan layar game). */
+  .qt-cine.jd-cine { transition: opacity .5s ease; }
+  .qt-cine.jd-cine.out { transition: opacity .5s ease; }
+  .qt-cine.jd-cine.instant:not(.out) { opacity: 1 !important; transition: none !important; }
+</style>
 <script>
 /* =====================================================================
  * Murka Jhonpeace dandy · Fase A (server: 0161-jd-dasar.sql, 0162-jd-tony.sql) + Fase B (0163-jd-cegat.sql)
@@ -7,6 +14,11 @@
  *
  *   Fase D menambah: cine.umpan {at, hadir, nama[]} (pemicu S3 jd_umpan, Malam Umpan 26 Des 20.00; sekali per pemain per perangkat, key mt_seen_jd_umpan),
  *   lumbung {barat,tengah,timur} (persen), putus, serbu {sisaHari, jedaMs, aktif}, q {step, bab2, umpan, putus}. Kartu 2.1/2.2/serbu ada di JdBab2.html dan JdSerbu.html.
+ *
+ * Fase G (audit pemicu, 0188): pemicu waktu mengikuti JAM SERVER (state.jd.tunggu = jam pemicu berikutnya; klien memuat ulang data tepat di jam itu,
+ *   jadi pemain yang sedang diam di pelabuhan pun melihat S1 / Malam Umpan tepat waktu), adegan menunggu layar judul (PLAY) dan layar lain sampai
+ *   bebas (tidak pernah tayang di bawah layar judul lalu ditandai "sudah dilihat"), dan subtitel serta akhir adegan digerakkan jam adegan
+ *   (opts.tick), bukan jam dinding.
  *
  * Fase A hanya memuat gosip lapau (periode A 12-15 Des, periode B 16-19 Des; teks dari
  * NASKAH-Murka-Jhonpeace-Dandy.md §9 tabel A dan B). Pola persis EventKlaas.html: MTGosip.lines dibungkus,
@@ -111,30 +123,87 @@ var JD = (function () {
   // lama tampil tiap kartu (ms): minimal 0,06 dtk per karakter, dengan jeda wajar
   function durasi(slides) { return slides.map(function (h) { return Math.max(2600, Math.round(teksPolos(h).length * 70 + 900)); }); }
 
-  /* o: { kind, key (penanda; null = Kenangan), opts, slides, auto: [ms per kartu], intro (ms), tail (ms setelah kartu terakhir) }
-   * Pengaman: canvas gagal -> tetap lanjut; watchdog total + 8 dtk (atau 90 dtk) -> tutup tanpa menulis penanda. */
+  /* ---------- jam server dan layar judul ---------- */
+  var skew = 0, skewUkur = false;                                     // jam server dikurangi jam HP (ms)
+  function srvNow() { return Date.now() + skew; }
+  // Perkiraan kasar dari state.jd.now: tiba terlambat sebesar waktu jaringan + pemrosesan (bisa beberapa detik di HP lambat), jadi hanya dipakai
+  // sampai ada ukuran pulang-pergi (sinkron). Jam HP yang digeser pemain (> 60 dtk) membuang ukuran lama.
+  function catatJam() {
+    var s = st(); if (!s || !(Number(s.now) > 0)) return;
+    var d = Number(s.now) - Date.now();
+    if (!skewUkur || Math.abs(d - skew) > 60000) { skew = d; skewUkur = false; }
+  }
+  // Ukur selisih jam dengan pulang-pergi (api_jd 'status' mengembalikan jam server): galat paling besar setengah selisih waktu pergi dan pulang.
+  var sinkronUntuk = 0;
+  function sinkron(t) {
+    sinkronUntuk = t; var t0 = Date.now();
+    try {
+      google.script.run.withSuccessHandler(function (r) {
+        var t1 = Date.now(); if (r && Number(r.now) > 0) { skew = Number(r.now) - (t0 + t1) / 2; skewUkur = true; }
+      }).withFailureHandler(function () { sinkronUntuk = 0; }).api_jd('status');
+    } catch (e) { sinkronUntuk = 0; }
+  }
+  function diJudul() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }
+  var judulLepas = 0, penunggu = [];                                  // kapan layar judul terakhir ditutup (jam HP); pekerjaan yang menunggu judul
+  function setelahJudul(fn) { if (!diJudul()) { fn(); return; } penunggu.push(fn); }
+  function pasangJudul() {
+    var t = document.getElementById('titleScreen'); if (!t || !window.MutationObserver) return;
+    var ada = !t.classList.contains('hidden');
+    new MutationObserver(function () {
+      var kini = !t.classList.contains('hidden');
+      if (ada && !kini) {
+        judulLepas = Date.now();
+        var daftar = penunggu; penunggu = [];
+        setTimeout(function () { daftar.forEach(function (f) { try { f(); } catch (e) { console.warn('[JD]', e); } }); try { cek(); } catch (e) { console.warn('[JD]', e); } }, 0);
+      }
+      ada = kini;
+    }).observe(t, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangJudul); else pasangJudul();
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+
+  /* o: { kind, key (penanda; null = Kenangan), opts, slides, auto: [ms per kartu], intro (ms), tail (ms setelah kartu terakhir), instan }
+   * Subtitel dan akhir adegan digerakkan JAM ADEGAN (opts.tick dari CinemaJd.html), jadi selalu selaras dengan gambar: HP yang lambat
+   * memperlambat keduanya bersama, dan keduanya berhenti saat tab tersembunyi. Bila kanvas berhenti menggambar (galat), jam dinding mengambil alih.
+   * Pengaman: canvas gagal -> tetap lanjut; penjaga waktu longgar -> tutup tanpa menulis penanda. */
   function tayang(o, cb) {
-    var finished = false, natural = false; sibuk = true; tutupModal();
-    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine jd-cine';
+    var finished = false, natural = false, dariAdegan = false; sibuk = true; tutupModal();
+    var instan = o.instan === undefined ? (judulLepas > 0 && Date.now() - judulLepas < 2500) : !!o.instan;
+    var ov = document.createElement('div'); ov.className = 'qt-cine cb-cine jd-cine' + (instan ? ' instant' : '');
     ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button>' +
       '<div class="qt-cap"><div class="qt-captext"></div></div>';
     document.body.appendChild(ov);
-    var stop = function () { };
-    try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, o.opts || {}) || stop; } catch (e) { console.warn('[JD] cine', e); }
-    var slides = o.slides || [], auto = o.auto || durasi(slides), txt = ov.querySelector('.qt-captext'), skip = ov.querySelector('.cb-skip'), timers = [];
+    var slides = o.slides || [], auto = o.auto || durasi(slides), txt = ov.querySelector('.qt-captext'), skip = ov.querySelector('.cb-skip'), timers = [], ivs = [];
     var capBox = ov.querySelector('.qt-cap');
+    // jadwal subtitel dalam DETIK ADEGAN
+    var mulai = [], at = o.intro || 0, capI = 0, tNow = 0, lastTick = Date.now(), usai = false;
+    slides.forEach(function (h, i) { mulai.push(at / 1000); at += auto[i] || 3000; });
+    var capEnd = at / 1000, capHid = false, tot = (at + (o.tail == null ? 1800 : o.tail)) / 1000;      // teks terakhir hilang saat kalimat terakhir usai; sisa waktu = penutup gambar
+    var opts = {}; for (var k in (o.opts || {})) opts[k] = o.opts[k];
+    opts.tot = tot;
+    opts.tick = function (t) { dariAdegan = true; lastTick = Date.now(); gerak(t); };
+    var stop = function () { };
+    try { stop = MTCine.play(ov.querySelector('canvas'), o.kind, opts) || stop; } catch (e) { console.warn('[JD] cine', e); }
+    if (capBox) capBox.style.opacity = '0';                           // kotak teks kosong tidak tampil sebelum kalimat pertama
     function show(i) {
       if (finished || !txt) return; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i] || '';
       if (capBox) { capBox.style.transition = 'opacity .25s ease'; capBox.style.opacity = slides[i] ? '1' : '0'; }
       if (slides[i]) { txt.classList.add('in'); au('page'); }
     }
+    function gerak(t) {
+      if (finished) return; tNow = t;
+      while (capI < slides.length && t >= mulai[capI]) { show(capI); capI++; }
+      if (!capHid && capI >= slides.length && t >= capEnd) { capHid = true; if (capBox) capBox.style.opacity = '0'; }
+      if (t >= tot && !usai) { usai = true; natural = true; finish(); }
+    }
+    ivs.push(setInterval(function () { if (!finished && !document.hidden && Date.now() - lastTick > 1500) gerak(tNow + 0.2); }, 200));   // kanvas berhenti: jam dinding
     function finish(skipKey) {
       if (finished) return; finished = true;
       document.removeEventListener('keydown', onKey);
-      timers.forEach(clearTimeout);
+      timers.forEach(clearTimeout); ivs.forEach(clearInterval);
       if (o.key && !skipKey) tandai(o.key);
       try { stop(); } catch (e) { }
-      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 520);
       setTimeout(function () { sibuk = false; if (cb) { try { cb(natural); } catch (e) { console.warn('[JD]', e); } } }, 300);
     }
     function onKey(e) { if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); finish(); } }
@@ -142,18 +211,14 @@ var JD = (function () {
     skip.onclick = function () { finish(); };
     timers.push(setTimeout(function () { skip.classList.add('on'); }, 1000));
     requestAnimationFrame(function () { ov.classList.add('show'); });
-    var at = o.intro || 0, total = at;
-    slides.forEach(function (h, i) { timers.push(setTimeout(function () { show(i); }, at)); at += auto[i] || 3000; });
-    total = at + (o.tail || 1800);
-    timers.push(setTimeout(function () { natural = true; finish(); }, total));
-    timers.push(setTimeout(function () { finish(true); }, total + 8000));          // penjaga waktu
+    timers.push(setTimeout(function () { finish(true); }, (tot * 2.5 + 20) * 1000));          // penjaga waktu longgar (HP sangat lambat: jam adegan bisa 2x lebih panjang)
   }
 
   function putarMuncul(ulang) {
     var auto = durasi(S1), intro = 17500, sum = auto.reduce(function (a, b) { return a + b; }, 0);
     // gerbang menutup sesudah kartu terakhir; kilat putih menutup adegan
     tayang({ kind: 'jd_muncul', key: ulang ? null : 'muncul', slides: S1, auto: auto, intro: intro, tail: 1800,
-      opts: { tClose: (intro + sum) / 1000 } });
+      opts: { tClose: (intro + sum) / 1000 } }, function () { if (!ulang) segar(); });
   }
   // S3 · Malam Umpan (NASKAH §7). Slide kosong = adegan sunyi tanpa kotak subtitel. Jeda total mengikuti jam adegan di CinemaJd.html (jd_umpan).
   var S3 = [
@@ -168,15 +233,17 @@ var JD = (function () {
   var S3_AUTO = [5000, 2200, 3000, 11800, 3000, 6800, 3200];
   function putarUmpan(ulang) {
     var s = st(), u = (s && s.cine && s.cine.umpan) || {}, look = null; try { look = state.shipVisual || null; } catch (e) { }
-    tayang({ kind: 'jd_umpan', key: ulang ? null : 'umpan', slides: S3, auto: S3_AUTO, intro: 3500, tail: 1800,
+    tayang({ kind: 'jd_umpan', key: ulang ? null : 'umpan', slides: S3, auto: S3_AUTO, intro: 3500, tail: 2700,
       opts: { look: look, hadir: !!u.hadir, nama: (u.nama || []).slice(0, 12) } }, function () {
       // kartu "Serbu lumbung" muncul sendiri sesudah sinematik (sekali, untuk peserta yang sudah ikut barisan); ditangani JdSerbu.html
-      if (!ulang) setTimeout(function () { try { if (window.JDSerbu && JDSerbu.kartuSesudahUmpan) JDSerbu.kartuSesudahUmpan(); } catch (e) { console.warn('[JD]', e); } }, 700);   // layar sinematik baru lepas dari DOM ±450 ms sesudah selesai
+      if (!ulang) { segar(); setTimeout(function () { try { if (window.JDSerbu && JDSerbu.kartuSesudahUmpan) JDSerbu.kartuSesudahUmpan(); } catch (e) { console.warn('[JD]', e); } }, 700); }   // layar sinematik baru lepas dari DOM ±520 ms sesudah selesai
     });
   }
   function putarUsir() {
     var look = null; try { look = state.shipVisual || null; } catch (e) { }
-    tayang({ kind: 'jd_usir', key: null, slides: S2, auto: [4200], intro: 3300, tail: 800, opts: { look: look } });
+    // Satu kalimat 108 karakter: standar subtitel 0,06 dtk per karakter = 6,5 dtk. Suara Jhonpeace terdengar sejak kapal mendekat (1,5 dtk) dan
+    // berakhir bersama gelap penutup adegan (8,0 dtk); sebelumnya 4,2 dtk (0,039 dtk per karakter, terlalu cepat dibaca).
+    tayang({ kind: 'jd_usir', key: null, slides: S2, auto: [6500], intro: 1500, tail: 0, opts: { look: look } });
   }
 
   function usirKey() { return 'mt_jd_usir:' + uname(); }
@@ -184,14 +251,30 @@ var JD = (function () {
   function usirTandai(v) { try { localStorage.setItem(usirKey(), String(v)); } catch (e) { } }
   function cukupKey(s) { return 'mt_jd_cukup:' + uname() + ':' + new Date(Number(s.now) + 7 * 3600000).toISOString().slice(0, 10); }
 
+  /* Syarat tayang: layar judul sudah ditutup, tidak ada layar sinematik / arena / kartu / Gelanggang / perjumpaan di laut.
+   * Modal biasa tidak menghalangi selamanya: tayang() menutupnya sendiri, tetapi pemain diberi 15 dtk menyelesaikan pembaruannya
+   * (mis. sedang mengisi form) kecuali adegan sudah lewat jam server lebih dari itu. */
+  function gelTerbuka() { var g = document.getElementById('gelOv'); return !!(g && g.classList.contains('on')); }
+  var modalSejak = 0;
+  function terhalang() {
+    if (diJudul() || sibuk || adaLayar() || document.querySelector('.jd-arena') || gelTerbuka()) return true;
+    try { if (window.S5Kartu && S5Kartu.aktif && S5Kartu.aktif()) return true; } catch (e) { }
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    if (modalTerbuka()) { if (!modalSejak) modalSejak = Date.now(); return Date.now() - modalSejak < 15000; }
+    modalSejak = 0; return false;
+  }
+
   function cek() {
-    var s = st(); if (!s || sibuk || adaLayar() || modalTerbuka() || !eraKini()) return;
+    var s = st(); if (!s || !eraKini()) return;
+    catatJam();
     try { if (state.s5 && state.s5.dunia === 'seberang') return; } catch (e) { }       // Asgard tidak terkena
-    try { if (state.voyage && state.voyage.encounterPending) return; } catch (e) { }
-    if (s.cine && s.cine.muncul && Number(s.now) >= Number(s.cine.muncul) && !sudah('muncul')) { putarMuncul(false); return; }
-    var um = s.cine && s.cine.umpan;
-    if (um && Number(um.at) > 0 && Number(s.now) >= Number(um.at) && !sudah('umpan')) { putarUmpan(false); return; }
-    var u = Number(s.usirAt) || 0;
+    var sekarang = Number(s.now) || srvNow();
+    var um = s.cine && s.cine.umpan, u = Number(s.usirAt) || 0;
+    var jatuhTempo = (s.cine && s.cine.muncul && sekarang >= Number(s.cine.muncul) && !sudah('muncul')) ||
+      (um && Number(um.at) > 0 && sekarang >= Number(um.at) && !sudah('umpan')) || (u > 0 && u > usirTerlihat());
+    if (jatuhTempo && terhalang()) { tahan(); return; }                                // ditunda, bukan dibuang: dicek ulang tiap 0,5 dtk
+    if (s.cine && s.cine.muncul && sekarang >= Number(s.cine.muncul) && !sudah('muncul')) { putarMuncul(false); return; }
+    if (um && Number(um.at) > 0 && sekarang >= Number(um.at) && !sudah('umpan')) { putarUmpan(false); return; }
     if (u > 0 && u > usirTerlihat()) { usirTandai(u); putarUsir(); return; }
     if (s.cukup) {                                                                       // pagar harian tercapai: satu baris, tanpa angka
       var k = cukupKey(s), ada = false;
@@ -199,8 +282,30 @@ var JD = (function () {
       if (!ada && typeof showToast === 'function') showToast('Layar hitam menjauh. Hari ini cukup.');
     }
   }
-  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[JD]', e); } });
 
-  return { st: st, gosip: gosipKota, putarMuncul: putarMuncul, putarUsir: putarUsir, putarUmpan: putarUmpan, tayang: tayang, sudah: sudah, tandai: tandai, sibuk: function () { return sibuk; }, uname: uname };
+  /* ---------- pemicu tepat waktu (jam server) ---------- */
+  var tahanT = 0, jamT = 0, coba = {}, hitungSegar = 0, terApply = 0;
+  function tahan() { if (tahanT) return; tahanT = setTimeout(function () { tahanT = 0; try { cek(); } catch (e) { console.warn('[JD]', e); } }, 500); }
+  // state.jd.tunggu = jam server (ms) pemicu berikutnya (migrasi 0188). Klien memuat ulang data tepat di jam itu, jadi pemain yang sedang
+  // diam di pelabuhan pun menerima adegan tepat waktu; sebelumnya data hanya dimuat ulang saat pemain bertindak.
+  function jadwalSegar() {
+    clearInterval(jamT); jamT = 0;
+    var s = st(); if (!s || !(Number(s.tunggu) > 0)) return;
+    var t = Number(s.tunggu);
+    jamT = setInterval(function () {
+      if (document.hidden) return;
+      var sisa = t - srvNow();
+      if (sisa < 25000 && sinkronUntuk !== t) sinkron(t);                           // dekat jam pemicu: ukur jam server dengan tepat
+      if (sisa > -150) return;
+      var n = coba[t] || 0, now = Date.now();
+      if (n >= 6) { clearInterval(jamT); jamT = 0; return; }                          // server belum menggeser jadwal: berhenti (jangan menghujani server)
+      if (n && (now - hitungSegar < 1500 || (terApply < hitungSegar && now - hitungSegar < 8000))) return;   // tunggu muatan sebelumnya tiba; ulangi paling cepat tiap 1,5 dtk
+      coba[t] = n + 1; hitungSegar = now; segar();
+    }, 500);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { try { jadwalSegar(); cek(); } catch (e) { } } });
+  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { try { terApply = Date.now(); catatJam(); cek(); jadwalSegar(); } catch (e) { console.warn('[JD]', e); } });
+
+  return { st: st, gosip: gosipKota, putarMuncul: putarMuncul, putarUsir: putarUsir, putarUmpan: putarUmpan, tayang: tayang, sudah: sudah, tandai: tandai, sibuk: function () { return sibuk; }, uname: uname, diJudul: diJudul, srvNow: srvNow, setelahJudul: setelahJudul, segar: segar, terhalang: terhalang };
 })();
 </script>

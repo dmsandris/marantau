@@ -74,7 +74,9 @@ var JDAkhir = (function () {
   }
 
   /* ---------- pemutar sinematik (pola S5: jam adegan menggerakkan subtitel dan akhir adegan) ---------- */
-  // o: { kind, opts, cap: [[detik, html]], tot: detik (cadangan bila adegan tak menggambar), key, done }
+  // o: { kind, opts, cap: [[detik, html]], tot: detik (cadangan bila adegan tak menggambar), key, done,
+  //      dari: overlay adegan sebelumnya (tetap menutup layar sampai overlay ini terlihat penuh, lalu dilepas: larut 0,5 dtk tanpa kilasan layar game),
+  //      sambung: function(ov) -> true bila adegan berikutnya sudah dimulai langsung di atas overlay ini (done tidak dipanggil) }
   function main(o) {
     var finished = false, timers = [], ivs = [], t0 = Date.now(), dariAdegan = false, capI = 0, usai = false;
     sedang = true; try { closeModal(); } catch (e) { }
@@ -103,12 +105,18 @@ var JDAkhir = (function () {
       document.removeEventListener('keydown', kd); timers.forEach(clearTimeout); ivs.forEach(clearInterval);
       if (o.key && !watchdog) tandai(o.key);
       try { stop(); } catch (e) { }
-      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      var langsung = false;
+      if (o.sambung && !watchdog) {
+        try { if (capBox) capBox.style.opacity = '0'; skip.style.display = 'none'; langsung = !!o.sambung(ov); } catch (e) { console.warn('[JDA] sambung', e); langsung = false; }
+      }
+      if (langsung) { return; }                                                            // overlay ini dilepas oleh adegan berikutnya setelah ia tampil penuh
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 520);
       setTimeout(function () { if (o.done) { try { o.done(); } catch (e) { console.warn('[JDA]', e); } } }, 320);
     }
     skip.onclick = function () { selesai(false); };
     timers.push(setTimeout(function () { skip.classList.add('on'); }, 1000));
     requestAnimationFrame(function () { ov.classList.add('show'); });
+    if (o.dari) setTimeout(function () { try { o.dari.remove(); } catch (e) { } }, 560);     // 0,5 dtk larut + sedikit jeda; overlay lama sudah tertutup penuh oleh yang baru
     timers.push(setTimeout(function () { selesai(true); }, (o.tot + 12) * 1000));                 // penjaga waktu
   }
 
@@ -167,18 +175,24 @@ var JDAkhir = (function () {
     try { tambah(s.cine && s.cine.umpan && s.cine.umpan.nama); ((s.cine && s.cine.genderang) || []).forEach(function (g) { tambah(g.nama); }); } catch (e) { }
     return out;
   }
-  function putarKalah(ulang, done) {
-    main({ kind: 'jd_kalah', tot: 33, key: ulang ? null : 'kalah', cap: CAP7, opts: { nama: namaSekitar(), look: look() }, done: done });
+  // Rantai otomatis S7 -> S8: Dinding Nama dimuat selagi S7 berjalan, lalu S8 mulai tepat saat S7 usai dan larut 0,5 dtk di atas overlay S7
+  // (dahulu: layar game tampak ±1,5 dtk di antara keduanya, karena S8 baru memuat datanya setelah S7 ditutup). `akhir` = dipanggil setelah S8 usai.
+  function putarKalah(ulang, done, akhir) {
+    var dnd = null;
+    if (!ulang && akhir) call(['dinding'], function (r) { dnd = r; }, function () { dnd = null; });
+    main({ kind: 'jd_kalah', tot: 33, key: ulang ? null : 'kalah', cap: CAP7, opts: { nama: namaSekitar(), look: look() }, done: done,
+      sambung: (!ulang && akhir) ? function (ov) { if (!dnd) return false; mainDinding(false, dnd, akhir, ov); return true; } : null });
   }
 
   /* ---------- S8 · Dinding Nama ---------- */
   var CAP8 = [[12, '<p>Mas Bhims. Pelaut.</p>'], [15, '']];
+  function mainDinding(ulang, r, done, dari) {
+    var daftar = (r.nama || []).slice(0, 300), saya = r.saya || '';
+    main({ kind: 'jd_dinding', tot: 15 + Math.min(40, Math.max(10, daftar.length * 0.45)) + 2.6, key: ulang ? null : 'dinding', cap: CAP8,
+      opts: { nama: daftar, saya: saya, look: look() }, done: done, dari: dari });
+  }
   function putarDinding(ulang, done) {
-    call(['dinding'], function (r) {
-      var daftar = (r.nama || []).slice(0, 300), saya = r.saya || '';
-      main({ kind: 'jd_dinding', tot: 15 + Math.min(40, Math.max(10, daftar.length * 0.45)) + 2.6, key: ulang ? null : 'dinding', cap: CAP8,
-        opts: { nama: daftar, saya: saya, look: look() }, done: done });
-    }, function (m) { showToast(m, 'error'); if (done) done(); });
+    call(['dinding'], function (r) { mainDinding(ulang, r, done, null); }, function (m) { showToast(m, 'error'); if (done) done(); });
   }
 
   /* ---------- tamat ---------- */
@@ -217,6 +231,7 @@ var JDAkhir = (function () {
 
   /* ---------- pemicu ---------- */
   function layak(s, q) { return !!q.peserta || (Number(s.now) - Number(s.cine.selesai)) < DUA_EMPAT_JAM; }
+  function akhirRantai() { jalan = false; tamat(); segar(); cekLagi(); }
   function cek() {
     if (jalan) return false;
     var s = s_(); if (!s || s.fase !== 'selesai' || !s.cine || !s.cine.selesai || !eraKini()) return false;
@@ -225,10 +240,10 @@ var JDAkhir = (function () {
     var lay = layak(s, q);
     if (!lay) { tandai('kalah'); tandai('dinding'); }                                      // terlalu lama berlalu dan bukan peserta: tinggal Kenangan
     else if (!sudah('kalah')) {
-      jalan = true; putarKalah(false, function () { putarDinding(false, function () { jalan = false; tamat(); segar(); cekLagi(); }); });
+      jalan = true; putarKalah(false, function () { putarDinding(false, akhirRantai); }, akhirRantai);
       return true;
     } else if (!sudah('dinding')) {
-      jalan = true; putarDinding(false, function () { jalan = false; tamat(); segar(); cekLagi(); });
+      jalan = true; putarDinding(false, akhirRantai);
       return true;
     }
     tamat();
