@@ -93,6 +93,7 @@ var JDB3 = (function () {
   function tglWib(ms) { return new Date(Number(ms) + 7 * 3600000).toISOString().slice(0, 10); }
   function panelSendiri() { var c = document.getElementById('modalContent'); return !!(c && c.querySelector('.jd3-panel') && !c.querySelector('.s5k')); }
   function sibuk() {
+    try { if (JD.diJudul && JD.diJudul()) return true; } catch (e) { }                // masih di layar judul: adegan tertutup di bawahnya dan ditandai "sudah dilihat"; tunggu PLAY
     if ((modalTerbuka() && !panelSendiri()) || document.querySelector('.qt-cine') || document.querySelector('.jd-arena') || S5Kartu.aktif() || sedangTarik) return true;
     try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
     try { if (JD.sibuk && JD.sibuk()) return true; } catch (e) { }
@@ -325,7 +326,7 @@ var JDB3 = (function () {
       document.removeEventListener('keydown', kd); timers.forEach(clearTimeout); ivs.forEach(clearInterval);
       if (interaktif && !wd && g.mulai) tandai('gerbang_' + g.mulai);
       try { stop(); } catch (e) { }
-      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 450);
+      ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 520);
       if (interaktif) setTimeout(segar, 600);
     }
     skip.onclick = function () { selesai(); };
@@ -348,15 +349,26 @@ var JDB3 = (function () {
     tarikGerbang(false); return true;
   }
 
-  /* ---------- pemantau: state segar + jendela Gerbang ---------- */
-  var nunggu = 0;
+  /* ---------- pemantau: state segar + jendela Gerbang + titik genderang ---------- */
+  var nunggu = 0, GAP_TITIK = 45000;
+  // titik 75/50/25 sudah terlewat di server tetapi belum ada di state klien? (pemain yang diam di pelabuhan tidak memuat ulang data sendiri)
+  function titikBaru(s2) {
+    var ada = ((s2.cine && s2.cine.genderang) || []).map(function (e) { return e.b; });
+    return Number(s2.col) > 0 && [75, 50, 25].some(function (b) { return s2.col <= b && ada.indexOf(b) < 0 && !sudah('genderang_' + b); });
+  }
   function pantau() {
     var s = s_(), q = q_(), g = s && s.gerbang;
     clearTimeout(nunggu);
-    if (!aktif() || !q || !q.peserta || q.step < 8 || !g || g.selesai || !g.jadwal) return;
-    var sisa = Number(g.buka ? 0 : (g.mulai || g.jadwal) - srvNow());
-    // jauh dari jadwal: tidak perlu menanya server; dekat / sedang buka: tanya status tiap 6 dtk (server membuka jendela secara malas)
-    var gap = g.buka ? 6000 : sisa < 120000 ? 6000 : Math.min(60000, Math.max(6000, sisa - 100000));
+    if (!aktif() || !s) return;
+    var gerbangAda = !!(q && q.peserta && q.step >= 8 && g && !g.selesai && g.jadwal);
+    var titikAda = s.col != null && Number(s.col) > 0 && !s.colBeku;
+    if (!gerbangAda && !titikAda) return;
+    var gap = GAP_TITIK;
+    if (gerbangAda) {
+      var sisa = Number(g.buka ? 0 : (g.mulai || g.jadwal) - srvNow());
+      // jauh dari jadwal: tidak perlu menanya server; dekat / sedang buka: tanya status tiap 6 dtk (server membuka jendela secara malas)
+      gap = Math.min(gap, g.buka ? 6000 : sisa < 120000 ? 6000 : Math.min(60000, Math.max(6000, sisa - 100000)));
+    }
     nunggu = setTimeout(function () {
       if (document.hidden) { pantau(); return; }
       call(['status'], function (r) {
@@ -364,19 +376,33 @@ var JDB3 = (function () {
         if (r.now) skew = Number(r.now) - Date.now();
         if (r.gerbang) s2.gerbang = r.gerbang;
         if (r.col != null) { s2.col = Number(r.col); s2.colBeku = Number(r.col) === 0; }
+        if (titikBaru(s2)) { segar(); return; }                                    // data lengkap (nama kapal dan jam titik) ikut dimuat; applyFreshState_ memicu adegan lalu memantau lagi
         try { cekGerbang(); } catch (e) { }
         pantau();
       }, function () { pantau(); });
     }, gap);
   }
-  wrap_('applyFreshState_', function () {
+  // Ada adegan / jendela yang sudah jatuh tempo tetapi tertahan (layar judul, kartu, adegan lain)? Dicek ulang tiap 1 dtk, tidak dibuang.
+  function tertunda() {
+    var s = s_(), q = q_(), g = s && s.gerbang; if (!s) return false;
+    var now = Number(s.now) || srvNow();
+    if (((s.cine && s.cine.genderang) || []).some(function (e) { return now >= Number(e.at) && !sudah('genderang_' + e.b) && now - Number(e.at) <= DUA_BELAS_JAM; })) return true;
+    return !!(g && g.buka && !g.selesai && q && q.peserta && q.step >= 8 && !sudah('gerbang_' + g.mulai) && Number(g.akhir) - srvNow() >= 24000);
+  }
+  var ulangT = 0;
+  function periksa() {
     try {
       var s = s_(); if (s && s.now) skew = Number(s.now) - Date.now();
-      if (!aktif() || sibuk()) { pantau(); return; }
+      if (!aktif()) { pantau(); return; }
+      if (sibuk()) {
+        if (tertunda() && !ulangT) ulangT = setTimeout(function () { ulangT = 0; periksa(); }, 1000);
+        pantau(); return;
+      }
       if (!cekGenderang()) cekGerbang();
       pantau();
     } catch (e) { console.warn('[JDB3]', e); }
-  });
+  }
+  wrap_('applyFreshState_', periksa);
   wrap_('setModal_', function () {
     try {
       if (currentPanel === 'tasks' && cid() === 'toogood') misiToogood();
