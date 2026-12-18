@@ -148,20 +148,42 @@ var JDSerbu = (function () {
     var svg = ''; try { svg = ap ? MTFace.svg(ap, { bgColors: ['#3a2a1a', '#140e08'] }) : ''; } catch (e) { }
     return { nama: 'K-11', gelar: 'Unit Kafe · Marie Regal', wajah: svg };
   }
+  function diJudul() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }
   function sibuk() {
-    if (modalTerbuka() || document.querySelector('.qt-cine') || document.querySelector('.jd-arena') || (window.S5Kartu && S5Kartu.aktif())) return true;
+    if (diJudul() || modalTerbuka() || document.querySelector('.qt-cine') || document.querySelector('.jd-arena') || (window.S5Kartu && S5Kartu.aktif())) return true;
     try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    try { if (window.JD && JD.sibuk && JD.sibuk()) return true; } catch (e) { }
     return false;
   }
   function pilih() { var w = bukaModal('Lumbung terapung', 'Pilih sasaranmu'); if (w && !blok(w)) w.remove(); }
+  // Jawaban: 'tidak' = tak berlaku (bukan peserta, sudah dilihat, lumbung sudah putus, Malam Umpan belum ditonton),
+  // 'tahan' = berlaku tetapi belum bisa tampil (kapal berlayar, layar lain terbuka, layar judul), 'buka' = tampil sekarang.
   function kartuSesudahUmpan() {
     var s = s_(), q = q_();
-    if (!s || !q || !q.peserta || q.step < 3 || s.putus || !s.lumbung || !docked() || !eraKini() || sudah('serbuawal')) return;
-    if (sibuk() || !window.S5Kartu) return;
-    var w = bukaModal('Kabar lewat pelikan', ''); if (!w) return;
+    if (!s || !q || !q.peserta || q.step < 3 || s.putus || !s.lumbung || !eraKini() || sudah('serbuawal')) return 'tidak';
+    try { if (window.JD && JD.sudah && !JD.sudah('umpan')) return 'tidak'; } catch (e) { }      // S3 dulu; sesudah S3 kartu dicoba lagi
+    if (!docked() || sibuk() || !window.S5Kartu) return 'tahan';
+    var w = bukaModal('Kabar lewat pelikan', ''); if (!w) return 'tahan';
     S5Kartu.buka({ id: 'jd-serbu-awal', host: w, tokoh: tK11(), halaman: KARTU, petunjuk: 'Tiga lumbung terapung terbuka di laut. Putus semuanya.', tutup: true,
       aksi: { label: 'Serbu lumbung', fn: function () { tandai('serbuawal'); pilih(); } }, onTutup: function () { tandai('serbuawal'); } });
+    return 'buka';
   }
+  // Kartu tidak boleh hilang: sesudah S3 dicoba tiap 1 dtk (maks 30 dtk); selanjutnya tiap keadaan segar dimuat (mis. sesudah merapat).
+  var k11Tim = null;
+  function k11Coba(n) {
+    if (k11Tim) { clearTimeout(k11Tim); k11Tim = null; }
+    var r = 'tidak'; try { r = kartuSesudahUmpan(); } catch (e) { console.warn('[JDSerbu]', e); }
+    if (r === 'tahan' && n > 0) k11Tim = setTimeout(function () { k11Coba(n - 1); }, 1000);
+  }
+  // Keadaan segar pertama biasanya tiba selagi layar judul masih tampil: tunggu sampai PLAY ditekan, lalu coba tanpa jeda.
+  var k11Judul = false;
+  function k11Pantau() {
+    var r = kartuSesudahUmpan();
+    if (r === 'tahan' && diJudul() && !k11Judul && window.JD && JD.setelahJudul) {
+      k11Judul = true; JD.setelahJudul(function () { k11Judul = false; k11Coba(30); });
+    }
+  }
+  wrap_('applyFreshState_', function () { try { k11Pantau(); } catch (e) { console.warn('[JDSerbu]', e); } });
 
   /* ---------- mulai serbuan ---------- */
   var sedang = false;
@@ -406,6 +428,6 @@ var JDSerbu = (function () {
     muat();
   }
 
-  return { dekor: dekor, kartuSesudahUmpan: kartuSesudahUmpan, papan: papan, pilih: pilih, mulai: mulai, bukaModal: bukaModal, host: host, call: call, esc: esc };
+  return { dekor: dekor, kartuSesudahUmpan: kartuSesudahUmpan, k11Coba: k11Coba, papan: papan, pilih: pilih, mulai: mulai, bukaModal: bukaModal, host: host, call: call, esc: esc };
 })();
 </script>
