@@ -30,6 +30,7 @@ const { Q: AUD, J: JEJAK } = require('./audit');
 const ILU = require('./iluminaty');
 const KAS = require('./kasino');
 const KEDAI = require('./kedai');
+const REKAP = require('./rekap');
 const ALIRAN = require('./aliran');
 const SETTINGS = require('./settings');
 const PENJAGA = require('./penjaga');
@@ -435,6 +436,25 @@ function kedaiData(force) {
     return { at: now(), errors, ...out, ringkas: out.ringkas ? out.ringkas[0] : null, beredar: out.beredar ? out.beredar[0] : null };
   }, force);
 }
+// ---------- Rekap Pelayaran: lihat dan ekspor (hanya baca; semua dari game.rekap_snapshot / rekap_global) ----------
+function rekapData(force) {
+  return cached('rekap', 20e3, async () => {
+    const { out, errors } = await parts({ ringkas: REKAP.Q.ringkas, config: REKAP.Q.config, hof: REKAP.Q.hof, daftar: REKAP.Q.daftar });
+    return { at: now(), errors, ...out, ringkas: out.ringkas ? out.ringkas[0] : null };
+  }, force);
+}
+// Ekspor selalu segar (tanpa cache) dan gagal utuh bila satu query gagal, supaya berkas tidak pernah terpotong diam-diam.
+async function rekapEkspor(jenis) {
+  const perlu = { kapten: ['daftar'], hof: ['hof'], arsip: ['arsip', 'arsipGlobal'] }[jenis];
+  if (!perlu) return null;
+  const map = { ringkas: REKAP.Q.ringkas }; perlu.forEach(k => { map[k] = REKAP.Q[k]; });
+  const { out, errors } = await parts(map);
+  const gagal = Object.keys(errors);
+  if (gagal.length) throw new Error('Gagal mengambil data rekap: ' + gagal.map(k => k + ': ' + errors[k]).join('; '));
+  const r = out.ringkas && out.ringkas[0];
+  return REKAP.ekspor(jenis, { ...out, tahun: r && r.tahun, dibuat: new Date().toISOString() });
+}
+
 function kedaiTribun() {
   return { cfg: kedai.get(), berkas: kedai.berkas(), item: Object.entries(KEDAI.ITEMS).map(([id, d]) => ({ id, nama: d.nama, a: d.a, b: d.b })), maks: { bytes: KEDAI.MAX_PNG, sisi: KEDAI.MAX_DIM }, api: ENV.OPS_API_DOMAIN || '' };
 }
@@ -960,7 +980,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFile(res, 'index.html', 'text/html; charset=utf-8');
     if (req.method === 'GET' && p === '/app.js') return sendFile(res, 'app.js', 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/(app|tokens|base)\.css$/.test(p)) return sendFile(res, p.slice(1), 'text/css; charset=utf-8');
-    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino|kedai|sanksi)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && /^\/(ekonomi|audit|iluminaty|penjaga|ringkas|kasino|kedai|sanksi|rekap)\.js$/.test(p)) return sendFile(res, p.slice(1), 'text/javascript; charset=utf-8');
     if (req.method === 'GET' && /^\/fonts\/[a-z0-9-]+\.woff2$/.test(p)) return sendFile(res, p.slice(1), 'font/woff2', 'public, max-age=31536000, immutable');
     if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, v: VERSION });
     if (MCP_TOKEN && p.startsWith('/mcp/')) {
@@ -1030,6 +1050,16 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/api/audit/jejak') return json(res, 200, await auditJejak(url.searchParams.get('kapten'), url.searchParams.get('jam')));
       if (req.method === 'GET' && p === '/api/kasino') return json(res, 200, await kasinoData(url.searchParams.get('jam'), url.searchParams.get('fresh') === '1'));
       if (req.method === 'GET' && p === '/api/kasino/feed') return json(res, 200, await kasinoFeed(url.searchParams.get('jam'), url.searchParams.get('kapten'), url.searchParams.get('meja'), url.searchParams.get('status')));
+      if (req.method === 'GET' && p === '/api/rekap') return json(res, 200, await rekapData(url.searchParams.get('fresh') === '1'));
+      if (req.method === 'GET' && p === '/api/rekap/ekspor') {
+        const jenis = String(url.searchParams.get('jenis') || '');
+        let e;
+        try { e = await rekapEkspor(jenis); } catch (err) { return json(res, 500, { error: err.message }); }
+        if (!e) return json(res, 400, { error: 'Jenis ekspor tidak dikenal.' });
+        audit(ip, `rekap ekspor ${jenis} ${e.nama} ${e.baris} baris`);
+        res.writeHead(200, { 'Content-Type': e.type, 'Content-Disposition': `attachment; filename="${e.nama}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(e.body);
+      }
       if (req.method === 'GET' && p === '/api/kedai') return json(res, 200, { ...(await kedaiData(url.searchParams.get('fresh') === '1')), tribun: kedaiTribun() });
       if (req.method === 'POST' && p === '/api/kedai/tribun') {
         const b = await readBody(req, 16 * 1024);
