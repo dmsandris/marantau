@@ -64,10 +64,12 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- game.rekap_hitung(pid, cutoff): hanya baca. Tidak pernah melempar galat karena isi log; baris yang tak dikenal dilewati.
+-- game.rekap_hitung_a(pid, cutoff): bagian A (profil, pelayaran, dagang, perbaikan). game.rekap_hitung di bawah hanya meneruskan;
+-- 0202 menggantinya dengan gabungan A + B (tempur, duel, pancing, quest, pacu, aktivitas).
+-- hanya baca. Tidak pernah melempar galat karena isi log; baris yang tak dikenal dilewati.
 -- Deterministik: hanya bergantung pada baris log dengan ts < cutoff, tidak pada jam sekarang.
 -- ---------------------------------------------------------------------
-create or replace function game.rekap_hitung(p_pid uuid, p_cutoff timestamptz default null) returns jsonb
+create or replace function game.rekap_hitung_a(p_pid uuid, p_cutoff timestamptz default null) returns jsonb
 language plpgsql stable as $$
 declare
   v_cut timestamptz := coalesce(p_cutoff, game.rekap_cutoff());
@@ -190,6 +192,16 @@ begin
     'cutoff', v_cut, 'profil', v_profil, 'pelayaran', v_pel, 'dagang', v_dag, 'perbaikan', v_rep);
 end $$;
 
+create or replace function game.rekap_hitung(p_pid uuid, p_cutoff timestamptz default null) returns jsonb
+language sql stable as $$ select game.rekap_hitung_a(p_pid, p_cutoff) $$;
+
+-- Peringkat dan Hall of Fame milik pemain ini dari rekap_global (diisi 0202 saat pembekuan); null bila belum disusun.
+create or replace function game.rekap_global_untuk(p_pid uuid) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('hof', data -> 'hof', 'peringkat', data -> 'peringkat' -> (p_pid::text), 'dihitung', dihitung_at)
+    from game.rekap_global
+   where tahun = coalesce(game.cfg_num('RekapTahun', 2026), 2026)::int $$;
+
 -- ---------------------------------------------------------------------
 -- Status: dipakai klien untuk memutuskan undangan.
 -- auto = Rekap terbuka untuk pemain ini, data sudah beku (lewat cutoff), belum pernah ditawarkan, dan JD sudah selesai
@@ -242,7 +254,8 @@ begin
         on conflict (player_id) do nothing;
       select * into v_s from game.rekap_snapshot where player_id = v_pid;
     end if;
-    return jsonb_build_object('pratinjau', false, 'data', v_s.data, 'dilihat', v_s.dilihat_at is not null, 'lengkap', v_s.lengkap_at is not null);
+    return jsonb_build_object('pratinjau', false, 'data', v_s.data, 'global', game.rekap_global_untuk(v_pid),
+      'dilihat', v_s.dilihat_at is not null, 'lengkap', v_s.lengkap_at is not null);
   end if;
 
   if v_act = 'dilihat' then
