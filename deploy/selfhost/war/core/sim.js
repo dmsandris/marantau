@@ -82,7 +82,8 @@
     function n(v, d, lo, hi) { v = +v; return isFinite(v) ? clamp(v, lo, hi) : d; }
     return {
       hp: n(c.hp, KFG.hp, 100, 20000), dmg: n(c.dmg, KFG.dmg, 1, 2000), vmax: n(c.vmax, KFG.vmax, 10, 120),
-      turn: n(c.turn, KFG.turn, 0.2, 2), reload: n(c.reload, KFG.reload, 0.5, 20), ammo: n(c.ammo, KFG.ammo, 0, 9999) | 0
+      turn: n(c.turn, KFG.turn, 0.2, 2), reload: n(c.reload, KFG.reload, 0.5, 20), ammo: n(c.ammo, KFG.ammo, 0, 9999) | 0,
+      jk: n(c.jk, 1, 0.5, 2)          // pengali jangkauan peluru (Peran War of Captains); laga lain selalu 1
     };
   }
 
@@ -92,6 +93,7 @@
     var lk = 1;                       // kapal AI yang terkena Rantai (sh.lambat > 0 dtk): lebih lambat; kapten tidak pernah terkena
     if (sh.lambat > 0) { lk = EFEK.LAMBAT_K; sh.lambat = sh.lambat > dt ? sh.lambat - dt : 0; }
     if (sh.kacau > 0) sh.kacau = sh.kacau > dt ? sh.kacau - dt : 0;
+    if (sh.kencang > 0) { lk *= sh.kencangK || 1.6; sh.kencang = sh.kencang > dt ? sh.kencang - dt : 0; }   // Layar Angin (War of Captains)
     sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
     var ma = C.ACC * dt, dv = cf.vmax * lk * sh.sail - sh.v;
     sh.v += dv > ma ? ma : dv < -ma ? -ma : dv;
@@ -154,7 +156,7 @@
       S.bullets.push({
         id: S.nextB++, x: sh.x + Math.cos(base) * 10, y: sh.y + Math.sin(base) * 10,
         vx: Math.cos(a) * C.BALL_V + Math.cos(sh.h) * sh.v, vy: Math.sin(a) * C.BALL_V + Math.sin(sh.h) * sh.v,
-        life: C.BALL_LIFE, own: sh.slot, tim: sh.tim, dmg: sh.cfg.dmg
+        life: C.BALL_LIFE * sh.cfg.jk, own: sh.slot, tim: sh.tim, dmg: sh.cfg.dmg
       });
     }
     S.ev.push(['f', sh.slot, sisi]);
@@ -281,6 +283,6 @@
 
   return {
     C: C, PEL: PEL, EFEK: EFEK, KFG: KFG, mulberry32: mulberry32, clamp: clamp, wrap: wrap, ang: ang, bersih: bersih, cfgBersih: cfgBersih,
-    stepShip: stepShip, buat: buat, step: step, potret: potret, bySlot: bySlot
+    stepShip: stepShip, tembak: tembak, buat: buat, step: step, potret: potret, bySlot: bySlot
   };
 });
