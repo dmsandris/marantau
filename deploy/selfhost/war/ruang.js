@@ -68,6 +68,7 @@ class Ruang {
       cfg: sh.cfg, ships: this.meta(), jd: this.infoJd(), wb: this.infoWb()
     };
     if (this.jd && sh.sk) hi.sk = Jd.skInfo(this.S, sh);          // daftar skill HANYA untuk pemiliknya (meta() yang dibagi ke semua tak memuatnya)
+    if (this.wb && sh.sk) hi.sk = Wb.skInfo(this.S, sh);          // Laga Bebas: sama, hanya pemilik
     this.kirim(k, JSON.stringify(hi));
     return true;
   }

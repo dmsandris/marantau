@@ -61,7 +61,7 @@
   function ang(a, b) { return wrap(a - b); }
 
   function pilihJenis(v) { v = +v; return v === 1 ? 1 : v === 2 ? 2 : 0; }
-  function pilihSlot(v) { v = +v; return v === 1 ? 1 : v === 2 ? 2 : v === 3 ? 3 : 0; }
+  function pilihSlot(v) { v = +v; return v === 1 || v === 2 || v === 3 || v === 4 || v === 5 || v === 6 ? v : 0; }
 
   // Masukan dibersihkan: apa pun yang dikirim klien, hasilnya selalu dalam batas.
   function bersih(i) {
@@ -73,7 +73,7 @@
       s: isFinite(s) ? clamp(s, 0, 1) : 0,
       l: !!i.l, r: !!i.r, o: !!i.o,      // o = oper Sorotan (hanya berarti di laga Jhonpeace)
       a: pilihJenis(i.a),                // a = jenis peluru 0 Bola, 1 Rantai, 2 Anggur (hanya berarti bila laga mengizinkan, lihat jd.js)
-      k: pilihSlot(i.k)                  // k = slot skill yang ditekan (1-3, 0 = tidak ada); hanya berarti bila kapten punya skill dan laga mengizinkan (jd.js)
+      k: pilihSlot(i.k)                  // k = slot skill yang ditekan (0 = tidak ada). Laga Jhonpeace: 1-3 skill kitab. Laga Bebas: 1 keahlian Peran, 4-6 skill kitab slot 1-3
     };
   }
 
