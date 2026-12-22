@@ -57,14 +57,14 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // =========================================================================
   // 3. Pratinjau GM: sebelum beku memakai dmg_col (perkiraan)
   // =========================================================================
-  for (const u of K) await peserta(u, { lum: 10, col: u.kb + 1, umpan: true });          // dmg_col sengaja beda dari kb supaya terbedakan
+  for (const u of K) await peserta(u, { lum: 0, col: u.kb + 1, umpan: true });          // dmg_col sengaja beda dari kb supaya terbedakan
   await sql(`update game.jd_global set col_nol_at = null`);
   let pr = await gm.call('api_gmJd', ['hadiah_pratinjau']);
   assert(pr.hadiah && pr.hadiah.beku === false && pr.hadiah.penerima === 5 && pr.hadiah.totalKontribusi === DAFTAR.reduce((a, d) => a + d[1] + 1, 0), 'pratinjau sebelum beku: ' + JSON.stringify(pr.hadiah));
   await H.expectError(() => K[0].call('api_gmJd', ['hadiah_pratinjau']), /khusus GM/);
   await sql(`update game.jd_global set col_nol_at = now()`);
-  for (const u of K) await peserta(u, { lum: 10, col: u.kb + 1, kb: u.kb, umpan: true });
-  await peserta(sejarah, { lum: 5, col: 0, kb: 0 });                                       // ikut, tetapi tak menyerbu Colosseum
+  for (const u of K) await peserta(u, { lum: 0, col: u.kb + 1, kb: u.kb, umpan: true });
+  await peserta(sejarah, { lum: 0, col: 0, kb: 0, umpan: true });                                       // ikut, tetapi tak menyerbu Colosseum
   const SW = BigInt(DAFTAR.reduce((a, d) => a + d[1], 0));
   const bagian = (kb, pool) => (BigInt(pool) * BigInt(kb)) / SW;                           // lantai (semua positif)
 
@@ -88,7 +88,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert((await akhir(luar, 'dinding')).saya === null && (await akhir(nonp, 'dinding')).saya === null, 'bukan peserta Colosseum: saya null');
   assert((await akhir(luar, 'dinding')).n === 6, 'peserta lain melihat Dinding yang sama');
   // dibekukan: pendatang telat tidak menambah dinding
-  await peserta(luar, { lum: 99, col: 99, kb: 99 });
+  await peserta(luar, { lum: 0, col: 99, kb: 99 });
   assert((await akhir(K[0], 'dinding')).n === 6, 'Dinding beku, tak berubah oleh pendatang telat');
   await sql(`delete from game.jd_peserta where player_id = $1`, [luar.id]);
 
@@ -134,7 +134,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await cfg('JdHadiahBobot', '1');
   // penanda ganjil: satu kapten jauh di atas 3x median
   const raksasa = await kapten('jaka', 10, 'Raksasa');
-  await peserta(raksasa, { lum: 1, col: 1000000, kb: 1000000 });
+  await peserta(raksasa, { lum: 0, col: 1000000, kb: 1000000 });
   p2 = (await gm.call('api_gmJd', ['hadiah_pratinjau'])).hadiah;
   assert(p2.penerima === 6 && p2.top[0].kapal === 'Raksasa' && p2.top[0].ganjil === true && p2.top.slice(1).every((x) => x.ganjil === false), 'penanda ganjil pada kapten > 3x median: ' + JSON.stringify(p2.top.map((x) => [x.kapal, x.ganjil])));
   await sql(`delete from game.jd_peserta where player_id = $1`, [raksasa.id]);
