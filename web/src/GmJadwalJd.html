@@ -1,4 +1,4 @@
-<!-- Panel GM: Jadwal Murka JD - geser S1, tombol Bab 1, Bab 2, Malam Umpan, Bobby, dan akhir event. Server: api_gmJd (0192). -->
+<!-- Panel GM: Jadwal Murka JD - geser S1, tombol Bab 1, Bab 2, Malam Umpan, Bobby, dan akhir event, serta pembagian penutup. Server: api_gmJd (0192). -->
 <style>
   #mtGmPanel .gmj-row { display: grid; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(79,51,30,.3); background: rgba(255,255,255,.35); }
   #mtGmPanel .gmj-row b { font-family: var(--font-title, Georgia, serif); font-size: 13px; }
@@ -50,7 +50,7 @@
     });
     var s = $('gmjSum'); if (s) s.textContent = '';
   }
-  function load() { rpc(['jadwal']).then(function (x) { D = x; paint(); msg(''); }, function (e) { msg(e.message, true); }); }
+  function load() { rpc(['jadwal']).then(function (x) { D = x; paint(); msg(''); if ($('gmpnSt')) pnStatus(x.hadiahOn); }, function (e) { msg(e.message, true); }); }
   function ubah(k) {
     var b = baris(k), i = $('gmjIn-' + k); if (!b || !i) return;
     var v = String(i.value || '');
@@ -72,6 +72,52 @@
       $('gmbyMsg').textContent = '';
     }, function (e) { $('gmbyMsg').textContent = e.message; });
   }
+  // ---- Penutup Murka JD: pratinjau pembagian + sakelar. Isinya dibuat hanya saat GM membuka panel. ----
+  var PN = null, yakin = false;   // PN = jawaban pratinjau terakhir; yakin = menunggu ketukan kedua
+  function ang(n) { return Math.round(Number(n) || 0).toLocaleString('id-ID'); }
+  function el(tag, cls, teks) { var e = document.createElement(tag); if (cls) e.className = cls; if (teks !== undefined) e.textContent = teks; return e; }
+  function pnMsg(t, err) { var m = $('gmpnMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function pnStatus(on) {
+    PN = PN || {}; PN.on = !!on; yakin = false;
+    $('gmpnSt').textContent = 'Hadiah: ' + (on ? 'MENYALA' : 'mati');
+    $('gmpnOn').textContent = on ? 'Matikan hadiah' : 'Nyalakan hadiah';
+    $('gmpnOn').disabled = !on && !PN.h;   // menyalakan hanya sesudah melihat pratinjau
+  }
+  function pnLukis(h) {
+    var box = $('gmpnList'); box.textContent = '';
+    var r = el('div', 'gmj-row');
+    r.appendChild(el('b', '', h.penerima + ' kapten menerima'));
+    r.appendChild(el('div', 'gmj-now', 'Kolam: ' + ang(h.kolamGold) + ' emas · ' + ang(h.kolamKeping) + ' keping'));
+    r.appendChild(el('div', 'gmj-now', 'Terbagi: ' + ang(h.sumGold) + ' emas · ' + ang(h.sumKeping) + ' keping · tengah ' + ang(h.median) + ' emas'));
+    r.appendChild(el('div', 'gmj-now', h.beku ? 'Angka sudah dibekukan (final).' : 'BELUM final: angka masih berubah selama pertempuran berjalan.'));
+    box.appendChild(r);
+    (h.top || []).forEach(function (x, i) {
+      var b = el('div', 'gmj-row');
+      b.appendChild(el('b', '', (i + 1) + '. ' + x.kapten + ' · ' + x.kapal));
+      b.appendChild(el('div', 'gmj-now', ang(x.gold) + ' emas · ' + ang(x.keping) + ' keping · ' + x.skorPersen + '%' + (x.ganjil ? ' · jauh di atas rata-rata, periksa' : '')));
+      box.appendChild(b);
+    });
+  }
+  function pnLihat() {
+    pnMsg('Menghitung…');
+    rpc(['hadiah_pratinjau']).then(function (x) { PN = { h: x.hadiah }; pnLukis(x.hadiah); pnStatus(x.hadiahOn); pnMsg(''); }, function (e) { pnMsg(e.message, true); });
+  }
+  function pnSakelar() {
+    var nyala = !(PN && PN.on);
+    if (nyala && !yakin) { yakin = true; pnMsg('Sesudah menyala, kapten menerima bagiannya lewat kartu penutup begitu Jhonpeace terusir. Ketuk sekali lagi untuk menyalakan.'); return; }
+    pnMsg('Menyimpan…');
+    rpc(['hadiah_on', nyala ? '1' : '0']).then(function (x) { pnStatus(x.hadiahOn); pnMsg(x.hadiahOn ? 'Hadiah dinyalakan.' : 'Hadiah dimatikan.'); }, function (e) { pnMsg(e.message, true); });
+  }
+  function pnBuka() {
+    var b = $('gmpnBody'); if (!b) return;
+    if (!b.firstChild) {
+      b.innerHTML = '<div class="gmj-note">Lihat pratinjau pembagian dulu, baru nyalakan. Kapten baru menerimanya sesudah Jhonpeace terusir. Matikan tidak menarik yang sudah diterima.</div>' +
+        '<div class="gmj-now" id="gmpnSt"></div><div class="mtp-acts"><button type="button" class="alt" id="gmpnLihat">Pratinjau</button><button type="button" class="alt" id="gmpnOn" disabled>Nyalakan hadiah</button></div>' +
+        '<div class="mtp-msg" id="gmpnMsg" aria-live="polite"></div><div id="gmpnList"></div>';
+      $('gmpnLihat').onclick = pnLihat; $('gmpnOn').onclick = pnSakelar;
+    }
+    yakin = false;   // status sakelar menyusul dari jawaban load() (tanpa panggilan tambahan)
+  }
   function mount() {
     var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('gmjGm')) return;
     var hint = box.querySelector(':scope > .mtp-hint:last-child');
@@ -89,9 +135,12 @@
       '<div class="gmj-now" id="gmbySt"></div><div class="mtp-acts"><button type="button" class="alt" id="gmbyUji">Mode uji</button><button type="button" class="alt" id="gmbyOn">Nyalakan</button></div>' +
       '<div class="mtp-msg" id="gmbyMsg" aria-live="polite"></div>';
     if (hint) box.insertBefore(by, hint); else box.appendChild(by);
+    var pn = document.createElement('div'); pn.id = 'gmpnGm'; pn.setAttribute('data-k', 'penutupjd');
+    pn.innerHTML = '<h4>Penutup Murka JD</h4><div id="gmpnBody"></div>';
+    if (hint) box.insertBefore(pn, hint); else box.appendChild(pn);
     $('gmbyUji').onclick = function () { bay(['uji', BY && BY.uji ? 0 : 1]); };
     $('gmbyOn').onclick = function () { bay(['on', BY && BY.on ? 0 : 1]); };
-    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) { load(); bay(['status']); } });
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) { pnBuka(); load(); bay(['status']); } });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
