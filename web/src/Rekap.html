@@ -1,0 +1,386 @@
+<style>
+  /* ================= Rekap Pelayaran 2026 · pemutar (server: 0200 dan 0202, api_rekap) ================= */
+  .rk-ov { position: fixed; inset: 0; z-index: 9000; background: #05060a; color: #f3e6c4; opacity: 0; transition: opacity .5s ease; overflow: hidden;
+    font-family: var(--font-body, Georgia, serif); -webkit-tap-highlight-color: transparent; user-select: none; }
+  .rk-ov.show { opacity: 1; }
+  .rk-ov.out { opacity: 0; }
+  .rk-stage { position: absolute; inset: 0; }
+  .rk-page { position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; display: flex; flex-direction: column; justify-content: center;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 22px calc(84px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .rk-page.in { opacity: 1; }
+  .rk-page > * { width: 100%; max-width: 560px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+  .rk-t-laut   { background: radial-gradient(120% 90% at 50% 0%, #1b4561 0%, #0a1c2e 55%, #050b14 100%); }
+  .rk-t-emas   { background: radial-gradient(120% 90% at 50% 0%, #5a3f12 0%, #261a08 55%, #0d0903 100%); }
+  .rk-t-badai  { background: radial-gradient(120% 90% at 50% 0%, #35404f 0%, #151b25 55%, #07090d 100%); }
+  .rk-t-malam  { background: radial-gradient(120% 90% at 50% 0%, #2c2557 0%, #120f2a 55%, #06050f 100%); }
+  .rk-t-fajar  { background: radial-gradient(120% 90% at 50% 0%, #7a3b2a 0%, #2c1612 55%, #0e0706 100%); }
+  .rk-eb { font: 600 12px/1.4 var(--font-title, Georgia, serif); letter-spacing: .18em; text-transform: uppercase; color: #e8bf55; margin: 0 0 10px; }
+  .rk-h { font: 400 clamp(30px, 9vw, 44px)/1.08 var(--font-display, var(--font-title, Georgia, serif)); margin: 0 0 14px; color: #fff3d0; text-wrap: balance; }
+  .rk-big { font: 400 clamp(46px, 16vw, 78px)/1 var(--font-display, var(--font-title, Georgia, serif)); color: #ffd978; margin: 4px 0 2px; letter-spacing: .01em; }
+  .rk-unit { font: 600 14px/1.3 var(--font-title, Georgia, serif); letter-spacing: .12em; text-transform: uppercase; color: #cdb98a; margin: 0 0 14px; }
+  .rk-p { font-size: 18px; line-height: 1.5; margin: 0 0 12px; color: #f3e6c4; }
+  .rk-p b { color: #ffd978; font-weight: 600; }
+  .rk-cat { font-size: 13px; line-height: 1.45; color: #b8a77f; margin: 10px 0 0; font-style: italic; }
+  .rk-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+  .rk-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 12px; border-radius: 12px;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(232,191,85,.22); font-size: 17px; line-height: 1.35; }
+  .rk-list li span:last-child { font: 600 15px/1.2 var(--font-title, Georgia, serif); color: #ffd978; white-space: nowrap; text-align: right; }
+  .rk-list li.me { background: rgba(168,58,40,.35); border-color: rgba(232,191,85,.7); }
+  .rk-pil { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 0; }
+  .rk-pil > div { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(232,191,85,.22); }
+  .rk-pil b { display: block; font: 400 28px/1.1 var(--font-display, var(--font-title, Georgia, serif)); color: #ffd978; }
+  .rk-pil small { display: block; margin-top: 2px; font-size: 13px; color: #cdb98a; }
+  .rk-surat { font-size: 18px; line-height: 1.55; }
+  .rk-surat p { margin: 0 0 12px; }
+  .rk-ttd { font: 400 22px/1.2 var(--font-display, var(--font-title, Georgia, serif)); color: #ffd978; margin-top: 6px; }
+  .rk-pra { display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 999px; background: #a83a28; color: #fff3d0; font: 600 11px/1.4 var(--font-title, Georgia, serif); letter-spacing: .14em; }
+  .rk-top { position: absolute; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; gap: 12px; pointer-events: none;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; }
+  .rk-top > * { pointer-events: auto; }
+  .rk-no { font: 600 12px/1 var(--font-title, Georgia, serif); letter-spacing: .16em; color: #cdb98a; }
+  .rk-x { border: 1px solid rgba(232,191,85,.5); background: rgba(0,0,0,.35); color: #f3e6c4; border-radius: 999px; padding: 7px 14px; font: 600 13px/1 var(--font-title, Georgia, serif);
+    cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .rk-x.on { opacity: 1; pointer-events: auto; }
+  .rk-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(0deg, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  .rk-bar button { min-width: 88px; min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font: 600 14px/1 var(--font-title, Georgia, serif);
+    border: 1px solid rgba(232,191,85,.6); background: rgba(0,0,0,.4); color: #f3e6c4; }
+  .rk-bar button.utama { background: #a83a28; border-color: #e8bf55; color: #fff3d0; }
+  .rk-bar button[disabled] { opacity: .3; cursor: default; }
+  .rk-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; max-width: 40vw; }
+  .rk-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(243,230,196,.28); }
+  .rk-dots i.on { background: #ffd978; }
+  .rk-ulang-wrap { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(79,51,30,.3); background: rgba(255,255,255,.35); display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .rk-ulang-wrap b { font-family: var(--font-title, Georgia, serif); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .rk-ov, .rk-page, .rk-x { transition: none; } }
+</style>
+<script>
+/* =====================================================================
+ * Rekap Pelayaran 2026 · bagian murni (tanpa DOM): menyusun halaman dari data server.
+ *   MTRekapIsi.susun({ data, global, tahun, tutup, sejak, kelilingMil, cutoff, pratinjau }) -> [{ id, tema, html }]
+ * Halaman tanpa data disembunyikan (tidak ada kosong atau "0" yang menyesatkan). Data: hasil api_rekap('muat').
+ * ===================================================================== */
+window.MTRekapIsi = (function () {
+  var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function n_(x) { x = Number(x); return isFinite(x) ? x : 0; }
+  function angka(x) { var v = Math.round(n_(x)), neg = v < 0; return (neg ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function desimal(x) { var v = Math.round(n_(x) * 10) / 10, s = String(Math.abs(v)).split('.'); return (v < 0 ? '-' : '') + angka(s[0]) + (s[1] ? ',' + s[1] : ''); }
+  // 'YYYY-MM-DD' -> '5 Oktober 2026'
+  function tanggal(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? (Number(m[3]) + ' ' + BLN[Number(m[2]) - 1] + ' ' + m[1]) : ''; }
+  // cutoff ISO (batas, tidak ikut dihitung) -> tanggal terakhir yang ikut, dalam WIB: '30 Desember 2026'
+  function sampaiTanggal(cutoff) {
+    var ms = Date.parse(cutoff); if (!isFinite(ms)) return '';
+    return tanggal(new Date(ms - 1000 + 7 * 3600000).toISOString().slice(0, 10));
+  }
+  function waktuPacu(ms) { var s = n_(ms) / 1000; return s >= 60 ? Math.floor(s / 60) + ':' + ('0' + (s % 60).toFixed(2)).slice(-5) : s.toFixed(2).replace('.', ',') + ' dtk'; }
+  function meter(mm) { return angka(n_(mm) / 1000) + ' m'; }
+  function sapa(nm) { nm = String(nm || 'Kapten'); return /^kapten\b/i.test(nm) ? esc(nm) : 'Kapten ' + esc(nm); }
+  function li(a, b, me) { return '<li' + (me ? ' class="me"' : '') + '><span>' + esc(a) + '</span><span>' + esc(b) + '</span></li>'; }
+  function pil(b, k) { return '<div><b>' + esc(b) + '</b><small>' + esc(k) + '</small></div>'; }
+  function hal(eb, judul, isi, cat) {
+    return '<p class="rk-eb">' + esc(eb) + '</p>' + (judul ? '<h2 class="rk-h">' + judul + '</h2>' : '') + isi + (cat ? '<p class="rk-cat">' + cat + '</p>' : '');
+  }
+  var PER = {
+    jarak: 'Pelaut terjauh', nolife: 'Jam di geladak', kas: 'Selisih kas dagang', tambat: 'Rajin ke galangan', taruhan: 'Taruhan duel terbesar'
+  };
+  var HOF = {
+    jarak: ['Pelaut Terjauh', function (x) { return desimal(x) + ' mil'; }],
+    nolife: ['Si Paling No Life', function (x) { return angka(x) + ' jam di geladak'; }],
+    kas: ['Pedagang TooGood', function (x) { return (n_(x) >= 0 ? '+' : '') + angka(x) + ' gold'; }],
+    tambat: ['Paling Rajin Tambat', function (x) { return angka(x) + ' perbaikan'; }],
+    taruhan: ['Paling Berani Bertaruh', function (x) { return angka(x) + ' gold'; }]
+  };
+  var HOF_URUT = ['nolife', 'jarak', 'kas', 'tambat', 'taruhan'];
+
+  function susun(o) {
+    o = o || {}; var d = o.data || {}, g = o.global || null, hs = [];
+    var pf = d.profil || {}, pl = d.pelayaran || {}, dg = d.dagang || {}, pb = d.perbaikan || {}, tp = d.tempur || {}, du = d.duel || {}, pc = d.pancing || {},
+      qs = d.quest || {}, pa = d.pacu || [], ak = d.aktivitas || {};
+    var sampai = sampaiTanggal(o.cutoff || d.cutoff), tahun = o.tahun || d.tahun || 2026, sejak = o.sejak || '';
+    var pra = o.pratinjau ? '<span class="rk-pra">PRATINJAU · data sampai saat ini</span>' : '';
+    var logSejak = sejak ? 'Log jual-beli, perbaikan, dan pancing baru tercatat sejak ' + esc(sejak) + '.' : '';
+    function tambah(id, tema, html) { hs.push({ id: id, tema: tema, html: html }); }
+
+    tambah('sampul', 'laut', pra + hal('Catatan Syahbandar ' + tahun, 'Satu Tahun Membelah Ombak',
+      '<p class="rk-p"><b>' + sapa(pf.nama) + '</b>' + (pf.kapal ? ', nakhoda <b>' + esc(pf.kapal) + '</b>' : '') + '.</p>' +
+      '<p class="rk-p">Berlayar sejak <b>' + esc(tanggal(pf.mulai)) + '</b>, dan hadir di geladak pada <b>' + angka(pf.hariAktif) + ' hari</b> berbeda.</p>',
+      sampai ? 'Data sampai ' + esc(sampai) + '.' : ''));
+
+    if (n_(pl.berlayar) > 0) {
+      var kel = n_(o.kelilingMil) > 0 && n_(pl.jarak) > 0 ? '<p class="rk-p">Setara <b>' + desimal(n_(pl.jarak) / n_(o.kelilingMil)) + ' kali</b> keliling Nusantara.</p>' : '';
+      tambah('pelayaran', 'laut', hal('Kompas dan Haluan', '', '<div class="rk-big">' + angka(pl.berlayar) + '</div><div class="rk-unit">kali layar dinaikkan</div>' +
+        '<div class="rk-pil">' + pil(desimal(pl.jarak), 'mil ditempuh') + pil(angka(pl.mendarat), 'kali merapat') + pil(angka(pl.kotaUnik), 'dermaga berbeda') + '</div>' + kel));
+    }
+    if (pl.kotaTeratas && pl.kotaTeratas.length) {
+      tambah('dermaga', 'laut', hal('Dermaga Langganan', 'Tempat Kapalmu Paling Sering Merapat',
+        '<ul class="rk-list">' + pl.kotaTeratas.map(function (k, i) { return li((i + 1) + '. ' + k.kota, angka(k.n) + ' kali'); }).join('') + '</ul>'));
+    }
+    if (pl.terjauh || pl.hariTersibuk) {
+      var j = '';
+      if (pl.terjauh) j += '<p class="rk-p">Pelayaran terjauhmu: <b>' + esc(pl.terjauh.dari) + '</b> menuju <b>' + esc(pl.terjauh.ke) + '</b>, sejauh <b>' + desimal(pl.terjauh.jarak) + ' mil</b>.</p>';
+      if (pl.hariTersibuk) j += '<p class="rk-p">Hari tersibukmu: <b>' + esc(tanggal(pl.hariTersibuk.tanggal)) + '</b>, dengan <b>' + angka(pl.hariTersibuk.n) + ' pelayaran</b>.</p>';
+      tambah('jejak', 'fajar', hal('Jejak Haluan', 'Jarak dan Hari yang Tak Terlupa', j));
+    }
+    if (n_(pb.n) > 0) {
+      var kp = (pb.kotaTeratas || []).map(function (k) { return li(k.kota, angka(k.n) + ' kali · ' + angka(k.emas) + ' gold'); }).join('');
+      tambah('galangan', 'badai', hal('Galangan dan Tukang Kayu', 'Lambung yang Tetap Utuh',
+        '<div class="rk-big">' + angka(pb.n) + '</div><div class="rk-unit">kali kapal diperbaiki</div><p class="rk-p">Total biaya <b>' + angka(pb.emas) + ' gold</b>.</p>' +
+        (kp ? '<ul class="rk-list">' + kp + '</ul>' : ''), logSejak));
+    }
+    var dn = n_(dg.beli && dg.beli.n) + n_(dg.jual && dg.jual.n);
+    if (dn > 0) {
+      var sk = n_(dg.selisihKas);
+      tambah('dagang', 'emas', hal('Neraca Dagang', 'Keluar Masuk Peti Emas',
+        '<div class="rk-pil">' + pil(angka(dg.beli && dg.beli.emas), 'gold dibelanjakan (' + angka(dg.beli && dg.beli.n) + ' transaksi)') +
+        pil(angka(dg.jual && dg.jual.emas), 'gold diterima (' + angka(dg.jual && dg.jual.n) + ' transaksi)') + '</div>' +
+        '<div class="rk-big">' + (sk >= 0 ? '+' : '') + angka(sk) + '</div><div class="rk-unit">gold selisih kas dagang</div>',
+        'Selisih kas = uang jual dikurangi uang beli. Ini belum laba: log tidak mencatat harga modal barang yang kamu jual.' + (logSejak ? ' ' + logSejak : '')));
+    }
+    if (dg.barangTeratas && dg.barangTeratas.length) {
+      tambah('barang', 'emas', hal('Komoditas Andalan', 'Barang yang Paling Sering Lewat Tanganmu',
+        '<ul class="rk-list">' + dg.barangTeratas.map(function (b, i) { return li((i + 1) + '. ' + b.barang, angka(b.unit) + ' unit'); }).join('') + '</ul>', logSejak));
+    }
+    if (n_(tp.pertemuan) > 0) {
+      tambah('tempur', 'badai', hal('Dentuman Meriam', 'Laut Tidak Selalu Ramah',
+        '<div class="rk-big">' + angka(tp.menang) + '</div><div class="rk-unit">pertempuran dimenangkan dari ' + angka(tp.pertemuan) + ' pertemuan</div>' +
+        '<div class="rk-pil">' + pil(angka(tp.tenggelam), 'kali tenggelam') + pil(angka(tp.kabur), 'kali kabur') + pil(angka(tp.damai), 'diselesaikan damai') +
+        pil(angka(tp.jarahan), 'gold jarahan dari puing') + '</div>'));
+    }
+    if (n_(du.n) > 0) {
+      var rinci = [];
+      if (du.dadu && du.dadu.n) rinci.push(li('Duel dadu', angka(du.dadu.menang) + ' menang dari ' + angka(du.dadu.n)));
+      if (du.lambung && du.lambung.n) rinci.push(li('Duel lambung', angka(du.lambung.menang) + ' menang dari ' + angka(du.lambung.n)));
+      if (du.kapal && du.kapal.n) rinci.push(li('Duel kapal', angka(du.kapal.menang) + ' menang dari ' + angka(du.kapal.n)));
+      tambah('duel', 'badai', hal('Duel antar Kapten', 'Berhadapan Satu Lawan Satu',
+        '<div class="rk-pil">' + pil(angka(du.menang), 'menang') + pil(angka(du.kalah), 'kalah') + pil(angka(du.seri), 'seri') + pil(angka(du.taruhanTerbesar), 'gold, taruhan terbesar') + '</div>' +
+        '<ul class="rk-list">' + rinci.join('') + '</ul>'));
+    }
+    if (n_(pc.tangkapan) > 0) {
+      var ik = '';
+      if (pc.terberat) ik += '<p class="rk-p">Ikan terberatmu: <b>' + esc(pc.terberat.ikan) + '</b>, <b>' + desimal(pc.terberat.kg) + ' kg</b>.</p>';
+      if (pc.termahal) ik += '<p class="rk-p">Hasil termahal: <b>' + esc(pc.termahal.ikan) + '</b>, <b>' + angka(pc.termahal.emas) + ' gold</b>.</p>';
+      tambah('pancing', 'laut', hal('Joran dan Dermaga', 'Sabar Menunggu di Ujung Tali',
+        '<div class="rk-big">' + angka(pc.tangkapan) + '</div><div class="rk-unit">tangkapan, ' + angka(pc.spesies) + ' jenis ikan berbeda</div>' + ik, logSejak));
+    }
+    if (qs.saga1 && qs.saga1.length) {
+      var QN = { gala: 'Harta Uda Gala', toogood: 'Pelabuhan Bebas TooGood', warwerwor: 'Warwerwor', barsati: 'Barsati' };
+      tambah('saga1', 'malam', hal('Hikayat Pertama', 'Kisah yang Sudah Kamu Tamatkan',
+        '<ul class="rk-list">' + qs.saga1.map(function (q) { return li(QN[q] || q, 'tamat'); }).join('') + '</ul>',
+        'Tamat ' + angka(qs.saga1.length) + ' dari ' + angka(qs.saga1Total) + ' kisah pada saga pertama.'));
+    }
+    if (pa.length) {
+      var gp = o.global && o.global.peringkat || {};
+      tambah('pacu', 'fajar', hal('Arena Pacu Selat', 'Waktu Tercepat di Selat',
+        '<ul class="rk-list">' + pa.map(function (r) { var k = gp['pacu:' + r.jarakMm]; return li(meter(r.jarakMm), waktuPacu(r.finMs) + (k ? ' · #' + k.no + ' dari ' + k.dari : '')); }).join('') + '</ul>'));
+    }
+    if (n_(ak.jamAktif) > 0) {
+      tambah('jam', 'malam', hal('Penjaga Geladak', 'Berapa Lama Kamu di Atas Kapal',
+        '<div class="rk-big">' + angka(ak.jamAktif) + '</div><div class="rk-unit">jam berbeda dengan jejak di buku log</div>' +
+        (ak.jamFavorit != null ? '<p class="rk-p">Jam favoritmu: sekitar pukul <b>' + ('0' + n_(ak.jamFavorit)).slice(-2) + '.00 WIB</b>.</p>' : ''),
+        'Dihitung dari jam kalender yang punya catatan, bukan lama waktu online.'));
+    }
+    var pr = g && g.peringkat;
+    if (pr) {
+      var br = [];
+      Object.keys(PER).forEach(function (k) { if (pr[k]) br.push(li(PER[k], '#' + pr[k].no + ' dari ' + pr[k].dari + ' kapten', pr[k].no === 1)); });
+      if (br.length) tambah('peringkat', 'emas', hal('Di Antara Para Kapten', 'Posisimu di Samudra', '<ul class="rk-list">' + br.join('') + '</ul>',
+        'Hanya kapten yang punya catatan di bidang itu yang dihitung.'));
+    }
+    if (g && g.hof) {
+      var h = '';
+      HOF_URUT.forEach(function (k) {
+        var a = g.hof[k]; if (!a || !a.length) return;
+        h += '<p class="rk-eb" style="margin-top:12px">' + esc(HOF[k][0]) + '</p><ul class="rk-list">' +
+          a.map(function (x) { return li((x.no || 1) + '. ' + x.nama, HOF[k][1](x.nilai), x.nama === pf.nama); }).join('') + '</ul>';
+      });
+      if (h) tambah('hof', 'emas', '<p class="rk-eb">Hall of Fame ' + esc(tahun) + '</p><h2 class="rk-h">Nama-nama yang Diingat Laut</h2>' + h);
+    }
+    tambah('surat', 'fajar', '<p class="rk-eb">Surat Penutup Syahbandar</p><div class="rk-surat">' +
+      '<p><b>' + sapa(pf.nama) + '</b>,</p>' +
+      '<p>Buku besar tahun ' + esc(tahun) + ' kututup di sini. Terima kasih sudah ikut membelah laut ini' + (n_(pl.berlayar) > 0 ? ': ' + angka(pl.berlayar) + ' kali layar dinaikkan, ' + angka(pf.hariAktif) + ' hari di geladak' : '') + '.</p>' +
+      '<p>Pelabuhan Marantau akan ditutup pada <b>' + esc(o.tutup || '') + '</b>. Sesudah itu layar tak bisa dinaikkan lagi, tetapi catatan ini tetap milikmu.</p>' +
+      '<p>Berlayarlah sampai hari terakhir, Kapten.</p><div class="rk-ttd">Syahbandar</div></div>');
+    return hs;
+  }
+  return { susun: susun, angka: angka, desimal: desimal, tanggal: tanggal, sampaiTanggal: sampaiTanggal, waktuPacu: waktuPacu, meter: meter };
+})();
+</script>
+<script>
+/* =====================================================================
+ * Rekap Pelayaran 2026 · pemutar dan pemicu.
+ *   MTRekap.buka(ulang)  - muat dari server lalu putar (ulang = dari Tanda Jasa)
+ *   MTRekap.cek()        - tanya status; undang bila waktunya
+ * Pemicu otomatis: server melapor `auto` (RekapOpen, cutoff lewat, JD selesai, belum dilihat). Klien menunggu event
+ * 'jd:akhir-selesai' (rantai S7 > S8 > kartu penutup selesai), atau cadangan: layar sudah sepi 3 detik berturut-turut dan rantai JD
+ * tidak sedang atau akan berjalan. Kartu undangan Syahbandar: satu pembicara, tanpa timer; Tutup = Nanti (muncul lagi saat masuk berikutnya).
+ * Penanda "dilihat" disimpan di server (api_rekap 'dilihat'), bukan di perangkat.
+ * ===================================================================== */
+var MTRekap = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function' || !window.MTRekapIsi) return {};
+  var ST = null, stMuat = 0, sedang = false, nanti = false, diundang = false, sepi = 0, ticker = null, pasang = false, ov = null;
+  var SEPI_PERLU = 3;                                                                    // detik layar harus sepi sebelum undangan muncul (cadangan)
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function au(k) { try { au_(k); } catch (e) { } }
+  function api(aksi, ok, fail) {
+    var r = google.script.run.withSuccessHandler(function (x) { try { ok(x || {}); } catch (e) { console.warn('[Rekap]', e); } })
+      .withFailureHandler(function (e) { var m = (e && e.message) || String(e); if (fail) fail(m); else showToast(m, 'error'); });
+    r.api_rekap.apply(r, aksi);
+  }
+  function eraKini() {
+    try { if (state.pasir && state.pasir.era && state.pasir.era !== 'kini') return false; } catch (e) { }
+    try { if (state.s5 && state.s5.dunia === 'seberang') return false; } catch (e) { }
+    return true;
+  }
+  function modalTerbuka() { var m = document.getElementById('modalOverlay'); return !!(m && m.classList.contains('open')); }
+  function diJudul() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }
+  function gelanggangTerbuka() { var g = document.getElementById('gelOv'); return !!(g && g.classList.contains('on')); }
+  function jdSibuk() { try { return !!(window.JDAkhir && JDAkhir.sibuk && JDAkhir.sibuk()); } catch (e) { return false; } }
+  // Rantai akhir JD (S7, S8, kartu penutup) masih akan berjalan untuk pemain ini?
+  function jdMenunggu() {
+    try {
+      var s = state && state.jd; if (!s || s.fase !== 'selesai' || !s.cine || !s.cine.selesai) return false;
+      var q = s.q || {}, layak = !!q.peserta || (Number(s.now) - Number(s.cine.selesai)) < 24 * 3600000;
+      return layak && !(JD.sudah('kalah') && JD.sudah('dinding'));
+    } catch (e) { return false; }
+  }
+  function layarSepi() {
+    if (sedang || diJudul() || modalTerbuka() || gelanggangTerbuka() || jdSibuk() || jdMenunggu()) return false;
+    try { if (S5Kartu.aktif()) return false; } catch (e) { }
+    if (document.querySelector('.qt-cine') || document.querySelector('.jd-arena')) return false;
+    try { if (state.voyage && (state.voyage.inTransit || state.voyage.encounterPending)) return false; } catch (e) { }
+    return eraKini();
+  }
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+
+  /* ---------- status ---------- */
+  function muatStatus(done) {
+    api(['status'], function (r) { ST = r; stMuat = Date.now(); if (done) done(r); }, function () { if (done) done(null); });
+  }
+
+  /* ---------- pemutar ---------- */
+  function tutupPemutar(selesai) {
+    if (!ov) return;
+    var el = ov; ov = null; sedang = false;
+    document.removeEventListener('keydown', el._kd);
+    el.classList.add('out'); setTimeout(function () { el.remove(); }, 520);
+    if (selesai) { try { au_('success'); } catch (e) { } }
+  }
+  function putar(r, ulang) {
+    var hs = MTRekapIsi.susun({ data: r.data, global: r.global, tahun: ST && ST.tahun, tutup: ST && ST.tutup, sejak: ST && ST.sejak, kelilingMil: ST && ST.kelilingMil,
+      cutoff: (r.data && r.data.cutoff) || (ST && ST.cutoff), pratinjau: r.pratinjau });
+    if (!hs.length) { showToast('Belum ada catatan untukmu, Kapten.', 'error'); return; }
+    try { closeModal(); } catch (e) { }
+    sedang = true;
+    var el = document.createElement('div'); el.className = 'rk-ov'; el._kd = null;
+    el.innerHTML = '<div class="rk-stage"></div><div class="rk-top"><span class="rk-no"></span><button class="rk-x" type="button">Lewati &nbsp;&#8250;&#8250;</button></div>' +
+      '<div class="rk-bar"><button type="button" class="rk-prev">&#8249; Balik</button><div class="rk-dots"></div><button type="button" class="utama rk-next">Lanjut &#8250;</button></div>';
+    document.body.appendChild(el); ov = el;
+    var stage = el.querySelector('.rk-stage'), no = el.querySelector('.rk-no'), dots = el.querySelector('.rk-dots'), prev = el.querySelector('.rk-prev'),
+      next = el.querySelector('.rk-next'), skip = el.querySelector('.rk-x'), i = -1, lengkapKirim = false, ganti = false;
+    dots.innerHTML = hs.map(function () { return '<i></i>'; }).join('');
+    function ke(n) {
+      if (n < 0 || n >= hs.length || n === i || ganti) return;
+      ganti = true; var lama = stage.querySelector('.rk-page'), p = document.createElement('div');
+      p.className = 'rk-page rk-t-' + hs[n].tema; p.innerHTML = hs[n].html; stage.appendChild(p);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.add('in'); }); });
+      if (lama) { lama.classList.remove('in'); setTimeout(function () { lama.remove(); }, 520); }
+      setTimeout(function () { ganti = false; }, 520);
+      i = n; no.textContent = ('0' + (n + 1)).slice(-2) + ' / ' + ('0' + hs.length).slice(-2);
+      Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === n); });
+      prev.disabled = n === 0; next.innerHTML = n === hs.length - 1 ? 'Selesai' : 'Lanjut &#8250;';
+      au('page');
+      if (n === hs.length - 1 && !lengkapKirim && !r.pratinjau) { lengkapKirim = true; api(['lengkap'], function () { }, function () { lengkapKirim = false; }); }
+    }
+    function maju() { if (i >= hs.length - 1) { tutupPemutar(true); segar(); } else ke(i + 1); }
+    stage.addEventListener('click', maju);
+    next.onclick = function (e) { e.stopPropagation(); maju(); };
+    prev.onclick = function (e) { e.stopPropagation(); ke(i - 1); };
+    skip.onclick = function (e) { e.stopPropagation(); tutupPemutar(false); segar(); };
+    el._kd = function (e) {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); maju(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); ke(i - 1); }
+      else if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); tutupPemutar(false); segar(); }
+    };
+    document.addEventListener('keydown', el._kd);
+    requestAnimationFrame(function () { el.classList.add('show'); });
+    setTimeout(function () { skip.classList.add('on'); }, 1000);                    // Lewati muncul setelah 1 dtk
+    ke(0);
+    if (!r.pratinjau && !r.dilihat) { api(['dilihat'], function () { if (ST) { ST.dilihat = true; ST.auto = false; } }, function () { }); }
+  }
+  function buka(ulang) {
+    if (sedang) return;
+    api(['muat'], function (r) { putar(r, !!ulang); }, function (m) { showToast(m, 'error'); });
+  }
+
+  /* ---------- kartu undangan (Syahbandar) ---------- */
+  function tSyahbandar() {
+    var ap = null; try { ap = MTFace.npc('syahbandar-valodoom', 'syahbandar', 0); ap.age = 0.62; } catch (e) { }
+    var wajah = ''; try { wajah = ap ? MTFace.svg(ap, { bgColors: ['#3a2a1a', '#140e08'] }) : ''; } catch (e) { }
+    return { nama: 'Syahbandar', gelar: 'Gelanggang Valodoom', wajah: wajah };
+  }
+  function kapalku() { try { return (state.shipVisual && state.shipVisual.name) || (state.ship && state.ship.ShipName) || ''; } catch (e) { return ''; } }
+  function bukaModalKartu() {
+    currentPanel = null; setModal_(panelHeader_('scroll', 'Syahbandar', 'Catatan pelayaran'));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var w = document.createElement('div'); w.className = 'rk-undang';
+    var anchor = c.querySelector('.ph'); if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function undang() {
+    if (diundang || sedang) return; diundang = true;
+    var w = bukaModalKartu(); if (!w) { diundang = false; return; }
+    var sampai = MTRekapIsi.sampaiTanggal(ST && ST.cutoff);
+    S5Kartu.buka({ id: 'rekap-undang', host: w, tokoh: tSyahbandar(),
+      halaman: [
+        '<p>Kapten <b>' + esc(kapalku() || 'Kapal') + '</b>. Sebelum pelabuhan ini ditutup, buku besar menyimpan satu catatan tentang pelayaranmu sepanjang ' + esc((ST && ST.tahun) || 2026) + '.</p>',
+        '<p>Setiap dermaga, setiap tawar-menawar, setiap dentuman sudah kucatat' + (sampai ? ', sampai ' + esc(sampai) : '') + '. Maukah kamu mendengarnya sekarang?</p>'
+      ],
+      petunjuk: 'Bisa ditonton ulang dari Tanda Jasa di Kartu Kapten.', tutup: true,
+      aksi: { label: 'Tonton Rekap', fn: function () { buka(false); } },
+      onTutup: function () { nanti = true; try { if (modalTerbuka() && !currentPanel && !S5Kartu.aktif()) closeModal(); } catch (e) { } } });
+  }
+
+  /* ---------- pemicu otomatis ---------- */
+  function cobaUndang() {
+    if (nanti || diundang || sedang || !ST || !ST.auto) return;
+    if (!layarSepi()) { sepi = 0; return; }
+    muatStatus(function (r) { if (r && r.auto && layarSepi() && !diundang) undang(); });   // periksa ulang ke server tepat sebelum tampil
+  }
+  function tik() {
+    if (nanti || diundang || sedang || !ST || !ST.auto) { return; }
+    if (layarSepi()) { sepi++; if (sepi >= SEPI_PERLU) { sepi = 0; cobaUndang(); } } else sepi = 0;
+  }
+  function mulaiTik() { if (!ticker) ticker = setInterval(tik, 1000); }
+  function cek() {
+    if (pasang || diJudul()) return;
+    if (ST && Date.now() - stMuat < 60000) return;
+    pasang = true;
+    muatStatus(function (r) { pasang = false; if (r && r.buka && r.auto) mulaiTik(); });
+  }
+  document.addEventListener('jd:akhir-selesai', function () {
+    sepi = SEPI_PERLU - 1;                                                          // rantai JD baru selesai: cukup 1 detik sepi
+    muatStatus(function (r) { if (r && r.buka && r.auto) mulaiTik(); });
+  });
+  wrap_('applyFreshState_', function () { try { setTimeout(cek, 1500); } catch (e) { } });
+
+  /* ---------- tombol di Tanda Jasa (tanpa medali) ---------- */
+  function sisipTombol() {
+    var sec = document.getElementById('achSection'); if (!sec || sec.querySelector('.rk-ulang-wrap')) return;
+    var s = ST; if (!s || !s.buka || !(s.dilihat || s.auto || s.pratinjau)) return;
+    var d = document.createElement('div'); d.className = 'rk-ulang-wrap';
+    d.innerHTML = '<div><b>Rekap Pelayaran ' + esc(s.tahun || 2026) + '</b><div style="font-size:12px;opacity:.7">Catatan Syahbandar tentang pelayaranmu</div></div><button class="btn btn-sm" type="button">Tonton Rekap</button>';
+    d.querySelector('button').onclick = function (ev) { ev.stopPropagation(); buka(true); };
+    var grid = sec.querySelector('.ach-grid'); if (grid) sec.insertBefore(d, grid); else sec.appendChild(d);
+  }
+  wrap_('renderCharacterSheetWith_', function () {
+    try { if (ST) sisipTombol(); else muatStatus(function () { sisipTombol(); }); } catch (e) { }
+  });
+
+  return { buka: buka, cek: cek, status: function () { return ST; }, sedang: function () { return sedang; },
+    _uji: { layarSepi: layarSepi, tik: tik, undang: undang, setST: function (s) { ST = s; stMuat = Date.now(); }, peta: function () { return { nanti: nanti, diundang: diundang, sepi: sepi }; } } };
+})();
+</script>
