@@ -1,0 +1,44 @@
+<!-- Panel GM: Rekap Pelayaran - status dan pembekuan bertahap (server: api_gmRekap, 0202). Hanya GM; tidak pernah menimpa data beku. -->
+<script>
+(function () {
+  'use strict';
+  var jalan = false, tunda = false;
+  function $(id) { return document.getElementById(id); }
+  function rpc(args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r.api_gmRekap.apply(r, args); }); }
+  function msg(t, err) { var m = $('gmrkMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function ringkas(x) {
+    return (x.lewat ? 'Cutoff sudah lewat' : 'Cutoff belum lewat') + ' · pemain ' + x.pemain + ' · beku ' + x.beku + ' · sisa ' + x.sisa +
+      ' · Hall of Fame ' + (x.global ? 'sudah disusun (' + (x.peserta || 0) + ' peserta)' : 'belum disusun');
+  }
+  function status() {
+    rpc(['status']).then(function (x) { var s = $('gmrkSt'); if (s) s.textContent = ringkas(x); msg(''); }, function (e) { msg(e.message, true); });
+  }
+  // Panggil 'bekukan' berulang (3 pemain per panggilan, batas waktu server) sampai sisa 0. Aman diulang: yang sudah beku dilewati.
+  function bekukan() {
+    if (jalan) return;
+    if (!tunda) { tunda = true; msg('Ini membekukan rekap SEMUA pemain per cutoff dan menyusun Hall of Fame. Ketuk sekali lagi untuk mulai.'); return; }
+    tunda = false; jalan = true; $('gmrkGo').disabled = true; msg('Membekukan…');
+    (function putaran(n) {
+      rpc(['bekukan', 3]).then(function (x) {
+        var s = $('gmrkSt'); if (s) s.textContent = ringkas(x);
+        if (x.sisa > 0 && n < 200) { msg('Membekukan… sisa ' + x.sisa); putaran(n + 1); }
+        else { jalan = false; $('gmrkGo').disabled = false; msg(x.sisa > 0 ? 'Berhenti: terlalu banyak putaran. Ketuk lagi untuk melanjutkan.' : 'Selesai. Semua rekap beku dan Hall of Fame tersusun.', x.sisa > 0); }
+      }, function (e) { jalan = false; $('gmrkGo').disabled = false; msg(e.message + ' (ketuk lagi untuk melanjutkan; yang sudah beku tidak diulang)', true); });
+    })(0);
+  }
+  function mount() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('gmrkGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child');
+    var sec = document.createElement('div'); sec.id = 'gmrkGm'; sec.setAttribute('data-k', 'rekap');
+    sec.innerHTML = '<h4>Rekap Pelayaran 2026</h4>' +
+      '<div class="gmj-note">Tekan Bekukan setelah cutoff (31 Des 00.00 WIB). Aman diulang bila terputus. Setelah itu cek di tab Rekap Panel Ops, baru nyalakan RekapOpen.</div>' +
+      '<div class="gmj-now" id="gmrkSt">Memuat…</div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" id="gmrkRef">Muat ulang</button><button type="button" class="alt" id="gmrkGo">Bekukan Rekap</button></div>' +
+      '<div class="mtp-msg" id="gmrkMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('gmrkRef').onclick = status; $('gmrkGo').onclick = bekukan;
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) status(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();
+</script>
