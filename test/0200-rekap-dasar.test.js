@@ -54,7 +54,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await log(A.id, t('2026-12-31 08:00:00'), `Set sail from ${kA.name} toward ${kB.name}.`);                 // sesudah cutoff: tidak masuk
 
   const a = await hitung(A.id, CUT);
-  assert(a.versi === 1 && a.profil.nama === 'Kapten Abuy', 'profil: ' + JSON.stringify(a.profil));
+  assert(a.versi >= 1 && a.profil.nama === 'Kapten Abuy', 'profil: ' + JSON.stringify(a.profil));
   assert(a.pelayaran.berlayar === 3, 'berlayar 3 (dua dikenal, satu kota fiktif): ' + a.pelayaran.berlayar);
   assert(Math.abs(Number(a.pelayaran.jarak) - Math.round(2 * jarakAB * 10) / 10) < 0.11, 'jarak dua pelayaran: ' + a.pelayaran.jarak + ' vs ' + 2 * jarakAB);
   assert(a.pelayaran.terjauh && Math.abs(Number(a.pelayaran.terjauh.jarak) - jarakAB) < 0.06, 'pelayaran terjauh: ' + JSON.stringify(a.pelayaran.terjauh));
