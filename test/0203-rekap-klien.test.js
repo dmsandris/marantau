@@ -31,7 +31,7 @@ const penuh = {
   tempur: { pertemuan: 5, menang: 3, tenggelam: 1, kabur: 1, damai: 0, dirampok: 0, ronde: 9, jarahan: 700 },
   duel: { n: 3, menang: 1, kalah: 1, seri: 1, emasMenang: 1000, emasKalah: 300, taruhanTerbesar: 1000, dadu: { n: 1, menang: 1 }, lambung: { n: 1, menang: 0 }, kapal: { n: 1, menang: 0 } },
   pancing: { spesies: 2, tangkapan: 7, terberat: { ikan: 'Tongkol', kg: 3.2 }, termahal: { ikan: 'Kakap', emas: 150 } },
-  quest: { saga1: ['gala', 'warwerwor'], saga1Total: 4 },
+  posisi: { utama: { saga: 4, sub: 'Mahkota <i>', tamat: false }, samping: 6, sampingTotal: 34 },
   pacu: [{ jarakMm: 1000000, finMs: 50000, kelas: 'a', topMm: 80 }],
   aktivitas: { jamAktif: 120, jamFavorit: 21 }
 };
@@ -55,6 +55,19 @@ assert.ok(teks.includes('Si Paling No Life') && teks.includes('Pelaut Terjauh'),
 assert.ok(teks.includes('Ini belum laba'), 'selisih kas diberi catatan bukan laba');
 assert.ok(!/\bjd\b|tigasilang|Jhonpeace/i.test(teks), 'tidak ada JD atau saga lain di rekap');
 
+assert.ok(teks.includes('Saga 4') && teks.includes('sedang dijalani') && teks.includes('<b>6</b> dari <b>34</b> Sidequest ditemukan'), 'posisi kisah utama dan jumlah sidequest');
+assert.ok(teks.includes('Mahkota &lt;i&gt;'), 'label posisi di-escape');
+const posisi = (p) => Isi.susun({ data: { profil: { nama: 'A' }, posisi: p }, tutup: 'x' }).find((h) => h.id === 'saga1');
+assert.ok(posisi({ utama: { saga: 1, sub: 'Quest 2', tamat: true }, samping: 0, sampingTotal: 34 }).html.includes('Quest 2 · tamat'), 'posisi tamat');
+assert.ok(posisi({ utama: null, samping: 2, sampingTotal: 34 }).html.includes('Kisah utama belum dimulai'), 'hanya sidequest');
+// putar otomatis: 7 detik, berhenti di Kartu Kapten dan halaman terakhir; ketuk kiri kembali, kanan lanjut
+assert.strictEqual(Isi.DETIK, 7);
+assert.ok(Isi.otomatis('sampul', 0, 5) && Isi.otomatis('hof', 3, 5), 'halaman biasa berpindah sendiri');
+assert.ok(!Isi.otomatis('surat', 4, 5) && !Isi.otomatis('kartu', 3, 5), 'kartu dan halaman terakhir menunggu pemain');
+assert.strictEqual(Isi.arah(10, 360), -1); assert.strictEqual(Isi.arah(200, 360), 1);
+assert.ok(html.includes('rk-isi-waktu ' + Isi.DETIK + 's'), 'animasi garis selama DETIK');
+assert.ok(!/rk-prev|rk-next/.test(html), 'tombol Balik dan Lanjut tidak ada');
+
 const surat = (nm) => Isi.susun({ data: { profil: { nama: nm } }, tutup: 'x' }).pop().html;
 assert.ok(surat('Abuy').includes('Kapten Abuy') && !surat('Kapten Abuy').includes('Kapten Kapten'), 'sapaan tidak mengulang kata Kapten');
 const tanpaGlobal = ids(Object.assign({}, o, { global: null }));
@@ -63,7 +76,7 @@ assert.ok(!Isi.susun(Object.assign({}, o, { global: null })).map((h) => h.html).
 const tanpaPeringkat = ids(Object.assign({}, o, { global: { peringkat: null, hof: global.hof } }));
 assert.ok(!tanpaPeringkat.includes('peringkat') && tanpaPeringkat.includes('hof'), 'pemain tanpa peringkat: hanya halaman peringkat yang hilang');
 assert.ok(!Isi.susun(Object.assign({}, o, { kelilingMil: 0 })).map((h) => h.html).join('').includes('keliling Nusantara'), 'RekapKelilingMil=0 menyembunyikan keliling');
-const kosong = ids({ data: { profil: { nama: 'Baru', hariAktif: 1 }, pelayaran: { berlayar: 0 }, dagang: { beli: { n: 0 }, jual: { n: 0 } }, perbaikan: { n: 0 }, tempur: { pertemuan: 0 }, duel: { n: 0 }, pancing: { tangkapan: 0 }, quest: { saga1: [] }, pacu: [], aktivitas: { jamAktif: 0 } }, tahun: 2026, tutup: '15 Januari 2027' });
+const kosong = ids({ data: { profil: { nama: 'Baru', hariAktif: 1 }, pelayaran: { berlayar: 0 }, dagang: { beli: { n: 0 }, jual: { n: 0 } }, perbaikan: { n: 0 }, tempur: { pertemuan: 0 }, duel: { n: 0 }, pancing: { tangkapan: 0 }, posisi: { utama: null, samping: 0, sampingTotal: 34 }, pacu: [], aktivitas: { jamAktif: 0 } }, tahun: 2026, tutup: '15 Januari 2027' });
 assert.deepStrictEqual(kosong, ['sampul', 'surat'], 'pemain tanpa catatan: hanya sampul dan surat: ' + kosong);
 assert.ok(Isi.susun({ data: penuh, pratinjau: true, tutup: 'x' })[0].html.includes('PRATINJAU'), 'pratinjau berlabel');
 assert.ok(!Isi.susun(o)[0].html.includes('PRATINJAU'), 'bukan pratinjau tanpa label');
