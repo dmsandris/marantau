@@ -1,8 +1,8 @@
 -- =====================================================================
--- 0201 · Murka Jhonpeace dandy · Bab 1 · "Bayangan Panggung" (KONSEP-Murka-JD-Bayangan-Panggung)
+-- 0202 · Murka Jhonpeace dandy · Bab 1 · "Bayangan Panggung" (KONSEP-Murka-JD-Bayangan-Panggung)
 --   - Lawan opsional: menggantikan sebagian cegatan perwira (semua tier). Tidak memberi poin Papan, tidak menahan Bab 2.
 --   - Hampir tak bisa kabur; suap, runding, tabrak ditolak. Kalah hanya mengurangi kondisi (softSink, pagar harian).
---   - Hanya kapal dengan pengali meriam >= JdBayanganMeriamMin yang bisa menumbangkannya; kapal lain: HP-nya tak pernah habis,
+--   - Hanya pemilik Meriam Warlord yang bisa menumbangkannya; kapal lain: HP-nya tak pernah habis,
 --     ia memudar sesudah JdBayanganRonde ronde atau saat pagar harian tercapai.
 --   - Bawaan MATI: JdBayanganOn=0 (semua pemain), JdBayanganUji=0 (GM/penguji saja, pasti muncul). Kehormatan hanya di Papan.
 --   - Aman diulang (tes 0099). Pembungkus memakai pola ganti-nama yang sama dengan 0163.
@@ -15,8 +15,7 @@ insert into game.config(key, value) values
   ('JdBayanganKabur',     '5'),     -- % berhasil kabur
   ('JdBayanganHp',        '5600'),
   ('JdBayanganAtk',       '7'),     -- % kondisi maks per serangan
-  ('JdBayanganRonde',     '6'),     -- batas ronde bagi kapal yang tak mampu menumbangkannya
-  ('JdBayanganMeriamMin', '5')
+  ('JdBayanganRonde',     '6')      -- batas ronde bagi kapal yang tak mampu menumbangkannya
 on conflict (key) do nothing;
 
 insert into game.jd_perwira(id, nama, pangkat_nama, kapal, pangkat, hp, atk, suap, pembuka, menang_atas, kalah) values
@@ -41,11 +40,11 @@ language sql stable as $$
 $$;
 revoke all on function game.jd_bay_uji(uuid) from public, anon, authenticated;
 
-create or replace function game.jd_bay_warlord(ship jsonb) returns boolean
+create or replace function game.jd_bay_warlord(p_pid uuid) returns boolean
 language sql stable as $$
-  select game.voy_num(ship -> 'CannonDmgMul') >= game.cfg_num('JdBayanganMeriamMin', 5)
+  select exists (select 1 from game.mk_warlord where player_id = p_pid and grup = 'cannons')
 $$;
-revoke all on function game.jd_bay_warlord(jsonb) from public, anon, authenticated;
+revoke all on function game.jd_bay_warlord(uuid) from public, anon, authenticated;
 
 -- muncul kali ini? Mode uji: selalu. Umum: peluang kecil, paling banyak sekali per kapten per hari WIB.
 create or replace function game.jd_bay_muncul(p_pid uuid) returns boolean
@@ -128,7 +127,7 @@ begin
     return game.voy_resolve_round_bay(p_tactic, enc, stats, ship, p_gold);
   end if;
   begin pid := game.uid(); exception when others then pid := null; end;
-  wl := game.jd_bay_warlord(ship);
+  wl := game.jd_bay_warlord(pid);
   rn := greatest(1, coalesce(nullif(game.voy_num(enc -> 'round'), 0), 1))::int;
   lbl := 'Ronde ' || rn || ': ';
 

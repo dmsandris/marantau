@@ -1,4 +1,4 @@
-// Murka Jhonpeace dandy · Bayangan Panggung (0201). Peluang dipaksa 0/100 lewat config, jam lewat DtClockOffset,
+// Murka Jhonpeace dandy · Bayangan Panggung (0202). Peluang dipaksa 0/100 lewat config, jam lewat DtClockOffset,
 // sehingga hasil tidak bergantung pada acak, tanggal asli, atau urutan tes lain.
 const fs = require('fs'), path = require('path');
 const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
@@ -11,7 +11,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
 
   for (const [k, v] of [['JdBayanganOn', '0'], ['JdBayanganUji', '0'], ['JdBayanganPeluang', '4'], ['JdBayanganKabur', '5'], ['JdBayanganHp', '5600'],
-    ['JdBayanganAtk', '7'], ['JdBayanganRonde', '6'], ['JdBayanganMeriamMin', '5']]) assert((await c(k)) === v, k + ' bawaan');
+    ['JdBayanganAtk', '7'], ['JdBayanganRonde', '6']]) assert((await c(k)) === v, k + ' bawaan');
 
   await at('2026-12-21T12:00:00');
   await cfg('JdOn', '1'); await cfg('JdSalt', 'garam-uji');
@@ -118,9 +118,9 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 
   // ---- migrasi aman diulang dan tidak menimpa sakelar ----
   await cfg('JdBayanganOn', '1');
-  await H.db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0201-jd-bayangan.sql'), 'utf8'));
+  await H.db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0202-jd-bayangan.sql'), 'utf8'));
   assert((await c('JdBayanganOn')) === '1', 'sakelar tidak ditimpa');
   await at('2026-12-24T12:00:00');
   e = await layar(A); assert(e.bayangan === true, 'sesudah diulang tetap bekerja');
-  console.log('0201-jd-bayangan: LULUS');
+  console.log('0202-jd-bayangan: LULUS');
 })().catch((e) => { console.error(e); process.exit(1); });
