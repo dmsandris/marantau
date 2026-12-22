@@ -23,7 +23,8 @@
     for (var i = 0; i < opt.ships.length; i++) this.meta[opt.ships[i].slot] = opt.ships[i];
     this.jdInfo = opt.jd || null;                                   // {hpMaks, hpAwal, zona[], pilar[[x,y,r]], buka, lagaMaks} (hanya laga Bab 4)
     this.rint = this.jdInfo ? this.jdInfo.pilar : null;
-    this.jdSnap = null; this.skSisa = null;
+    this.jdSnap = null; this.skSisa = null; this.wbSnap = null;
+    if (opt.wb && opt.wb.pilar) this.rint = opt.wb.pilar;
     this.cfg = Core.cfgBersih(opt.cfg);
     this.own = null;
     this.seq = 0; this.ack = 0; this.pending = [];
@@ -71,6 +72,7 @@
         this.meta[m.sh[i][0]] = { slot: m.sh[i][0], tim: jn === 'kapten' ? 0 : 1, nama: jn === 'kroco' ? 'Kroco' : jn === 'laks' ? ((Jd.LAKS && Jd.LAKS[m.sh[i][0] - Jd.SLOT.LAKS] || {}).nama || 'Laksamana') : jn, bot: true, hpMaks: m.sh[i][6], jenis: jn };
       }
     }
+    if (m.wb) this.wbSnap = m.wb;
     if (m.jd) { this.jdSnap = m.jd; if (Jd && m.jd.ph) this.rint = Jd.rintDari(m.jd.ph); }
     this.buf.push({ k: m.k, sh: peta, b: m.b, jd: m.jd || null });
     if (m.ev && m.ev.length) { for (i = 0; i < m.ev.length; i++) this.evq.push(m.ev[i]); if (this.evq.length > 200) this.evq.splice(0, this.evq.length - 200); }
@@ -94,6 +96,7 @@
       cfg: this.cfg, slot: this.you, x: me[1], y: me[2], h: me[3], v: me[4], sail: me[5], hp: me[6], rl0: me[7], rl1: me[8],
       hidup: hid, ammo: me[10]
     };
+    if (m.wb) for (i = 0; i < m.wb.ef.length; i++) if (m.wb.ef[i][0] === this.you && m.wb.ef[i][2] > 0) { baru.kencang = m.wb.ef[i][2]; baru.kencangK = (lama && lama.kencangK) || 1.6; }
     this.ack = m.a;
     while (this.pending.length && this.pending[0].q <= this.ack) this.pending.shift();
     if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i], this.rint);
@@ -155,7 +158,7 @@
       var q2 = last.b[i], lf = q2[5] - dt2;
       if (lf > 0) peluru.push({ id: q2[0], x: q2[1] + q2[3] * dt2, y: q2[2] + q2[4] * dt2, own: q2[6], besar: q2[7] === 1, jn: q2[8] | 0 });
     }
-    return { tick: rt, ships: ships, bullets: peluru, me: saya, jd: last.jd || this.jdSnap };
+    return { tick: rt, ships: ships, bullets: peluru, me: saya, jd: last.jd || this.jdSnap, wb: this.wbSnap };
   };
 
   // kejadian baru sejak panggilan terakhir: ['f', slot, sisi] · ['h', korban, penembak, dmg] · ['x', korban, penembak]

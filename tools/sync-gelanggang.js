@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), CORE = path.join(ROOT, 'deploy', 'selfhost', 'war', 'core');
 const OUT = path.join(ROOT, 'web', 'src', 'GelanggangCore.html');
-const bagian = ['sim', 'bot', 'jd', 'klien'].map((n) => `/* ---- core/${n}.js ---- */\n` + fs.readFileSync(path.join(CORE, n + '.js'), 'utf8').replace(/\s+$/, '') + '\n');
+const bagian = ['sim', 'bot', 'jd', 'wb', 'klien'].map((n) => `/* ---- core/${n}.js ---- */\n` + fs.readFileSync(path.join(CORE, n + '.js'), 'utf8').replace(/\s+$/, '') + '\n');
 const isi = '<script>\n/* DIBUAT oleh tools/sync-gelanggang.js dari deploy/selfhost/war/core/. JANGAN diedit di sini. */\n' + bagian.join('\n') +
   '</script>\n';
 if (process.argv.includes('--cek')) {
