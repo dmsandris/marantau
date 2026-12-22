@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galeri Rekap Pelayaran (alat uji)</title>
+<!--
+  Galeri Rekap: alat uji halaman Rekap Pelayaran dan poster PNG. TIDAK ikut build produksi.
+  Cara pakai (dari akar repo):
+      python3 -m http.server 8851
+      buka http://127.0.0.1:8851/tools/galeri-rekap.html
+  Halaman ini memuat langsung web/src/Rekap.html, web/src/RekapKapal.html, SceneEngine.html, KedaiRupa.html
+  dan font di web/fonts, jadi cukup muat ulang setelah mengubah kode. Tanpa server game: semua data contoh.
+  Parameter URL:
+      w=360 h=740   ukuran ubin halaman (bawaan: lebar HP 360 px)
+      profil=lengkap|baru|panjang|semua   (bawaan: semua)
+      bagian=halaman|poster|semua         (bawaan: semua)
+      hidup=1       kapal di sampul dan Kartu Kolektor bergerak (bawaan: diam setelah satu bingkai)
+      era=kini|lalu poster hanya di era "kini" (bawaan: kini)
+-->
+<style>
+  @font-face{font-family:'Pirata One';font-weight:400;src:url(../web/fonts/pirata-one-latin-400-normal.woff2) format('woff2');}
+  @font-face{font-family:'Cinzel';font-weight:400;src:url(../web/fonts/cinzel-latin-400-normal.woff2) format('woff2');}
+  @font-face{font-family:'Cinzel';font-weight:600;src:url(../web/fonts/cinzel-latin-600-normal.woff2) format('woff2');}
+  @font-face{font-family:'Cinzel';font-weight:700;src:url(../web/fonts/cinzel-latin-700-normal.woff2) format('woff2');}
+  @font-face{font-family:'EB Garamond';font-weight:400;src:url(../web/fonts/eb-garamond-latin-400-normal.woff2) format('woff2');}
+  @font-face{font-family:'EB Garamond';font-weight:600;src:url(../web/fonts/eb-garamond-latin-600-normal.woff2) format('woff2');}
+  @font-face{font-family:'EB Garamond';font-style:italic;font-weight:400;src:url(../web/fonts/eb-garamond-latin-400-italic.woff2) format('woff2');}
+  :root { --font-display:'Pirata One',Georgia,serif; --font-title:'Cinzel',Georgia,serif; --font-body:'EB Garamond',Georgia,serif; }
+  body { margin: 0; padding: 14px 16px 40px; background: #1b1612; color: #e9dcc2; font: 13px/1.35 Georgia, serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 22px 0 8px; color: #e8bf55; border-bottom: 1px solid #4a3a26; padding-bottom: 4px; }
+  .ket { color: #b9a886; margin: 0 0 8px; }
+  .baris { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  .sel { background: #241d17; border: 1px solid #3d3023; border-radius: 6px; padding: 4px 4px 6px; }
+  .sel .lb { margin-top: 4px; font-size: 12px; text-align: center; max-width: 100%; }
+  /* Ubin halaman: meniru layar penuh pemutar, tetapi di dalam kotak berukuran HP */
+  .ubin { position: relative; overflow: hidden; border-radius: 4px; background: #05060a; }
+  .ubin .rk-page { position: absolute; inset: 0; opacity: 1; transition: none; }
+  .ubin .rk-ov-tiruan { position: absolute; inset: 0; }
+  .pos img { display: block; border-radius: 4px; width: 270px; height: auto; background: #05060a; }
+  #galat { color: #ff8a70; white-space: pre-wrap; font: 12px monospace; }
+</style>
+<style id="gaya-rekap"></style>
+</head>
+<body>
+<h1>Galeri Rekap Pelayaran</h1>
+<p class="ket">Alat uji: halaman rekap (360 px) dan poster 1080×1920 untuk beberapa jenis kapten. Parameter: <code>?profil=baru&amp;bagian=poster&amp;hidup=1&amp;w=360&amp;h=740</code> (lihat komentar di sumber).</p>
+<div id="galat"></div>
+<div id="isi"></div>
+<script>
+(function () {
+  var Q = {}; location.search.replace(/^\?/, '').split('&').forEach(function (kv) { if (!kv) return; var p = kv.split('='); Q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '1'); });
+  var W = +Q.w || 360, H = +Q.h || 740, PROFIL = Q.profil || 'semua', BAGIAN = Q.bagian || 'semua', HIDUP = !!Q.hidup, KINI = (Q.era || 'kini') === 'kini';
+  var galat = document.getElementById('galat'), isi = document.getElementById('isi');
+  window.addEventListener('error', function (e) { galat.textContent += 'GALAT: ' + e.message + ' @' + e.lineno + '\n'; });
+  function ambil(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.text(); }); }
+  function skrip(html) { var out = [], re = /<script>([\s\S]*?)<\/script>/g, m; while ((m = re.exec(html))) out.push(m[1]); return out; }
+  function gaya(html) { var m = /<style>([\s\S]*?)<\/style>/.exec(html); return m ? m[1] : ''; }
+  function pasang(kode) { var s = document.createElement('script'); s.text = kode + '\n;'; document.head.appendChild(s); }
+
+  /* ---------- kapal contoh (myShipOpts_ dibaca poster dan kanvas kapal) ---------- */
+  var KAPAL = {
+    lengkap: { look: { hull: '#6b4226', trim: '#d4a84c', sail: '#f3e9d2', flag: '#9b2d20', emblem: 'anchor', emblemColor: '#f3e9d2', shape: 'swallow' }, tier: 5, wl: ['speed', 'cargo', 'condition', 'cannons'], up: { speed: 20, cargo: 20, condition: 20, cannons: 20 } },
+    baru: { look: { hull: '#1f3a5a', trim: '#c9ccd1', sail: '#fbfaf5', flag: '#2f7fa3', emblem: 'star', emblemColor: '#ffffff', shape: 'pennant' }, tier: 1, wl: [], up: { speed: 0, cargo: 0, condition: 0, cannons: 0 } },
+    panjang: { look: { hull: '#2a211c', trim: '#a8322a', sail: '#a8382c', flag: '#111111', emblem: 'skull', emblemColor: '#f3e9d2', shape: 'flame' }, tier: 3, wl: ['cannons'], up: { speed: 9, cargo: 5, condition: 9, cannons: 13 } }
+  };
+  var aktif = 'lengkap';
+  window.myShipOpts_ = function () { var k = KAPAL[aktif]; return { look: k.look, tier: k.tier, wl: k.wl, up: k.up, kd: null, roll: 0, sizeK: 1 }; };
+
+  /* ---------- data contoh ---------- */
+  var LENGKAP = { data: { profil: { nama: 'Kapten Abuy', kapal: 'The Wandering Gull', mulai: '2026-08-26', hariAktif: 58 },
+    pelayaran: { berlayar: 412, mendarat: 398, kotaUnik: 23, jarak: 9876.5, terjauh: { dari: 'Sunda Empire', ke: 'Bjorneo', jarak: 88.2 }, hariTersibuk: { tanggal: '2026-10-05', n: 19 },
+      kotaTeratas: [{ kota: 'Sunda Empire', n: 61 }, { kota: 'Bjorneo', n: 44 }, { kota: 'Tooguood Harbor', n: 30 }] },
+    dagang: { beli: { n: 120, unit: 1200, emas: 150000 }, jual: { n: 110, unit: 1100, emas: 210000 }, selisihKas: 60000, barangTeratas: [{ barang: 'Sugar', unit: 300, emas: 1 }] },
+    perbaikan: { n: 34, emas: 12000, kotaTeratas: [{ kota: 'Sunda Empire', n: 20, emas: 8000 }] },
+    tempur: { pertemuan: 40, menang: 30, tenggelam: 3, kabur: 4, damai: 3, jarahan: 5000 },
+    duel: { n: 9, menang: 5, kalah: 3, seri: 1, taruhanTerbesar: 5000, dadu: { n: 4, menang: 2 }, lambung: { n: 3, menang: 2 }, kapal: { n: 2, menang: 1 } },
+    pancing: { spesies: 6, tangkapan: 88, terberat: { ikan: 'Tuna Sirip Kuning', kg: 33.4 }, termahal: { ikan: 'Ikan Dewa', emas: 1400 } },
+    quest: { saga1: ['gala', 'toogood', 'warwerwor', 'barsati'], saga1Total: 4 },
+    pacu: [{ jarakMm: 1000000, finMs: 50230, kelas: 'a' }],
+    aktivitas: { jamAktif: 583, jamFavorit: 21 } },
+    global: { peringkat: { jarak: { no: 3, dari: 41 }, nolife: { no: 1, dari: 41 } },
+      hof: { nolife: [{ nama: 'Kapten Abuy', nilai: 583, no: 1 }, { nama: 'Kapten B', nilai: 500, no: 2 }], jarak: [{ nama: 'Kapten B', nilai: 10000, no: 1 }] } },
+    tahun: 2026, tutup: '15 Januari 2027', sejak: '29 September 2026', kelilingMil: 0, cutoff: '2026-12-31T00:00:00+07:00' };
+  var BARU = { data: { profil: { nama: 'Si Baru', kapal: '', mulai: '2026-12-20', hariAktif: 3 }, pelayaran: { berlayar: 7, mendarat: 7, kotaUnik: 2, jarak: 41.2, terjauh: null, hariTersibuk: { tanggal: '2026-12-21', n: 4 }, kotaTeratas: [{ kota: 'Sunda Empire', n: 5 }] } },
+    global: null, tahun: 2026, tutup: '15 Januari 2027', sejak: '29 September 2026', kelilingMil: 0, cutoff: '2026-12-31T00:00:00+07:00' };
+  var PANJANG = JSON.parse(JSON.stringify(LENGKAP));
+  PANJANG.data.profil.nama = 'Laksamana <b>"Si Paling" & Sang Penakluk</b> Samudra Jaya Abadi';
+  PANJANG.data.profil.kapal = 'Kapal Pengangkut Rempah Sangat Panjang Sekali Namanya';
+  PANJANG.data.pelayaran.jarak = 1234567.5; PANJANG.data.dagang.selisihKas = -250000;
+  var PROFILS = [['lengkap', 'Kapten lengkap', LENGKAP], ['baru', 'Pemain baru (data minim)', BARU], ['panjang', 'Nama panjang + karakter HTML + angka besar', PANJANG]];
+
+  function buatUbin(h, ket) {
+    var sel = document.createElement('div'); sel.className = 'sel';
+    var u = document.createElement('div'); u.className = 'ubin'; u.style.width = W + 'px'; u.style.height = H + 'px';
+    var pg = document.createElement('div'); pg.className = 'rk-page in rk-t-' + h.tema; pg.innerHTML = h.html; u.appendChild(pg);
+    var lb = document.createElement('div'); lb.className = 'lb'; lb.textContent = ket; sel.appendChild(u); sel.appendChild(lb);
+    return { sel: sel, pg: pg };
+  }
+  function hapus(ket) { var d = document.createElement('div'); d.className = 'ket'; d.textContent = ket; isi.appendChild(d); }
+
+  function mulai() {
+    PROFILS.forEach(function (pr) {
+      if (PROFIL !== 'semua' && PROFIL !== pr[0]) return;
+      aktif = pr[0]; var r = pr[2];
+      var sdh = document.createElement('h2'); sdh.textContent = pr[1]; isi.appendChild(sdh);
+      var info = { data: r.data, global: r.global, tahun: r.tahun, cutoff: r.cutoff };
+      if (BAGIAN !== 'poster') {
+        var hs = MTRekapIsi.susun({ data: r.data, global: r.global, tahun: r.tahun, tutup: r.tutup, sejak: r.sejak, kelilingMil: r.kelilingMil, cutoff: r.cutoff, kapal: true, poster: KINI });
+        var baris = document.createElement('div'); baris.className = 'baris'; isi.appendChild(baris);
+        hs.forEach(function (h, i) {
+          var b = buatUbin(h, (i + 1) + '/' + hs.length + ' · ' + h.id + ' · ' + h.tema); baris.appendChild(b.sel);
+          if (window.MTRekapKapal && MTRekapKapal.pasang && b.pg.querySelector('[data-rk]')) {
+            var kk = KAPAL[aktif]; var tmp = window.myShipOpts_; window.myShipOpts_ = function () { var k = kk; return { look: k.look, tier: k.tier, wl: k.wl, up: k.up, kd: null, roll: 0, sizeK: 1 }; };
+            MTRekapKapal.pasang(b.pg, info); window.myShipOpts_ = tmp;
+            if (!HIDUP) b.pg.querySelectorAll('canvas[data-rk]').forEach(function (c) { c.setAttribute('data-diam', '1'); });
+          }
+        });
+      }
+      if (BAGIAN !== 'halaman' && KINI && window.MTRekapKapal && MTRekapKapal.poster) {
+        var br2 = document.createElement('div'); br2.className = 'baris'; isi.appendChild(br2);
+        var sel = document.createElement('div'); sel.className = 'sel pos'; sel.innerHTML = '<div class="lb">Menyusun poster…</div>'; br2.appendChild(sel);
+        var kk2 = KAPAL[aktif];
+        window.myShipOpts_ = function () { return { look: kk2.look, tier: kk2.tier, wl: kk2.wl, up: kk2.up, kd: null, roll: 0, sizeK: 1 }; };
+        MTRekapKapal.poster(info, function (blob) {
+          var img = new Image(); img.src = URL.createObjectURL(blob); sel.innerHTML = ''; sel.appendChild(img);
+          var lb = document.createElement('div'); lb.className = 'lb'; lb.textContent = MTRekapPoster.namaBerkas(r.data.profil.nama, r.tahun) + ' · ' + Math.round(blob.size / 1024) + ' KB'; sel.appendChild(lb);
+        }, function (pesan) { sel.innerHTML = '<div class="lb">GAGAL: ' + pesan + '</div>'; });
+      }
+    });
+  }
+
+  Promise.all([ambil('../web/src/SceneEngine.html'), ambil('../web/src/KedaiRupa.html').catch(function () { return ''; }), ambil('../web/src/Rekap.html'), ambil('../web/src/RekapKapal.html')]).then(function (a) {
+    skrip(a[0]).forEach(pasang);
+    skrip(a[1]).forEach(pasang);
+    document.getElementById('gaya-rekap').textContent = gaya(a[2]) + '\n' + gaya(a[3]);
+    pasang(skrip(a[2])[0]);                 // hanya bagian murni MTRekapIsi (tanpa pemutar, pengatur waktu, atau panggilan server)
+    var rk = skrip(a[3]); pasang(rk[0]); pasang(rk[1]);   // MTRekapPoster lalu MTRekapKapal
+    return (document.fonts && document.fonts.ready) || null;
+  }).then(mulai).catch(function (e) { galat.textContent += 'GALAT muat: ' + (e && e.message || e) + '\n'; });
+})();
+</script>
+</body>
+</html>
