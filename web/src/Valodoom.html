@@ -1,0 +1,415 @@
+<!-- Gelanggang Valodoom · kapal terapung + pintu + lobi War of Captains (0201-valodoom-kapal-terapung.sql, api_valodoom).
+     Aktif hanya bila server bilang aktif (cerita JD selesai + ValodoomOn, atau GM). GM bisa membuka pratinjau kapan saja
+     dari Panel GM: murni tampilan, tidak memindahkan kapal dan tidak menyentuh data.
+     Laga Bebas dan Turnamen menyusul; lobi hanya menyediakan laga uji 5 vs 5 untuk GM. -->
+<style>
+  body.vd-on #sidebar { display: none !important; }
+  #scene.vd-on > *:not(#vdScene):not(#hudTop) { visibility: hidden !important; }
+  #vdScene { position: absolute; inset: 0; z-index: 4; overflow: hidden; background: #0d2c45; }
+  #scene.vd-on > #hudTop { z-index: 6; }
+  #vdScene.vd-pratinjau { position: fixed; z-index: 45; }
+  #vdScene canvas { position: absolute; left: 0; top: 0; display: block; }
+  #vdScene .vd-pintu { position: absolute; border: 2px solid #ffe7a3; background: transparent; cursor: pointer; padding: 0; box-shadow: 0 0 18px rgba(255,205,110,.75); animation: vdNapas 1.8s ease-in-out infinite; }
+  @keyframes vdNapas { 50% { box-shadow: 0 0 0 7px rgba(255,210,120,.18), 0 0 30px rgba(255,205,110,.9); } }
+  #vdScene .vd-masuk { position: absolute; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; white-space: nowrap; cursor: pointer; border-radius: 24px; border: 1px solid #e0b64c; background: rgba(14,10,6,.85); color: #ffe7a3; font-family: var(--font-title, Georgia, serif); font-weight: 700; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  #vdScene .vd-layar { position: absolute; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px 22px; }
+  #vdScene .vd-tutup, #vdLobi .vd-x { width: 38px; height: 38px; flex: none; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; border: 1px solid rgba(211,163,66,.8); background: radial-gradient(circle at 35% 30%, #5a3a22, #24160d 75%); color: #f0cf78; }
+  #vdScene .vd-tutup { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); }
+  #vdScene .vd-lewati { position: absolute; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  #vdScene .vd-judul { position: absolute; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); text-align: center; color: #fff1c4; font-family: var(--font-display, Georgia, serif); font-size: 30px; line-height: 1.1; text-shadow: 0 2px 8px rgba(0,0,0,.9); pointer-events: none; }
+  #vdScene .vd-judul small { display: block; margin-top: 4px; font-family: var(--font-title, Georgia, serif); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: #ffe7a3; }
+  #vdScene [hidden] { display: none !important; }
+
+  #vdLobi { position: fixed; inset: 0; z-index: 48; display: flex; flex-direction: column; color: var(--parch-ink, #33230f); font-family: var(--font-body, Georgia, serif); background: var(--paper-grain, none), radial-gradient(130% 60% at 50% 0%, rgba(255,251,238,.75), transparent 62%), linear-gradient(180deg, #f6ead0, #e6d2a2); }
+  #vdLobi * { box-sizing: border-box; }
+  #vdLobi .vd-hd { flex: none; display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 12px; background: var(--wood-grain, none), linear-gradient(180deg, #33200f, #170e09); border-bottom: 2px solid #c9922f; color: var(--parch-100, #f4e7c8); }
+  #vdLobi .vd-med { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 36% 30%, #4a3020, #1c120b 72%); color: var(--brass-300, #f0cf78); box-shadow: 0 0 0 2px #1c120b, 0 0 0 4px #c9922f; }
+  #vdLobi .vd-hd h2 { margin: 0; font-family: var(--font-display, Georgia, serif); font-weight: 400; font-size: 25px; line-height: 1; color: #fff1c4; }
+  #vdLobi .vd-hd small { display: block; font-size: 13px; color: #d6bd87; margin-top: 3px; }
+  #vdLobi .vd-x { margin-left: auto; }
+  #vdLobi .vd-tabs { flex: none; display: flex; gap: 6px; padding: 8px 12px; background: #24170f; border-bottom: 1px solid rgba(211,163,66,.5); }
+  #vdLobi .vd-tabs button { flex: 1 1 auto; min-height: 40px; padding: 6px 4px; border-radius: 6px; border: 1px solid rgba(240,207,120,.3); background: transparent; color: #e8d6aa; cursor: pointer; font-family: var(--font-title, Georgia, serif); font-weight: 700; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; }
+  #vdLobi .vd-tabs button.on { background: linear-gradient(180deg, #f0cf78, #c9922f); border-color: #fff1c4; color: #2a1a08; }
+  #vdLobi .vd-bd { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  #vdLobi .vd-isi { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  #vdLobi .vd-k { border: 1px solid rgba(143,101,34,.45); border-radius: 12px; padding: 12px; background: linear-gradient(180deg, rgba(255,252,240,.85), rgba(246,234,204,.85)); box-shadow: 0 3px 10px rgba(80,50,15,.14); font-size: 15px; line-height: 1.35; }
+  #vdLobi .vd-cap { font-family: var(--font-title, Georgia, serif); font-weight: 700; font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; color: #7a5518; margin-bottom: 8px; }
+  #vdLobi .vd-m { font-size: 13px; color: #6d5536; line-height: 1.35; }
+  #vdLobi .vd-arena { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px #24170f, 0 0 0 3px #c9922f; }
+  #vdLobi .vd-arena canvas { display: block; width: 100%; height: auto; }
+  #vdLobi .vd-label { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); white-space: nowrap; padding: 3px 12px; border-radius: 20px; background: rgba(14,10,6,.82); border: 1px solid #c9922f; color: #ffe7a3; font-family: var(--font-title, Georgia, serif); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+  #vdLobi .btn { display: block; width: 100%; min-height: 46px; text-align: center; }
+  #vdLobi ul { margin: 0; padding-left: 18px; } #vdLobi li { margin: 0 0 6px; }
+  #vdLobi .vd-nama { display: flex; flex-wrap: wrap; gap: 6px; }
+  #vdLobi .vd-nama span { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(143,101,34,.45); background: rgba(255,252,240,.9); font-size: 14px; }
+  #vdLobi .vd-nama span.saya { background: linear-gradient(180deg, #f0cf78, #c9922f); border-color: #8f6522; font-weight: 700; }
+  #vdLobi .vd-ken { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  #vdLobi .vd-ken .btn { width: auto; min-height: 40px; }
+  #vdLobi .vd-galat { color: #8e2a2a; font-weight: 700; }
+  #mtGmPanel .vdg-st { font-size: 13px; margin-top: 8px; line-height: 1.5; }
+  #mtGmPanel .vdg-note { font-size: 12px; color: var(--parch-muted, #7b6445); margin-top: 6px; line-height: 1.45; }
+</style>
+<script>
+var MTValodoom = (function () {
+  'use strict';
+  var KOTA = 'jd_colosseum', UJI_KAPAL = 10, UJI_DETIK = 300;
+  var info = null, infoAt = 0, minta = false, pratinjau = false;
+  var adegan = null, lobiEl = null, tab = 0;
+
+  function rpc(name, args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r[name].apply(r, args || []); }); }
+  function api(args) { return rpc('api_valodoom', args); }
+  function E(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function ik(n) { return typeof MTIcon === 'function' ? MTIcon(n) : ''; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function diSana() { return cid() === KOTA && docked(); }
+  function aktif() { return !!(info && info.aktif) && diSana(); }
+  function diJudul() { var t = document.getElementById('titleScreen'); return !!(t && !t.classList.contains('hidden')); }
+  function kunciTiba() { var u = ''; try { u = state.username || (state.player && state.player.characterName) || ''; } catch (e) { } return 'mt_vd_tiba:' + u; }
+  function sudahTiba() { try { return localStorage.getItem(kunciTiba()) === '1'; } catch (e) { return false; } }
+  function tandaiTiba() { try { localStorage.setItem(kunciTiba(), '1'); } catch (e) { } }
+
+  /* ---------------- gambar ---------------- */
+  function mk(w, h, d) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * d)); c.height = Math.max(1, Math.round(h * d)); var x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [c, x]; }
+  function lit(h, a) { var U = MTUtil; return U.css(U.hex(h), a == null ? 1 : a); }
+  function ship(c, x, y, s, o) { o = Object.assign({ masts: 3, hull: '#5a3418', trim: '#d4a84c', sail: '#efe2c4', flag: '#9b2d20', dir: 1, t: 2, lit: lit, lanterns: 1, furl: 0.1 }, o || {}); MTShip.draw(c, x, y, s, o); }
+  function glow(c, x, y, r, rgb, a) { var g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+
+  function colosseum(c, cx, by) {
+    var U = MTUtil, r = U.rng(77), w = 326, x0 = cx - w / 2, x1 = cx + w / 2, deck = by - 58;
+    function arc(y, sag) { c.quadraticCurveTo(cx, y - sag, x1, y); }
+    // menara Panggung Agung (dipertahankan), panji Mare
+    [[-146, 176], [-78, 232], [78, 232], [146, 176]].forEach(function (m, i) {
+      var tx = cx + m[0], top = deck - m[1], tw = 24;
+      var g = c.createLinearGradient(tx - tw / 2, 0, tx + tw / 2, 0); g.addColorStop(0, '#a89171'); g.addColorStop(.45, '#7d6b58'); g.addColorStop(1, '#3f362f');
+      c.fillStyle = g; c.fillRect(tx - tw / 2, top, tw, m[1]);
+      c.fillStyle = '#4a3b30'; c.fillRect(tx - tw / 2 - 3, top, tw + 6, 5); c.fillRect(tx - tw / 2 - 2, top + 34, tw + 4, 3);
+      var rg = c.createLinearGradient(tx - 16, 0, tx + 16, 0); rg.addColorStop(0, '#2f7d86'); rg.addColorStop(1, '#123640');
+      c.fillStyle = rg; c.beginPath(); c.moveTo(tx - 17, top); c.quadraticCurveTo(tx - 5, top - 16, tx, top - 36); c.quadraticCurveTo(tx + 5, top - 16, tx + 17, top); c.closePath(); c.fill();
+      c.strokeStyle = '#e0b64c'; c.lineWidth = 1.2; c.stroke(); c.beginPath(); c.moveTo(tx, top - 36); c.lineTo(tx, top - 52); c.stroke();
+      var d = i < 2 ? -1 : 1; c.fillStyle = '#b03324'; c.beginPath(); c.moveTo(tx, top - 52); c.quadraticCurveTo(tx + d * 14, top - 55, tx + d * 28, top - 49); c.lineTo(tx + d * 19, top - 46); c.lineTo(tx + d * 27, top - 41); c.quadraticCurveTo(tx + d * 12, top - 43, tx, top - 42); c.closePath(); c.fill();
+      c.fillStyle = '#ffd98a'; for (var k = 0; k < 2; k++) { c.beginPath(); c.moveTo(tx - 3, top + 26 + k * 34); c.lineTo(tx - 3, top + 17 + k * 34); c.arc(tx, top + 17 + k * 34, 3, Math.PI, 0); c.lineTo(tx + 3, top + 26 + k * 34); c.fill(); }
+    });
+    // badan colosseum: tiga tingkat lengkung
+    var H0 = 150, top = deck - H0;
+    var g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, '#6e5a48'); g.addColorStop(.22, '#c3a781'); g.addColorStop(.5, '#d6ba8f'); g.addColorStop(.8, '#977d63'); g.addColorStop(1, '#4e4037');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x0 + 8, deck); c.lineTo(x0 + 8, top + 22); c.quadraticCurveTo(cx, top - 26, x1 - 8, top + 22); c.lineTo(x1 - 8, deck); c.closePath(); c.fill();
+    for (var i = 0; i < 520; i++) { var px = x0 + 10 + r() * (w - 20), py = top + 20 + r() * (H0 - 22); c.fillStyle = r() < .5 ? 'rgba(60,40,25,.13)' : 'rgba(255,236,200,.1)'; c.fillRect(px, py, 3 + r() * 8, 1.4); }
+    function bow(px) { var u = (px - x0) / w; return -4 * u * (1 - u) * 22; }
+    function cornice(y, h) { c.fillStyle = '#e8d2a6'; c.beginPath(); for (var p = x0 + 6; p <= x1 - 6; p += 6) c.lineTo(p, y + bow(p)); for (p = x1 - 6; p >= x0 + 6; p -= 6) c.lineTo(p, y + h + bow(p)); c.closePath(); c.fill(); c.fillStyle = 'rgba(50,30,15,.45)'; c.beginPath(); for (p = x0 + 6; p <= x1 - 6; p += 6) c.lineTo(p, y + h + bow(p)); for (p = x1 - 6; p >= x0 + 6; p -= 6) c.lineTo(p, y + h + 2.5 + bow(p)); c.closePath(); c.fill(); }
+    // loteng: bingkai panji kapten
+    var warna = ['#8e2a2a', '#245a78', '#8a6a22', '#2f6a46', '#5a3b6b'];
+    for (var f = 0; f < 9; f++) {
+      var fx = x0 + 30 + f * 33.3, fy = top + 25 + bow(fx);
+      c.fillStyle = warna[f % 5]; c.fillRect(fx - 8, fy, 16, 20); c.strokeStyle = '#f0cf78'; c.lineWidth = 1.4; c.strokeRect(fx - 8, fy, 16, 20);
+      try { MTShip.drawEmblem(c, ['anchor', 'star', 'crest', 'crescent'][f % 4], fx, fy + 9, 5, '#f7ecd0', warna[f % 5]); } catch (e) {}
+    }
+    cornice(top + 50, 5);
+    [[top + 66, 11, 30], [top + 106, 9, 34]].forEach(function (row) {
+      var n = row[1], aw = (w - 24) / n;
+      for (var k = 0; k < n; k++) {
+        var ax = x0 + 12 + aw * (k + .5), ay = row[0] + bow(ax), ow = aw * .58, oh = row[2];
+        c.fillStyle = '#e3cb9d'; c.fillRect(ax - aw / 2, ay - 3, 4.5, oh + 4); c.fillStyle = 'rgba(60,38,20,.35)'; c.fillRect(ax - aw / 2 + 3, ay - 3, 1.5, oh + 4);
+        var ig = c.createLinearGradient(0, ay, 0, ay + oh); ig.addColorStop(0, '#2a150c'); ig.addColorStop(1, '#c26a24');
+        c.fillStyle = ig; c.beginPath(); c.moveTo(ax - ow / 2, ay + oh); c.lineTo(ax - ow / 2, ay + ow / 2); c.arc(ax, ay + ow / 2, ow / 2, Math.PI, 0); c.lineTo(ax + ow / 2, ay + oh); c.closePath(); c.fill();
+        c.strokeStyle = '#f2ddb0'; c.lineWidth = 1.4; c.stroke();
+        c.fillStyle = '#1b0d07'; for (var p = 0; p < 2; p++) { var hx = ax - ow * .2 + p * ow * .4 + r() * 2; c.beginPath(); c.arc(hx, ay + oh - 9 - r() * 3, 2.3, 0, 7); c.fill(); c.fillRect(hx - 2.6, ay + oh - 7, 5.2, 7); }
+        if (r() < .6) glow(c, ax, ay + oh * .7, aw, '255,170,70', .28);
+      }
+      cornice(row[0] + row[2] + 3, 5);
+    });
+    // gerbang besar
+    var gw = 70, gh = 92, gy = deck - gh;
+    c.fillStyle = '#eed7a8'; c.beginPath(); c.moveTo(cx - gw / 2 - 11, deck); c.lineTo(cx - gw / 2 - 11, gy + gw / 2); c.arc(cx, gy + gw / 2, gw / 2 + 11, Math.PI, 0); c.lineTo(cx + gw / 2 + 11, deck); c.closePath(); c.fill();
+    c.strokeStyle = '#8f6522'; c.lineWidth = 1.2; for (var a = 0; a <= 10; a++) { var an = Math.PI + Math.PI * a / 10; c.beginPath(); c.moveTo(cx + Math.cos(an) * (gw / 2), gy + gw / 2 + Math.sin(an) * (gw / 2)); c.lineTo(cx + Math.cos(an) * (gw / 2 + 11), gy + gw / 2 + Math.sin(an) * (gw / 2 + 11)); c.stroke(); }
+    function door() { c.beginPath(); c.moveTo(cx - gw / 2, deck); c.lineTo(cx - gw / 2, gy + gw / 2); c.arc(cx, gy + gw / 2, gw / 2, Math.PI, 0); c.lineTo(cx + gw / 2, deck); c.closePath(); }
+    var dg = c.createLinearGradient(cx - gw / 2, 0, cx + gw / 2, 0); dg.addColorStop(0, '#3a2010'); dg.addColorStop(.3, '#7a4a22'); dg.addColorStop(.7, '#6a3f1c'); dg.addColorStop(1, '#2c170a'); door(); c.fillStyle = dg; c.fill();
+    c.save(); door(); c.clip(); c.strokeStyle = 'rgba(20,8,2,.55)'; c.lineWidth = 1; for (var q = -gw / 2; q <= gw / 2; q += 8.75) { c.beginPath(); c.moveTo(cx + q, gy); c.lineTo(cx + q, deck); c.stroke(); }
+    [deck - 16, deck - 48].forEach(function (yy) { c.fillStyle = '#c9a04a'; c.fillRect(cx - gw / 2, yy, gw, 4); c.fillStyle = '#fff0bd'; for (var z = -28; z <= 28; z += 9) { c.beginPath(); c.arc(cx + z, yy + 2, 1.2, 0, 7); c.fill(); } });
+    c.fillStyle = '#ffdc8a'; c.fillRect(cx - 1.2, gy, 2.4, gh); c.restore();
+    glow(c, cx, deck - 40, 62, '255,205,110', .5);
+    [-8, 8].forEach(function (d) { c.strokeStyle = '#f0cf78'; c.lineWidth = 2.2; c.beginPath(); c.arc(cx + d, deck - 32, 4.5, 0, 7); c.stroke(); });
+    try { MTShip.drawEmblem(c, 'anchor', cx, gy - 4, 10, '#f0cf78', '#1f3456'); } catch (e) {}
+    // lambung raksasa
+    var hg = c.createLinearGradient(0, deck - 6, 0, by + 8); hg.addColorStop(0, '#7a4a24'); hg.addColorStop(.5, '#4e2c14'); hg.addColorStop(1, '#1f1008');
+    c.fillStyle = hg; c.beginPath(); c.moveTo(x0 - 14, deck - 16); c.quadraticCurveTo(x0 + 34, deck + 6, cx, deck + 2); c.quadraticCurveTo(x1 - 34, deck + 6, x1 + 14, deck - 16); c.quadraticCurveTo(x1 + 2, by - 6, x1 - 34, by + 8); c.lineTo(x0 + 34, by + 8); c.quadraticCurveTo(x0 - 2, by - 6, x0 - 14, deck - 16); c.closePath(); c.fill();
+    c.strokeStyle = '#e0b64c'; c.lineWidth = 4; c.beginPath(); c.moveTo(x0 - 14, deck - 16); c.quadraticCurveTo(x0 + 34, deck + 6, cx, deck + 2); c.quadraticCurveTo(x1 - 34, deck + 6, x1 + 14, deck - 16); c.stroke();
+    c.lineWidth = 1; c.strokeStyle = 'rgba(15,6,2,.6)'; for (var s = 1; s < 6; s++) { c.beginPath(); c.moveTo(x0 - 8 + s * 4, deck - 8 + s * 10); c.quadraticCurveTo(cx, deck + 14 + s * 10, x1 + 8 - s * 4, deck - 8 + s * 10); c.stroke(); }
+    c.strokeStyle = '#c9a04a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x0 + 8, by - 20); c.quadraticCurveTo(cx, by - 6, x1 - 8, by - 20); c.stroke();
+    [30, 70, 110, 216, 256, 296].forEach(function (p, i) { var yy = by - 31 + (i === 2 || i === 3 ? 3 : 0); c.fillStyle = '#120804'; c.beginPath(); c.arc(x0 + p, yy, 6, 0, 7); c.fill(); c.strokeStyle = '#d4a84c'; c.lineWidth = 1.8; c.stroke(); glow(c, x0 + p, yy, 11, '255,180,80', .4); });
+    // rantai putus (lore: rantainya putus satu per satu)
+    function rantai(ax, ay, n, dx) { for (var k = 0; k < n; k++) { c.strokeStyle = k % 2 ? '#8a9098' : '#565c64'; c.lineWidth = 2; c.beginPath(); c.ellipse(ax + dx * k * .8 + Math.sin(k * .6) * 2, ay + k * 7, k % 2 ? 2 : 3.6, 5, 0, 0, 7); c.stroke(); } }
+    rantai(x0 - 6, deck - 8, 9, -1); rantai(x1 + 6, deck - 8, 9, 1);
+    // lentera berderet
+    [[-146, -78, 118], [78, 146, 118]].forEach(function (t) { var a = cx + t[0], b = cx + t[1], y = deck - t[2] - 50; c.strokeStyle = 'rgba(40,20,10,.7)'; c.lineWidth = 1; c.beginPath(); c.moveTo(a, y); c.quadraticCurveTo((a + b) / 2, y + 22, b, y); c.stroke(); for (var k = 1; k < 6; k++) { var u = k / 6, lx = a + (b - a) * u, ly = y + 44 * u * (1 - u); glow(c, lx, ly + 3, 8, '255,190,80', .75); c.fillStyle = k % 2 ? '#ffd27a' : '#ff8a5a'; c.beginPath(); c.ellipse(lx, ly + 3, 2.2, 3, 0, 0, 7); c.fill(); } });
+  }
+
+  function arena(w, h) {
+    var a = mk(w, h, Math.min(2, window.devicePixelRatio || 1)), c = a[1], U = MTUtil, r = U.rng(5);
+    var g = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); g.addColorStop(0, '#2b7390'); g.addColorStop(1, '#0d2c45'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (var i = 0; i < 90; i++) { c.strokeStyle = 'rgba(200,235,245,.13)'; c.lineWidth = 1; var x = r() * w, y = r() * h; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 5, y - 3, x + 10, y); c.stroke(); }
+    // dinding colosseum
+    function dinding(top) { var yb = top ? 0 : h; c.fillStyle = '#8a7056'; c.beginPath(); c.moveTo(0, yb); c.lineTo(w, yb); c.lineTo(w, top ? 44 : h - 30); c.quadraticCurveTo(w / 2, top ? -6 : h + 14, 0, top ? 44 : h - 30); c.closePath(); c.fill(); c.strokeStyle = '#e8d2a6'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, top ? 44 : h - 30); c.quadraticCurveTo(w / 2, top ? -6 : h + 14, w, top ? 44 : h - 30); c.stroke(); }
+    dinding(true); dinding(false);
+    for (var k = 0; k < 11; k++) { var px = 16 + k * (w - 32) / 10, u = px / w, py = 44 - 100 * u * (1 - u) - 12; if (py > 4) { c.fillStyle = '#2a150c'; c.fillRect(px - 4, py - 8, 8, 12); glow(c, px, py, 9, '255,170,70', .5); } }
+    // 8 pilar rantai
+    var pil = [[.3, .3], [.5, .24], [.7, .3], [.4, .52], [.6, .52], [.3, .74], [.5, .8], [.7, .74]];
+    pil.forEach(function (p) { var x = p[0] * w, y = p[1] * h; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + 4, y + 7, 9, 5, 0, 0, 7); c.fill(); var sg = c.createLinearGradient(x - 8, 0, x + 8, 0); sg.addColorStop(0, '#d6ba8f'); sg.addColorStop(1, '#5e4b3a'); c.fillStyle = sg; c.fillRect(x - 6, y - 14, 12, 20); c.fillStyle = '#e8d2a6'; c.fillRect(x - 8, y - 17, 16, 4); c.strokeStyle = '#9aa1a8'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(x, y - 2, 8, 3, 0, 0, 7); c.stroke(); });
+    function tim(x, dir, col, lbl) { for (var i = 0; i < 5; i++) { var y = h * .27 + i * h * .125, xx = x + (i % 2 ? dir * 16 : 0); c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); c.ellipse(xx, y + 2, 17, 6, 0, 0, 7); c.stroke(); ship(c, xx, y, .2, { dir: dir, flag: col, sail: '#f3e9d2', lanterns: 0, furl: 0 }); } c.fillStyle = col; c.fillRect(x - 26, h - 27, 52, 18); c.fillStyle = '#fff6df'; c.font = '700 9px Cinzel, serif'; c.textAlign = 'center'; c.fillText(lbl, x, h - 15); }
+    tim(34, 1, '#d8892b', 'FAJAR'); tim(w - 34, -1, '#8a4fb8', 'SENJA');
+    return a[0];
+  }
+
+  function laut(c, w, h, hy, t) {
+    var U = MTUtil, p = MTSky.palette(0.62, 'clear', 'clear'), cl = MTSky.makeClouds(U.rng(9), 7);
+    c.fillStyle = U.css(p.top); c.fillRect(0, 0, w, hy); c.fillStyle = U.css(p.seaD); c.fillRect(0, hy, w, h - hy);
+    MTSky.paintSky(c, w, hy, p, t, null); MTSky.paintClouds(c, w, hy * .9, p, cl, 0.016, 1); MTSky.paintSea(c, w, h, hy, p, t, { rough: 1, drift: 8 });
+  }
+
+  /* Tata letak dalam satuan 360 px lebar: menara tertinggi 342 di atas garis air, dermaga dan kapalmu 180 di bawahnya. */
+  function tata(W, H, atas) {
+    var s = Math.max(0.5, Math.min(1.5, W / 360, (H - atas - 8) / 545));
+    var sisa = Math.max(0, H - atas - 8 - 545 * s);
+    var by = atas + 8 + 345 * s + sisa * 0.4;
+    return { W: W, H: H, s: s, cx: W / 2, by: by, hy: by - 102 * s };
+  }
+  var LW = 420, LH = 380, LBY = 362;   // lapisan colosseum: digambar sekali, ditempel tiap bingkai
+
+  function latar(a) {
+    var T = a.T, d = a.d, s = T.s;
+    var l = mk(T.W, T.H, d); laut(l[1], T.W, T.H, T.hy, 4);
+    var k = mk(LW * s, LH * s, d); k[1].scale(s, s); colosseum(k[1], LW / 2, LBY);
+    var c = l[1], kx = T.cx - LW / 2 * s, ky = T.by - LBY * s;
+    for (var y = 0; y < 150; y += 3) {                                  // pantulan di air
+      c.globalAlpha = .34 * (1 - y / 150);
+      c.drawImage(k[0], 0, (LBY + 6 - y * 1.1) * s * d, k[0].width, 3 * s * d, kx + Math.sin(y * .33) * (1 + y / 30) * s, T.by + (6 + y) * s, LW * s, 3 * s + 0.5);
+    }
+    c.globalAlpha = 1; c.drawImage(k[0], kx, ky, LW * s, LH * s);
+    c.save(); c.translate(T.cx, T.by); c.scale(s, s);
+    for (var i = 0; i < 150; i++) { c.fillStyle = 'rgba(245,250,255,' + (.25 + .4 * Math.abs(Math.sin(i * 1.9))) + ')'; c.beginPath(); c.ellipse(-174 + i * 2.35, 7 + Math.sin(i * .7) * 2, 3.5, 1.3, 0, 0, 7); c.fill(); }
+    // dermaga apung dari gerbang
+    c.fillStyle = '#6f4a2a'; c.beginPath(); c.moveTo(-22, -56); c.lineTo(22, -56); c.lineTo(46, 130); c.lineTo(-46, 130); c.closePath(); c.fill();
+    for (var p = 0; p < 17; p++) { var u = p / 17, yy = -52 + u * 182, hw = 22 + u * 24; c.strokeStyle = 'rgba(30,14,4,.6)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-hw, yy); c.lineTo(hw, yy); c.stroke(); }
+    c.strokeStyle = '#e0b64c'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-22, -56); c.lineTo(-46, 130); c.moveTo(22, -56); c.lineTo(46, 130); c.stroke();
+    [[-34, 48], [34, 48], [-45, 128], [45, 128]].forEach(function (q) { c.fillStyle = '#2b1a0c'; c.fillRect(q[0] - 3, q[1] - 14, 6, 20); glow(c, q[0], q[1] - 18, 18, '255,190,90', .85); c.fillStyle = '#ffe2a0'; c.beginPath(); c.arc(q[0], q[1] - 18, 3.6, 0, 7); c.fill(); });
+    c.restore();
+    a.latar = l[0];
+  }
+
+  // maju 0..1: kapalmu datang dari kiri dan tambat di dermaga
+  function lukis(a, t, maju) {
+    var c = a.ctx, T = a.T, s = T.s, e = 1 - Math.pow(1 - maju, 3);
+    c.setTransform(a.d, 0, 0, a.d, 0, 0);
+    c.drawImage(a.latar, 0, 0, T.W, T.H);
+    c.save(); c.translate(T.cx, T.by); c.scale(s, s);
+    var goyang = Math.sin(t * 1.4) * 1.5;
+    ship(c, 136, 66 + Math.sin(t * 1.1 + 2) * 1.2, .52, { dir: -1, flag: '#245a78', hull: '#3f2a1a', t: t });
+    MTShip.foam(c, 136, 66, .52, -1, t, 0, .6);
+    var x = -260 + (260 - 88) * e, y = 160 + goyang, o = { t: t, emblem: 'anchor' };
+    ship(c, x, y, .95, o); MTShip.foam(c, x, y, .95, 1, t, 0, .7);
+    if (maju >= 1) { c.strokeStyle = '#e8d3a0'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-42, 144 + goyang); c.quadraticCurveTo(-30, 154, -28, 126); c.stroke(); }
+    c.restore();
+  }
+
+  /* ---------------- adegan (kapal terapung) ---------------- */
+  function tinggiHud(wadah) {
+    var h = document.getElementById('hudTop'); if (!h) return 0;
+    var r = wadah.getBoundingClientRect(), b = 0;
+    Array.prototype.forEach.call(h.children, function (el) { var q = el.getBoundingClientRect(); if (q.height) b = Math.max(b, q.bottom - r.top); });
+    return Math.min(b, r.height * 0.3);
+  }
+  function ukur(a) {
+    var W = a.el.clientWidth || 360, H = a.el.clientHeight || 640, atas = a.pratinjau ? 44 : tinggiHud(a.el.parentNode);
+    if (a.T && a.T.W === W && a.T.H === H && a.atas === atas) return;
+    a.atas = atas; a.T = tata(W, H, atas); a.d = Math.min(2, window.devicePixelRatio || 1);
+    a.cv.width = Math.round(W * a.d); a.cv.height = Math.round(H * a.d); a.cv.style.width = W + 'px'; a.cv.style.height = H + 'px';
+    latar(a);
+    var T = a.T, s = T.s, p = a.pintu.style;
+    p.left = (T.cx - 38 * s) + 'px'; p.top = (T.by - 152 * s) + 'px'; p.width = (76 * s) + 'px'; p.height = (96 * s) + 'px'; p.borderRadius = (38 * s) + 'px ' + (38 * s) + 'px 4px 4px';
+    a.masuk.style.left = T.cx + 'px'; a.masuk.style.top = (T.by - 36 * s) + 'px';
+  }
+  function siap(a) { a.tiba = 1; a.pintu.hidden = a.masuk.hidden = a.layar.hidden = false; a.judul.hidden = a.lewati.hidden = true; }
+  function selesaiTiba(a) { if (a.tiba >= 1) return; tandaiTiba(); siap(a); }
+
+  function bingkai(a) {
+    if (adegan !== a) return;
+    var kini = Date.now();
+    if (kini - a.lalu >= 50) {                                           // ±20 bingkai/dtk: cukup untuk ombak, hemat baterai
+      a.lalu = kini; ukur(a);
+      // tayangan cerita (JdAkhir) atau kartu menutupi layar: sinematik tiba menunggu, supaya tidak habis tanpa terlihat
+      if (a.tiba < 1 && (document.querySelector('.qt-cine:not(.out)') || document.querySelector('#modalOverlay.open'))) a.mulai = kini;
+      var t = (kini - a.mulai) / 1000, maju = a.tiba >= 1 ? 1 : Math.min(1, t / 3.5);
+      lukis(a, t, maju);
+      if (a.tiba < 1) { a.lewati.hidden = t < 1; if (t >= 3.8) selesaiTiba(a); }
+    }
+    a.raf = requestAnimationFrame(function () { bingkai(a); });
+  }
+  function pasang(uji) {
+    lepas();
+    var wadah = uji ? document.body : document.getElementById('scene'); if (!wadah) return;
+    var el = document.createElement('div'); el.id = 'vdScene'; if (uji) el.className = 'vd-pratinjau';
+    el.innerHTML = '<canvas></canvas>' +
+      '<button type="button" class="vd-pintu" aria-label="Masuk Gelanggang" hidden></button>' +
+      '<button type="button" class="vd-masuk" hidden>' + ik('swords') + 'Masuk Gelanggang</button>' +
+      '<div class="vd-judul">Gelanggang Valodoom<small>' + (uji ? 'Pratinjau GM' : 'Kapal Terapung') + '</small></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm vd-lewati" hidden>Lewati</button>' +
+      '<button type="button" class="btn btn-gold btn-lg vd-layar" hidden>' + ik('anchor') + (uji ? 'Tutup pratinjau' : 'Set Sail') + '</button>' +
+      (uji ? '<button type="button" class="vd-tutup" aria-label="Tutup pratinjau">' + ik('x') + '</button>' : '');
+    wadah.appendChild(el);
+    if (!uji) { wadah.classList.add('vd-on'); document.body.classList.add('vd-on'); }
+    var q = function (s) { return el.querySelector(s); };
+    var a = { el: el, cv: q('canvas'), pintu: q('.vd-pintu'), masuk: q('.vd-masuk'), judul: q('.vd-judul'), lewati: q('.vd-lewati'), layar: q('.vd-layar'), pratinjau: !!uji, mulai: Date.now(), lalu: 0, tiba: 0, T: null };
+    a.ctx = a.cv.getContext('2d'); adegan = a;
+    a.pintu.onclick = a.masuk.onclick = function () { bukaLobi(0); };
+    a.lewati.onclick = function () { a.mulai = Date.now() - 3500; selesaiTiba(a); };
+    a.layar.onclick = function () { if (a.pratinjau) tutupPratinjau(); else if (typeof openPanel === 'function') openPanel('setsail'); };
+    var x = q('.vd-tutup'); if (x) x.onclick = tutupPratinjau;
+    if (!uji && sudahTiba()) siap(a);                                    // sinematik tiba sekali saja per kapten
+    bingkai(a);
+  }
+  function lepas() {
+    if (!adegan) return;
+    cancelAnimationFrame(adegan.raf); adegan.el.remove(); adegan = null;
+    var sc = document.getElementById('scene'); if (sc) sc.classList.remove('vd-on');
+    document.body.classList.remove('vd-on');
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { }     // dock kembali: kanvas kota diukur ulang
+  }
+
+  /* ---------------- lobi War of Captains ---------------- */
+  var TAB = ['Laga Bebas', 'Turnamen', 'Kehormatan', 'Aturan'];
+  function bukaLobi(i) {
+    tutupLobi();
+    var el = document.createElement('div'); el.id = 'vdLobi';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'War of Captains');
+    el.innerHTML = '<div class="vd-hd"><span class="vd-med">' + ik('swords') + '</span><div><h2>War of Captains</h2><small>Gelanggang Valodoom</small></div><button type="button" class="vd-x" aria-label="Tutup">' + ik('x') + '</button></div>' +
+      '<div class="vd-tabs" role="tablist">' + TAB.map(function (t, n) { return '<button type="button" role="tab" data-tab="' + n + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<div class="vd-bd"><div class="vd-isi"></div></div>';
+    document.body.appendChild(el); lobiEl = el;
+    el.querySelector('.vd-x').onclick = tutupLobi;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { isiTab(+b.getAttribute('data-tab')); }; });
+    isiTab(i || 0);
+  }
+  function tutupLobi() { if (lobiEl) { lobiEl.remove(); lobiEl = null; } }
+  function kartu(judul, isi) { return '<div class="vd-k">' + (judul ? '<div class="vd-cap">' + judul + '</div>' : '') + isi + '</div>'; }
+  function isiTab(n) {
+    if (!lobiEl) return;
+    tab = n;
+    Array.prototype.forEach.call(lobiEl.querySelectorAll('[data-tab]'), function (b) { var on = +b.getAttribute('data-tab') === n; b.className = on ? 'on' : ''; b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    var isi = lobiEl.querySelector('.vd-isi'), gm = !!(info && info.gm);
+    if (n === 0) {
+      isi.innerHTML = '<div class="vd-arena"><div class="vd-label">5 VS 5 &middot; 15 MENIT &middot; RONGGA VALODOOM</div></div>' +
+        kartu('Laga Bebas', 'Lima kapal lawan lima. Kapal yang karam tidak kembali sampai laga usai.') +
+        '<button type="button" class="btn btn-gold btn-lg" disabled>Cari Laga &middot; segera dibuka</button>' +
+        (gm ? kartu('Uji GM', '<p class="vd-m" style="margin:0 0 10px">Kamu dan bot, dua tim, 5 menit. Memakai mesin laga yang sekarang: belum ada Peran, pilar, atau kabut. Tidak mengubah kapal, gold, atau cerita.</p>' +
+          '<button type="button" class="btn btn-gold" data-uji="1">Laga uji 5 vs 5</button><p class="vd-galat" data-galat="1"></p>') : '');
+      var kanvas = arena(336, 214); isi.querySelector('.vd-arena').insertBefore(kanvas, isi.querySelector('.vd-label'));
+      var u = isi.querySelector('[data-uji]'); if (u) u.onclick = function () { lagaUji(u, isi.querySelector('[data-galat]')); };
+    } else if (n === 1) {
+      isi.innerHTML = kartu('Turnamen Syahbandar', 'Belum dibuka. Turnamen antar rombongan menyusul setelah Laga Bebas berjalan.');
+    } else if (n === 2) {
+      isi.innerHTML = kartu('Dinding Nama', '<div class="vd-nama" data-nama="1"><span>Memuat nama&hellip;</span></div><div class="vd-ken" data-ken="1"></div>');
+      muatDinding(isi);
+    } else {
+      isi.innerHTML = kartu('Aturan laga', '<ul><li>Dua tim, lima lawan lima. Bukan duel satu lawan satu.</li><li>Kapal yang karam keluar dari laga dan menonton.</li><li>Waktu 15 menit. Bila habis: jumlah kapal hidup, lalu sisa lambung, lalu damage.</li><li>Tembakan tidak melukai kawan.</li><li>Kekuatan kapal disetarakan. Yang berbeda hanya Peran.</li></ul>') +
+        kartu('Peran', '<ul><li><b>Penggempur</b>: penembak utama.</li><li><b>Pemburu</b>: paling lincah, lambung tipis.</li><li><b>Benteng</b>: lambung tebal, penahan.</li><li><b>Juru Rawat</b>: menambal kapal kawan.</li></ul>');
+    }
+  }
+  function muatDinding(isi) {
+    var box = isi.querySelector('[data-nama]'), ken = isi.querySelector('[data-ken]');
+    api(['dinding']).then(function (r) {
+      var nm = r.nama || [];
+      box.innerHTML = nm.length ? nm.map(function (x) { return '<span' + (x === r.saya ? ' class="saya"' : '') + '>' + E(x) + '</span>'; }).join('') : '<span>Dinding ini masih kosong.</span>';
+    }, function (e) { box.innerHTML = '<span>' + E(e.message || e) + '</span>'; });
+    // Kenangan (tayangan ulang JdAkhir) hanya selagi server cerita masih melayani: fase 'selesai'
+    if (!(window.state && state.jd && state.jd.fase === 'selesai' && window.JDAkhir)) return;
+    [['Kenangan · Jhonpeace pergi', 'putarKalah'], ['Kenangan · Dinding Nama', 'putarDinding']].forEach(function (k) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-ghost-ink btn-sm'; b.textContent = k[0];
+      b.onclick = function () { if (!JDAkhir.sibuk()) JDAkhir[k[1]](true); };
+      ken.appendChild(b);
+    });
+  }
+
+  /* ---------------- laga uji GM: antre, isi bot sampai 10 kapal, buka arena yang sudah ada ---------------- */
+  function lagaUji(tombol, galat) {
+    tombol.disabled = true; galat.textContent = '';
+    var masuk = function () { tombol.disabled = false; if (window.MTGel && MTGel.buka) MTGel.buka(); };
+    return rpc('api_war', ['antre']).then(function () { return rpc('api_gmWar', ['status']); }).then(function (s) {
+      var n = (s.antre || []).length;
+      return rpc('api_gmWar', ['uji', { bot: Math.max(0, UJI_KAPAL - n), durasi: UJI_DETIK }]);
+    }).then(masuk, function (e) {
+      var m = String((e && e.message) || e);
+      if (/sedang berada di sebuah laga/i.test(m)) return masuk();
+      tombol.disabled = false; galat.textContent = m;
+    });
+  }
+
+  /* ---------------- pemicu ---------------- */
+  function muatInfo(paksa) {
+    if (minta || (!paksa && info && Date.now() - infoAt < 30000)) return;
+    minta = true;
+    api(['status']).then(function (r) { minta = false; info = r; infoAt = Date.now(); periksa(); }, function () { minta = false; infoAt = Date.now(); info = info || { aktif: false }; });
+  }
+  function periksa() {
+    if (pratinjau) return;
+    if (!diSana()) { if (adegan) { lepas(); tutupLobi(); } return; }
+    muatInfo(false);
+    var mau = aktif() && !diJudul();
+    if (mau && !adegan) pasang(false);
+    else if (!mau && adegan) { lepas(); tutupLobi(); }
+    if (adegan) {
+      var sc = document.getElementById('scene'); if (sc && !sc.classList.contains('vd-on')) sc.classList.add('vd-on');
+      var k = document.getElementById('locKicker'); if (k && k.textContent !== 'Kapal Terapung') k.textContent = 'Kapal Terapung';
+    }
+  }
+  function bukaPratinjau() {
+    try { closeModal(); } catch (e) { }
+    pratinjau = true; info = Object.assign({ gm: true }, info || {}); muatInfo(true); pasang(true);
+  }
+  function tutupPratinjau() { pratinjau = false; tutupLobi(); lepas(); periksa(); }
+
+  if (typeof window.openPanel === 'function') {                          // panel dagang/kota tidak ada di kapal ini: arahkan ke lobi
+    var bukaAsli = window.openPanel;
+    window.openPanel = function (panel) {
+      if (aktif() && ['market', 'bank', 'tavern'].indexOf(panel) >= 0) { bukaLobi(0); return; }
+      return bukaAsli.apply(this, arguments);
+    };
+  }
+  setInterval(periksa, 600);
+
+  /* ---------------- Panel GM ---------------- */
+  function $(id) { return document.getElementById(id); }
+  var D = null;
+  function catat(t, salah) { var m = $('vdgMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!salah); } }
+  function lukisGm() {
+    if (!D || !$('vdgSt')) return;
+    $('vdgSum').textContent = D.on ? 'BUKA' : 'uji saja';
+    $('vdgSum').classList.toggle('on', !!D.on);
+    $('vdgSt').textContent = 'ValodoomOn = ' + (D.on ? '1 (nyala)' : '0 (mati)') + ' · cerita JD ' + (D.selesai ? 'sudah selesai' : 'belum selesai');
+    $('vdgOn').textContent = (D.on ? 'Matikan' : 'Nyalakan') + ' ValodoomOn';
+  }
+  function muatGm() { api(['status']).then(function (x) { D = x; info = x; infoAt = Date.now(); lukisGm(); catat(''); }, function (e) { catat(e.message, true); }); }
+  function pasangGm() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('vdgGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child');
+    var sec = document.createElement('div'); sec.id = 'vdgGm'; sec.setAttribute('data-k', 'valodoom');
+    sec.innerHTML = '<h4>Valodoom (kapal terapung)<span class="mtp-sum" id="vdgSum"></span></h4>' +
+      '<div class="vdg-st" id="vdgSt"></div>' +
+      '<div class="vdg-note">Pratinjau hanya tampilan: kapalmu tidak pindah. Biarkan ValodoomOn mati sampai Laga Bebas jadi. Kalau dinyalakan, kapten baru melihatnya setelah cerita JD selesai.</div>' +
+      '<div class="mtp-acts"><button type="button" id="vdgPratinjau">Buka pratinjau Valodoom</button></div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" id="vdgOn">ValodoomOn</button></div>' +
+      '<div class="mtp-msg" id="vdgMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('vdgPratinjau').onclick = function () { var p = $('mtGmPanel'); if (p) p.classList.remove('open'); bukaPratinjau(); };
+    $('vdgOn').onclick = function () {
+      if (!D) return;
+      if (!D.on && window.confirm && !window.confirm('Nyalakan Valodoom untuk semua kapten?')) return;
+      catat('Menyimpan…'); api(['on', D.on ? 0 : 1]).then(function (x) { D = x; info = x; infoAt = Date.now(); lukisGm(); catat(x.on ? 'ValodoomOn dinyalakan.' : 'ValodoomOn dimatikan.'); }, function (e) { catat(e.message, true); });
+    };
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) muatGm(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangGm); else pasangGm();
+
+  return { aktif: aktif, pratinjau: bukaPratinjau, tutupPratinjau: tutupPratinjau, lobi: bukaLobi, periksa: periksa };
+})();
+window.MTValodoom = MTValodoom;
+</script>
