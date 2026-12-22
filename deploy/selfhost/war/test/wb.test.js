@@ -146,4 +146,60 @@ const jalan = (S, n, inp) => { const ev = []; for (let i = 0; i < n; i++) { Core
   assert(!r.wb && r.infoWb() === null && !r.S.hook && !r.S.rint, 'tanpa Peran: tanpa pilar dan hook');
 }
 
+// ---- skill kitab: sambaran beruntun (v1), kubah (v2), sekali per laga (v3) ----
+{
+  const tiga = [{ i: 1, v: 'v1', cd: 10, n: 'A' }, { i: 2, v: 'v2', cd: 20, n: 'B' }, { i: 3, v: 'v3', cd: 0, n: 'C' }];
+  const kenop = { skBuka: 0, skV1Kena: 100 };
+  const S = buat([kapten(1, 0, 'penggempur', { sk: tiga, wb: kenop }), kapten(2, 1, 'penggempur', { hp: 2000, wb: kenop }), kapten(3, 0, 'rawat', { wb: kenop })]);
+  const a = taruh(S, 1, 0, 0), m = taruh(S, 2, 0, 900); taruh(S, 3, 0, -200);
+  const tekan = (k) => jalan(S, 1, { 1: Object.assign({ k }, diam) });
+  assert(tekan(4).every((e) => e[1] !== 'sk') && tekan(6).every((e) => e[1] !== 'sk'), 'di luar jangkauan: v1 dan v3 tidak terpakai');
+  assert(Wb.sisaSkill(S, a).join() === '0,0,0,0', 'jeda tidak berjalan bila gagal: ' + Wb.sisaSkill(S, a));
+  taruh(S, 2, 0, 300);
+  let ev = tekan(4).concat(jalan(S, D(2)));
+  assert(ev.some((e) => e[1] === 'sk' && e[2] === 1 && e[3] === 1), 'aktivasi v1 diumumkan ke semua');
+  assert(ev.filter((e) => e[1] === 'sh' && e[3] === 1 && e[5] === 2).length === 3 && m.hp === 2000 - 3 * 250, 'tiga sambaran x 2,5 damage: ' + m.hp);
+  assert(a.dmg === 750 && m.kena === 750, 'damage tercatat ke pemakai');
+  assert(Wb.sisaSkill(S, a)[1] === 18, 'jeda 10 dtk x 2, sisa sesudah 2 dtk: ' + Wb.sisaSkill(S, a));
+  ev = tekan(4).concat(jalan(S, D(2)));
+  assert(!ev.some((e) => e[1] === 'sh'), 'selama jeda tidak bisa lagi');
+  ev = tekan(6).concat(jalan(S, D(1)));
+  assert(ev.some((e) => e[1] === 'sh' && e[3] === 3) && m.hidup && m.hp === 1250 - 1000, 'v3: 10 x damage: ' + m.hp);
+  assert(Wb.sisaSkill(S, a)[3] === -1 && !tekan(6).some((e) => e[1] === 'sk'), 'v3 sekali per laga');
+  assert(Wb.skInfo(S, a).map((x) => x.v).join() === 'v1,v2,v3' && Wb.skInfo(S, m).length === 0, 'daftar hanya milik yang membawa');
+}
+{
+  // kubah menahan peluru dan skill; terlihat di snapshot; skill yang menenggelamkan dihitung ke pemakainya
+  const S = buat([kapten(1, 0, 'penggempur', { sk: [{ i: 1, v: 'v1', cd: 1 }], wb: { skBuka: 0, skV1Kena: 100 } }),
+    kapten(2, 1, 'penggempur', { hp: 500, sk: [{ i: 1, v: 'v2', cd: 20 }] })]);
+  taruh(S, 1, 0, 0); const m = taruh(S, 2, 0, 300);
+  let ev = jalan(S, 1, { 2: Object.assign({ k: 4 }, diam) });
+  assert(ev.some((e) => e[1] === 'sk' && e[2] === 2 && e[3] === 2) && JSON.stringify(Wb.potret(S).ag.map((x) => x[0])) === '[2]', 'kubah aktif terlihat semua');
+  S.bullets.push({ x: m.x, y: m.y - 5, vx: 0, vy: 100, life: 1, own: 1, tim: 0, dmg: 100 });
+  ev = jalan(S, 1);
+  assert(m.hp === 500 && ev.some((e) => e[1] === 'sa' && e[2] === 2), 'peluru tertahan kubah');
+  ev = jalan(S, D(2), { 1: Object.assign({ k: 4 }, diam) });
+  assert(m.hp === 500, 'sambaran tertahan kubah');
+  jalan(S, D(3)); taruh(S, 1, 0, 0); taruh(S, 2, 0, 300);
+  assert(!Wb.potret(S).ag, 'kubah habis sesudah 4 dtk');
+  ev = jalan(S, D(2), { 1: Object.assign({ k: 4 }, diam) });
+  assert(!m.hidup && Core.bySlot(S, 1).tenggelamkan === 1 && ev.some((e) => e[0] === 'x' && e[1] === 2 && e[2] === 1) && S.over && S.over.tim === 0, 'tenggelam oleh skill: ' + JSON.stringify(S.over));
+}
+{
+  // sakelar mati dan daftar rusak: tidak ada skill
+  const S = buat([kapten(1, 0, 'penggempur', { sk: [{ i: 1, v: 'v1', cd: 1 }], wb: { skOn: 0 } }), kapten(2, 1, 'benteng')]);
+  assert(!S.ships[0].sk && Wb.sisaSkill(S, S.ships[0]).length === 1, 'skOn 0');
+  const T2 = buat([kapten(1, 0, 'penggempur', { sk: [{ i: 9, v: 'v1' }, { i: 1, v: 'zz' }, 5, null] }), kapten(2, 1, 'benteng')]);
+  assert(!T2.ships[0].sk, 'isian rusak dibuang');
+}
+{
+  // Ruang: daftar skill hanya sampai ke pemiliknya
+  const data = { id: 9, mode: 'bebas', seed: 1, mulaiMs: 0, durasi: 300, peserta: [
+    { slot: 1, pid: 'a', nama: 'A', tim: 0, bot: false, peran: 'penggempur', cfg: cfg({ sk: [{ i: 1, v: 'v1', cd: 10, n: 'RAHASIA' }] }) },
+    { slot: 2, pid: 'b', nama: 'B', tim: 1, bot: false, peran: 'benteng', cfg: cfg() }] };
+  const r = new Ruang(data, { db: {} }), pesan = { 1: [], 2: [] };
+  for (const n of [1, 2]) r.sambung(n, { send: (x) => pesan[n].push(x), readyState: 1, bufferedAmount: 0, close() {} }, 0);
+  assert(pesan[1].length && pesan[1].join().includes('RAHASIA') && pesan[2].length && !pesan[2].join().includes('RAHASIA') && !pesan[2].join().includes('"sk"'), 'nama skill hanya ke pemilik');
+}
+
 console.log('wb OK');

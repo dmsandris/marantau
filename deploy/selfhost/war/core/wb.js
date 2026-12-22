@@ -3,6 +3,8 @@
  *   Dua tim (0 Fajar di barat, 1 Senja di timur), 4 Peran dengan satu keahlian, 8 pilar rantai (peluru tertahan), Kabut Menyempit,
  *   menang bila semua kapal lawan tenggelam; waktu habis: kapal hidup, lalu sisa HP (%), lalu damage, lalu seri.
  *   Stat kapal (hp, dmg, laju, jangkauan) dan kenop (cfg.wb) dibekukan database saat laga dibuat; klien hanya mengirim "tekan keahlian".
+ *   Skill kitab (cfg.sk, kunci netral v1/v2/v3) dibawa dari slot kapten: v1 sambaran beruntun, v2 kubah, v3 sekali per laga.
+ *   Kejadiannya sama dengan laga Jhonpeace (['j','sk'|'sh'|'sa']), terlihat semua kapten tanpa nama; daftar dan jeda hanya untuk pemilik.
  *   Dipakai server dan klien (gambar + prediksi), lewat tools/sync-gelanggang.js.
  * ===================================================================== */
 (function (root, fac) {
@@ -19,7 +21,10 @@
     cdPenggempur: [25, 1, 300], cdPemburu: [20, 1, 300], cdBenteng: [30, 1, 300], cdRawat: [35, 1, 300],
     gandaDetik: [6, 1, 30], lajuKali: [1.6, 1, 3], lajuDetik: [4, 1, 20], besiKali: [0.5, 0, 1], besiDetik: [5, 1, 30],
     sembuh: [600, 0, 10000], radiusSembuh: [500, 50, 2000], kabutDps: [0.03, 0, 0.5], kabutSisa: [200, 80, 900],
-    tabrak: [40, 0, 1000], putusDetik: [60, 5, 600]
+    tabrak: [40, 0, 1000], putusDetik: [60, 5, 600],
+    skOn: [1, 0, 1], skCdKali: [2, 0.5, 10], skBuka: [8, 0, 120],
+    skV1Kali: [2.5, 0, 20], skV1Kena: [85, 0, 100], skV1N: [3, 1, 6], skV1Sela: [0.4, 0.1, 2], skV1Jarak: [420, 100, 900],
+    skV2Detik: [4, 1, 15], skV3Kali: [10, 0, 40], skV3Jarak: [560, 100, 900]
   };
   function bersihCfg(c) {
     var o = {};
@@ -42,6 +47,21 @@
     return C.ARENA_R + (cfg.kabutSisa - C.ARENA_R) * (t - a) / (b - a);
   }
 
+  // Daftar skill kitab kapten, beku dari database: [{i: slot 1-3, v: 'v1'|'v2'|'v3', cd: dtk, n: nama}]
+  var VALID = { v1: 1, v2: 1, v3: 1 };
+  function bersihSk(raw) {
+    var o = [], pakaiV = {}, i;
+    if (!Array.isArray(raw)) return o;
+    for (i = 0; i < raw.length && o.length < 3; i++) {
+      var r = raw[i]; if (!r || typeof r !== 'object') continue;
+      var v = String(r.v || ''), idx = +r.i, cd = +r.cd;
+      if (!VALID[v] || pakaiV[v] || !(idx >= 1 && idx <= 3)) continue;
+      pakaiV[v] = 1;
+      o.push({ i: idx | 0, v: v, cd: isFinite(cd) ? Core.clamp(cd, 0, 300) : 20, n: typeof r.n === 'string' ? r.n.slice(0, 40) : '', siap: 0, pakai: false });
+    }
+    return o;
+  }
+
   /* peserta: [{slot, tim, nama, bot, peran, cfg}]; cfg.wb = kenop beku (boleh sebagian). */
   function buat(seed, peserta, durasi) {
     var S = Core.buat(seed, peserta, durasi || 900), cfg = bersihCfg(peserta.length && peserta[0].cfg && peserta[0].cfg.wb);
@@ -49,9 +69,11 @@
       var sh = S.ships[i], p = null;
       for (var j = 0; j < peserta.length; j++) if (peserta[j].slot === sh.slot) p = peserta[j];
       sh.peran = peranSah(p && (p.peran || (p.cfg && p.cfg.peran)));
-      sh.siap = 0; sh.besi = 0; sh.ganda = 0; sh.bantu = 0; sh.sembuh = 0; sh.keluar = false; sh.tabrakCd = 0;
+      sh.siap = 0; sh.besi = 0; sh.ganda = 0; sh.bantu = 0; sh.sembuh = 0; sh.keluar = false; sh.tabrakCd = 0; sh.kub = 0;
+      var sk = cfg.skOn ? bersihSk(p && p.cfg && p.cfg.sk) : [];
+      if (sk.length) { for (var n = 0; n < sk.length; n++) sk[n].siap = T(cfg.skBuka); sh.sk = sk; }
     }
-    S.wb = { cfg: cfg, kena: {}, antre: [] };
+    S.wb = { cfg: cfg, kena: {}, antre: [], skQ: [] };
     S.hook = HOOK; S.rint = rint();
     return S;
   }
@@ -101,6 +123,65 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- skill kitab
+  function skKode(v) { return v === 'v1' ? 1 : v === 'v2' ? 2 : 3; }
+  function sasaran(S, sh, jarak) {                // kapal lawan hidup terdekat (tepi ke tepi) dalam jarak
+    var best = null, bd = 1e9, i, s, d;
+    for (i = 0; i < S.ships.length; i++) {
+      s = S.ships[i];
+      if (!s.hidup || s.tim === sh.tim) continue;
+      d = Math.sqrt((s.x - sh.x) * (s.x - sh.x) + (s.y - sh.y) * (s.y - sh.y)) - C.SHIP_R;
+      if (d <= jarak && d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+  function kitab(S, sh, slot) {                   // tekan skill kitab di slot 1-3; false = tidak terjadi apa-apa
+    var cfg = S.wb.cfg, t = S.tick, s = null, i;
+    if (!sh.sk) return false;
+    for (i = 0; i < sh.sk.length; i++) if (sh.sk[i].i === slot) s = sh.sk[i];
+    if (!s || t < s.siap || (s.v === 'v3' && s.pakai)) return false;
+    if (s.v === 'v1') {
+      if (!sasaran(S, sh, cfg.skV1Jarak)) return false;
+      for (i = 0; i < cfg.skV1N; i++) S.wb.skQ.push({ at: t + T(0.45) + i * T(cfg.skV1Sela), slot: sh.slot, v: 1 });
+      S.ev.push(['j', 'sk', sh.slot, 1]);
+    } else if (s.v === 'v2') {
+      sh.kub = t + T(cfg.skV2Detik);
+      S.ev.push(['j', 'sk', sh.slot, 2, cfg.skV2Detik]);
+    } else {
+      if (!sasaran(S, sh, cfg.skV3Jarak)) return false;
+      S.wb.skQ.push({ at: t + T(0.8), slot: sh.slot, v: 3 }); s.pakai = true;
+      S.ev.push(['j', 'sk', sh.slot, 3]);
+    }
+    s.siap = t + T(s.cd * cfg.skCdKali);
+    return true;
+  }
+  // Sasaran dipilih SAAT sambaran jatuh. Kubah menahan; Lambung Besi tetap mengurangi; damage dan penenggelaman tercatat ke pemilik skill.
+  function sambar(S, q) {
+    var cfg = S.wb.cfg, pem = Core.bySlot(S, q.slot);
+    if (!pem || !pem.hidup) return;
+    var tgt = sasaran(S, pem, q.v === 1 ? cfg.skV1Jarak : cfg.skV3Jarak), kode = q.v === 1 ? 1 : 3;
+    if (!tgt) return;
+    var kena = q.v === 3 || S.rng() * 100 < cfg.skV1Kena;
+    S.ev.push(['j', 'sh', q.slot, kode, kena ? 1 : 0, tgt.slot]);
+    if (!kena) return;
+    var mentah = HOOK.kena(S, tgt, { own: pem.slot, tim: pem.tim }, pem.cfg.dmg * (q.v === 1 ? cfg.skV1Kali : cfg.skV3Kali));
+    var nyata = Math.min(mentah, tgt.hp);
+    if (nyata <= 0) return;
+    tgt.hp -= nyata; tgt.kena += nyata; pem.dmg += nyata;
+    S.ev.push(['h', tgt.slot, pem.slot, Math.round(nyata), q.v === 1 ? 11 : 13]);
+    if (tgt.hp <= 0) tenggelam(S, tgt, pem);
+  }
+  function botKitab(S, sh) {                      // bot (hanya laga uji GM): v1/v3 bila ada sasaran, kubah bila terdesak
+    if (!sh.sk) return;
+    var cfg = S.wb.cfg;
+    for (var i = 0; i < sh.sk.length; i++) {
+      var s = sh.sk[i];
+      if (s.v === 'v2' && sh.hp > sh.cfg.hp * 0.7) continue;
+      if (s.v === 'v3' && S.tick < T(cfg.skBuka + 20)) continue;
+      if (kitab(S, sh, s.i)) return;
+    }
+  }
+
   function aiSkill(S, sh) {           // bot (hanya laga uji GM): pakai keahlian bila masuk akal
     if (S.tick < sh.siap) return false;
     if (sh.peran === 'benteng') return sh.hp < sh.cfg.hp * 0.7;
@@ -110,10 +191,15 @@
 
   var HOOK = {
     pra: function (S, inputs) {
-      for (var i = 0; i < S.ships.length; i++) {
+      var i, sisa = [];
+      for (i = 0; i < S.wb.skQ.length; i++) { var q = S.wb.skQ[i]; if (S.tick < q.at) sisa.push(q); else sambar(S, q); }
+      S.wb.skQ = sisa;
+      for (i = 0; i < S.ships.length; i++) {
         var sh = S.ships[i];
         if (!sh.hidup) continue;
-        if (sh.bot ? aiSkill(S, sh) : Core.bersih(inputs[sh.slot]).k === 1) pakai(S, sh);
+        if (sh.bot) { if (aiSkill(S, sh)) pakai(S, sh); botKitab(S, sh); continue; }
+        var k = Core.bersih(inputs[sh.slot]).k;
+        if (k === 1) pakai(S, sh); else if (k >= 4) kitab(S, sh, k - 3);
       }
     },
     blok: function (S, bl, ox, oy) {          // true = peluru tertahan pilar
@@ -126,6 +212,10 @@
       return false;
     },
     kena: function (S, korban, bl, dmg) {
+      if (S.tick < korban.kub) {                  // kubah skill: serangan tertahan seluruhnya
+        if (dmg > 0 && !(korban.agFx > S.tick)) { korban.agFx = S.tick + 5; S.ev.push(['j', 'sa', korban.slot]); }
+        return 0;
+      }
       var k = S.wb.kena[korban.slot] || (S.wb.kena[korban.slot] = {});
       k[bl.own] = S.tick;
       return S.tick < korban.besi ? dmg * S.wb.cfg.besiKali : dmg;
@@ -184,16 +274,31 @@
     }
   };
 
-  // Ikut snapshot: jari-jari kabut, dan per kapal yang punya efek aktif [slot, besi(tick), kencang(dtk), ganda(tick)]
+  // Ikut snapshot: jari-jari kabut, per kapal yang punya efek aktif [slot, besi(tick), kencang(dtk), ganda(tick)], dan kubah aktif [slot, tick]
   function potret(S) {
-    var ef = [];
+    var ef = [], ag = [];
     for (var i = 0; i < S.ships.length; i++) {
       var s = S.ships[i], b = Math.max(0, s.besi - S.tick), g = Math.max(0, s.ganda - S.tick), k = s.kencang > 0 ? Math.round(s.kencang * 100) / 100 : 0;
       if (s.hidup && (b || g || k)) ef.push([s.slot, b, k, g]);
+      if (s.hidup && s.kub > S.tick) ag.push([s.slot, s.kub - S.tick]);
     }
-    return { z: Math.round(kabutR(S.wb.cfg, S.durasi, S.tick)), ef: ef };
+    var o = { z: Math.round(kabutR(S.wb.cfg, S.durasi, S.tick)), ef: ef };
+    if (ag.length) o.ag = ag;
+    return o;
   }
-  function sisaSkill(S, sh) { return [Math.max(0, Math.ceil((sh.siap - S.tick) * DT))]; }
+  // sisa jeda (dtk) HANYA untuk pemiliknya: [keahlian Peran, lalu tiap skill kitab]; -1 = sudah dipakai habis (v3)
+  function sisaSkill(S, sh) {
+    var o = [Math.max(0, Math.ceil((sh.siap - S.tick) * DT))];
+    if (sh.sk) for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push(s.v === 'v3' && s.pakai ? -1 : Math.max(0, Math.ceil((s.siap - S.tick) * DT))); }
+    return o;
+  }
+  // dikirim ke pemilik saat tersambung: slot, kunci tampilan netral, nama, jarak pakai (0 = tanpa jarak)
+  function skInfo(S, sh) {
+    var o = [], cfg = S.wb.cfg;
+    if (!sh || !sh.sk) return o;
+    for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push({ i: s.i, v: s.v, n: s.n, j: s.v === 'v1' ? cfg.skV1Jarak : s.v === 'v3' ? cfg.skV3Jarak : 0 }); }
+    return o;
+  }
 
-  return { PIL: PIL, PERAN: PERAN, KAL: KAL, bersihCfg: bersihCfg, peranSah: peranSah, posPilar: posPilar, kabutR: kabutR, buat: buat, potret: potret, sisaSkill: sisaSkill, gugur: gugur, hidupTim: hidupTim };
+  return { PIL: PIL, PERAN: PERAN, KAL: KAL, bersihCfg: bersihCfg, peranSah: peranSah, posPilar: posPilar, kabutR: kabutR, buat: buat, potret: potret, sisaSkill: sisaSkill, skInfo: skInfo, gugur: gugur, hidupTim: hidupTim };
 });
