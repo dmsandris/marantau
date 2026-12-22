@@ -11,11 +11,12 @@ Hanya klien, tanpa migrasi. Bertumpuk di PR 3 (#250): merge PR 3 lebih dulu. Tet
 - `KedaiRupa.html` `logoOf`: **mode poster** (`MT_POSTER_MODE`) memuat logo lewat cache terpisah dengan `crossOrigin='anonymous'`. Di luar mode poster tidak ada perubahan (tampilan Kedai dan Gelanggang sama seperti sebelumnya, jadi tidak ada risiko logo hilang bila header CORS belum ada). Caddyfile repo sudah memberi `Access-Control-Allow-Origin: *` untuk `/kedai/*.json|png`; belum bisa dicek langsung dari sesi (jaringan ke api.marantau.web.id diblokir), cek di uji GM: `curl -I https://api.marantau.web.id/kedai/tribun.json`.
 - `Rekap.html`: sampul memuat kanvas kapal, halaman `kartu` ditambahkan, kanvas dihidupkan saat halaman tampil. Bila `RekapKapal` tidak termuat, rekap tetap jalan tanpa halaman kapal.
 
+- **`tools/galeri-rekap.html`** (alat uji, tidak ikut build): menampilkan semua halaman rekap ukuran HP (360×740) dan poster 1080×1920 untuk tiga jenis kapten (lengkap, pemain baru dengan data minim, nama panjang + karakter HTML + angka besar) dengan tiga rupa kapal berbeda. Cara pakai: `python3 -m http.server 8851` lalu buka `http://127.0.0.1:8851/tools/galeri-rekap.html` (parameter `profil`, `bagian`, `hidup`, `w`, `h`, `era` ada di komentar berkas).
+
 ## Tes
 - `test/0204-rekap-kapal.test.js` (3/3): nama berkas, isi teks poster, halaman kartu dan tombol poster bersyarat, poster jadi, kanvas tercemar digambar ulang, gagal total tidak menggantung dan membersihkan bendera, `logoOf` biasa tidak berubah dan mode poster memakai CORS.
 - `0203-rekap-klien` tetap 3/3. Dua mutasi tambahan tertangkap (bendera tanpa logo, `crossOrigin`).
-- Poster dirender sungguhan di Chrome dengan `SceneEngine` asli (kapal Tier 3 contoh): 1080×1920, tata letak dicek. Huruf di render uji memakai cadangan serif (font lokal game tidak dimuat di harness).
+- Poster dirender sungguhan di Chrome dengan `SceneEngine` asli (kapal Tier 3 contoh): 1080×1920, tata letak dicek. Render ulang memakai font asli game (Pirata One, Cinzel, EB Garamond dari `web/fonts`): judul, nama, kotak statistik dan kaki poster tampil dengan huruf yang benar, nama panjang menyusut otomatis dan karakter HTML di nama tampil apa adanya (kanvas tidak menafsirkan HTML).
 
 ## Belum
-- `tools/galeri-rekap.html` (galeri uji banyak kapal) tidak dibuat; cukup uji dengan kapal GM saat uji 28–29 Des.
 - Tab Ops (PR 5).
