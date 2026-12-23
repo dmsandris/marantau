@@ -3,6 +3,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 const { D, human, SKILL } = require('./trek-sim');
 (async () => {
   const H = await require('./harness').create();
+  await H.sql(`update game.config set value = '0' where key = 'KedaiTampilSemua'`);   // aturan sembunyi lama (gerbang 0216 mati); tampil semua diuji di 0216
   const one = async (q, p) => (await H.sql(q, p))[0];
   const taruh = (u, city) => H.sql(`update game.player_location set city_id = $2, destination_city_id = null, depart_at = null, arrive_at = null, pending_encounter = null where player_id = $1`, [u.id, city]);
   const st = async (u) => (await u.call('api_mahkota', ['status'])).mahkota;

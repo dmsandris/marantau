@@ -2,6 +2,7 @@
 const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
   const H = await require('./harness').create();
+  await H.sql(`update game.config set value = '0' where key = 'KedaiTampilSemua'`);   // aturan sembunyi lama (gerbang 0216 mati); tampil semua diuji di 0216
   const one = async (q, p) => (await H.sql(q, p || []))[0];
   await H.sql(`update game.config set value = '0' where key = 'PirateEncounterBaseChance'`);
   await H.sql(`update game.config set value = '0' where key = 'EtalaseJumlah'`);

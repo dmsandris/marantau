@@ -3,6 +3,7 @@
 const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
   const H = await require('./harness').create();
+  await H.sql(`update game.config set value = '0' where key = 'KedaiTampilSemua'`);   // aturan sembunyi lama (gerbang 0216 mati); tampil semua diuji di 0216
   const one = async (q, p) => (await H.sql(q, p || []))[0];
   const at = async wib => H.sql(`update game.config set value = (extract(epoch from ($1::timestamp - ((clock_timestamp() at time zone 'UTC') + interval '7 hours'))) * 1000)::bigint::text
     where key = 'HarianClockOffset'`, [wib]);
