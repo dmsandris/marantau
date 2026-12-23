@@ -11,6 +11,12 @@
 (function () {
   if (!window.MTShip || !MTShip.kdHooks) return;
   var H = MTShip.kdHooks, U = window.MTUtil;
+  // WARNA_*[id]: warna dasar kapal (cat pemain tetap tersimpan, hanya tertutup rupa).
+  var WARNA_LAMBUNG = {}, WARNA_LAYAR = {};
+  H.warna = function (o) {
+    var kd = o.kd || {}, a = WARNA_LAMBUNG[kd.lambung], b = kd.emas ? null : WARNA_LAYAR[kd.layar];
+    return a || b ? Object.assign({}, o, a, b) : o;
+  };
   /* Tide v70: jangkar buritan/haluan siluet Tier (v66). g.st = puncak buritan (G.sternTop), g.hal = geseran haluan.
      Tanpa data (kapal klasik, Bentuk Kedai) = titik lama (-60,-30) & (84,-40). */
   /* ---------------------------------------------------------------------
@@ -3873,6 +3879,313 @@
       ctx.fillStyle = s2; ctx.fillRect(B.x0, sy - 5, B.ww, 10);
     };
   });
+
+  /* =====================================================================
+   * Set Penyihir Besi (migrasi 0212): 10 rupa, Layar sampai Penghuni. Desain orisinal: besi tempa gelap beraksen
+   * kuningan, beludru zamrud, api sihir hijau. Benda logam, api, dan asap memakai gambar di web/gambar/penyihir/
+   * (dibuat tools/render-penyihir.py dan render-penyihir-api.py), diunduh hanya bila ada kapal yang memakai set ini.
+   * Lima Lentera Arwah: separuh jauh orbit di AURA_U (di belakang lambung), separuh dekat di AURA.
+   * ===================================================================== */
+  var SBC = { beludru: '#12402e', beludruGelap: '#071c14', beludruTerang: '#1d6145', kuningan: '#b08a34', kuninganTerang: '#e6c872', besi: '#2b3238', besiGelap: '#111518' };
+  var SB_RGB = '40,255,92', SB_RGB2 = '205,255,205';
+  var SB_GBR = {}, SB_TINT = {};
+  function sbGbr(nama) {
+    var e = SB_GBR[nama];
+    if (!e) { if (typeof Image === 'undefined') return null; e = SB_GBR[nama] = new Image(); e.src = (window.MT_GAMBAR || 'gambar/') + 'penyihir/' + nama + '.webp'; }
+    return e.complete && e.naturalWidth ? e : null;
+  }
+  function sbTint(nama, g) {   // benda logam ikut gelap saat malam (cache per tingkat cahaya)
+    var im = sbGbr(nama); if (!im) return null;
+    var k = nama + '|' + tintKey(g), cv = SB_TINT[k];
+    if (!cv) {
+      cv = SB_TINT[k] = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      var c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.55; c.fillStyle = g.L('#ffffff'); c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-in'; c.globalAlpha = 1; c.drawImage(im, 0, 0);
+    }
+    return cv;
+  }
+  var SB_NAMA = ['lentera', 'naga', 'penjaga', 'lambang', 'zirah', 'mata', 'api', 'asap'];
+  var SB_ID = /^(layar_mantra_zamrud|lambung_baja_rune|haluan_naga_besi|panji_sobek_mantra|aura_lima_lentera|lambang_mata_terkutuk|jejak_api_arwah|meriam_kutukan|datang_lingkaran_sihir|penghuni_algojo_baja|sihir_besi)$/;
+  // H.muat(kd, cb): true bila gambar rupa siap (atau tak diperlukan); bila belum, mulai unduh lalu cb() sekali.
+  // Dipakai gambar diam (kartu kedai, thumbnail kapal) agar dilukis ulang setelah gambarnya turun.
+  H.muat = function (kd, cb) {
+    var pakai = false, k, v;
+    for (k in kd || {}) { v = [].concat(kd[k]); if (v.some(function (x) { return SB_ID.test(x); })) pakai = true; }
+    if (!pakai) return true;
+    var sisa = SB_NAMA.filter(function (n) { sbGbr(n); return SB_GBR[n] && !SB_GBR[n].complete; });   // yang gagal diunduh tidak ditunggu
+    if (!sisa.length || typeof Image === 'undefined') return true;
+    if (cb) { var n = sisa.length, turun = function () { if (--n === 0) cb(); }; sisa.forEach(function (nm) { SB_GBR[nm].addEventListener('load', turun, { once: true }); SB_GBR[nm].addEventListener('error', turun, { once: true }); }); }
+    return false;
+  };
+  function sbNight(o) { return Math.max(0, Math.min(1, o.lanterns || 0)); }
+  var SB_PENDAR = {};
+  function sbPendar(ctx, x, y, r, rgb, a) {   // pendar: satu sprite radial per warna, dipakai ulang (tanpa gradien baru tiap frame)
+    var cv = SB_PENDAR[rgb];
+    if (!cv) {
+      if (typeof document === 'undefined') { glowDot(ctx, x, y, r, rgb, a); return; }
+      cv = SB_PENDAR[rgb] = document.createElement('canvas'); cv.width = cv.height = 64;
+      glowDot(cv.getContext('2d'), 32, 32, 32, rgb, 1);
+    }
+    var al = ctx.globalAlpha; ctx.globalAlpha = al * Math.max(0, Math.min(1, a)); ctx.drawImage(cv, x - r, y - r, r * 2, r * 2); ctx.globalAlpha = al;
+  }
+  function sbCahaya(ctx, x, y, r, a) { var op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; sbPendar(ctx, x, y, r, SB_RGB, a); ctx.globalCompositeOperation = op; }
+  function sbApi(ctx, x, y, w, h, t, seed, al) {   // api: 16 bingkai, dasar di (x,y)
+    var im = sbGbr('api'); if (!im) return;
+    var f = Math.floor(t * 15 + seed * 5) % 16; if (f < 0) f += 16;
+    var a = ctx.globalAlpha; ctx.globalAlpha = a * (al == null ? 1 : Math.max(0, Math.min(1, al)));
+    ctx.drawImage(im, (f % 8) * 96, (f >> 3) * 160, 96, 160, x - w / 2, y - h * 0.94, w, h); ctx.globalAlpha = a;
+  }
+  function sbAsap(ctx, x, y, w, h, al) {
+    var im = sbGbr('asap'); if (!im) return;
+    var a = ctx.globalAlpha; ctx.globalAlpha = a * Math.max(0, Math.min(1, al)); ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = a;
+  }
+  function sbPetir(ctx, x0, y0, x1, y1, seed, kasar, w, al) {   // petir bergerigi: pendar tebal + inti
+    var P = [x0, y0], k;
+    for (k = 1; k < 8; k++) { var f = k / 8; P.push(x0 + (x1 - x0) * f + (seeded(seed + k) - 0.5) * kasar, y0 + (y1 - y0) * f + (seeded(seed + k + 31) - 0.5) * kasar); }
+    P.push(x1, y1);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    [[w * 3.6, SB_RGB, 0.3], [w, SB_RGB2, 0.95]].forEach(function (L) {
+      ctx.strokeStyle = 'rgba(' + L[1] + ',' + (L[2] * al).toFixed(3) + ')'; ctx.lineWidth = L[0];
+      ctx.beginPath(); ctx.moveTo(P[0], P[1]); for (k = 2; k < P.length; k += 2) ctx.lineTo(P[k], P[k + 1]); ctx.stroke();
+    });
+  }
+  // lambang tengkorak bertanduk (gambar 50x50 satuan, jari-jari gelang 20); mata menyala di (+-4.6, -0.6)
+  function sbLambang(c, im, x, y, u) { if (im) c.drawImage(im, x - u / 2, y - u / 2, u, u); }
+  function sbMata(ctx, x, y, u, p) { var k = u / 50; [-1, 1].forEach(function (sd) { sbCahaya(ctx, x + sd * 4.6 * k, y - 0.4 * k, 6 * k, 0.35 + 0.45 * p); }); }
+
+  /* ---- Warna dasar kapal saat lambung / layar set ini terpasang (dipakai MTShip.draw lewat H.warna) ---- */
+  WARNA_LAMBUNG.lambung_baja_rune = { hull: '#1c2125', trim: '#a8842f', mast: '#1b1512', flag: '#0e3a29', emblemColor: '#e6c872' };
+  WARNA_LAYAR.layar_mantra_zamrud = { sail: '#14432f', sailShade: '#0a2419' };
+
+  /* ---- Layar Mantra Zamrud: beludru zamrud berlipat, pinggiran kuningan, lambang tengkorak bertanduk ---- */
+  SAIL.layar_mantra_zamrud = function (ctx, g) {
+    var h = g.yb - g.yt, x0 = g.mx - g.hl - 6, w = g.hl + g.hr + 12, cx = g.mx + (g.hr - g.hl) / 2 + 1.5, cy = g.yt + 0.5 * h, u = Math.min((g.hl + g.hr) * 0.92, h * 1.02), i;
+    var im = sbTint('lambang', g);
+    texDraw(ctx, 'sb_layar|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + tintKey(g) + (im ? '|g' : ''), x0 - 4, g.yt - 6, w + 8, h + 16, function (c) {
+      var k, bg = c.createLinearGradient(0, g.yt - 3, 0, g.yb + 6);
+      bg.addColorStop(0, g.L(SBC.beludruGelap, 0.99)); bg.addColorStop(0.42, g.L(SBC.beludru, 0.99)); bg.addColorStop(1, g.L(SBC.beludruGelap, 0.99));
+      c.fillStyle = bg; c.fillRect(x0, g.yt - 3, w, h + 10);
+      var lip = c.createLinearGradient(g.mx - g.hl, 0, g.mx + g.hr, 0);   // lipatan kain
+      for (k = 0; k <= 8; k++) lip.addColorStop(k / 8, k % 2 ? 'rgba(120,255,190,0.09)' : 'rgba(0,0,0,0.26)');
+      c.fillStyle = lip; c.fillRect(x0, g.yt - 3, w, h + 10);
+      c.strokeStyle = g.L(SBC.kuningan); c.lineWidth = 1.1;   // pinggiran ganda
+      c.beginPath(); c.moveTo(x0, g.yt + 3); c.lineTo(x0 + w, g.yt + 3); c.moveTo(x0, g.yb - 3.6); c.quadraticCurveTo(g.mx, g.yb - 1.4, x0 + w, g.yb - 3.6); c.stroke();
+      c.lineWidth = 0.45; c.beginPath(); c.moveTo(x0, g.yt + 5); c.lineTo(x0 + w, g.yt + 5); c.moveTo(x0, g.yb - 5.8); c.quadraticCurveTo(g.mx, g.yb - 3.6, x0 + w, g.yb - 5.8); c.stroke();
+      c.lineWidth = 0.9; c.beginPath(); c.moveTo(g.mx - g.hl + 2.6, g.yt); c.lineTo(g.mx - g.hl + 1, g.yb); c.moveTo(g.mx + g.hr - 2.6, g.yt); c.lineTo(g.mx + g.hr - 1, g.yb); c.stroke();
+      c.fillStyle = g.L(SBC.kuningan); for (k = 3; k < w - 3; k += 5) { c.beginPath(); c.moveTo(x0 + k - 1.2, g.yb - 2.6); c.lineTo(x0 + k + 1.2, g.yb - 2.6); c.lineTo(x0 + k, g.yb + 1); c.fill(); }
+      if (u > 23) { sbPendar(c, cx, cy, u * 0.62, SB_RGB, 0.22); sbLambang(c, im, cx, cy, u); }
+      else { c.fillStyle = g.L(SBC.kuningan); c.beginPath(); c.moveTo(cx, cy - u * 0.24); c.lineTo(cx + u * 0.13, cy); c.lineTo(cx, cy + u * 0.24); c.lineTo(cx - u * 0.13, cy); c.fill(); }
+    });
+    var p = 0.5 + 0.5 * Math.sin(g.t * 2.2 + g.mx);
+    if (u > 23) sbMata(ctx, cx, cy, u, p);
+    if (u > 30 && !window.MTKD_LOW) for (i = 0; i < 4; i++) {   // bara sihir naik
+      var ph = (g.t * 0.3 + i / 4) % 1;
+      sbCahaya(ctx, cx + (seeded(i + 2) - 0.5) * w * 0.8 + Math.sin(g.t * 2 + i) * 2, g.yb - ph * h, 2.2, 1 - ph);
+    }
+  };
+  SAIL_BASE.layar_mantra_zamrud = '#12402e';
+  SAIL_MINI.layar_mantra_zamrud = function (ctx, g, x, y, s) { var im = sbTint('lambang', g); sbLambang(ctx, im, x, y, 15 * s); if (im) sbMata(ctx, x, y, 15 * s, 0.7); };
+
+  /* ---- Lambung Zirah: pelat besi tempa bertindih, gelagar kuningan, empat segel rune yang menyala bergiliran ---- */
+  var SB_SEGEL = [-39, -13, 13, 39];
+  HULL.lambung_baja_rune = function (ctx, o, g) { hullSplit(ctx, o, g, 'lambung_baja_rune'); };
+  HULL_S.lambung_baja_rune = function (ctx, o, g) {   // dasar polos (dipakai selagi gambar belum turun)
+    var bg = ctx.createLinearGradient(0, -30, 0, 22);
+    bg.addColorStop(0, g.L(SBC.besi, 0.99)); bg.addColorStop(1, g.L(SBC.besiGelap, 0.99));
+    ctx.fillStyle = bg; ctx.fillRect(-72, -48, 144, 70);
+  };
+  HULL_D.lambung_baja_rune = function (ctx, o, g) {
+    var im = sbTint('zirah', g); if (!im) return;
+    var night = sbNight(o), i;
+    texDraw(ctx, 'sb_zirah|' + tintKey(g), -66, -32, 132, 58, function (c) {
+      c.drawImage(im, -72, -48, 144, 70);
+      var sh = c.createLinearGradient(0, -30, 0, 22);   // bayangan lengkung lambung
+      sh.addColorStop(0, 'rgba(255,255,255,0.06)'); sh.addColorStop(0.45, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.62)');
+      c.fillStyle = sh; c.fillRect(-72, -32, 144, 58);
+    });
+    for (i = 0; i < 4; i++) { var v = Math.max(0, Math.sin(g.t * 2 - i * 0.9)); sbCahaya(ctx, SB_SEGEL[i], -17.6, 8.5, 0.16 + 0.55 * v + 0.14 * night); }
+  };
+
+  /* ---- Haluan: kepala naga besi bertanduk yang menyemburkan api sihir ---- */
+  HALUAN.haluan_naga_besi = function (ctx, o, g) {
+    var im = sbTint('naga', g); if (!im) return;
+    var p = 0.5 + 0.5 * Math.sin(g.t * 3);
+    ctx.save(); ctx.translate(62, -28); ctx.rotate(-0.1 + Math.sin(g.t * 1.3) * 0.02); ctx.scale(0.98, 0.98);
+    ctx.drawImage(im, -27, -25, 59, 43);
+    sbCahaya(ctx, 10.4, -6.4, 4 + p, 0.8);
+    if (!o.reflect) {
+      sbCahaya(ctx, 17, 1, 13, 0.45 + 0.25 * p);
+      ctx.save(); ctx.translate(12, 1.2); ctx.rotate(Math.PI / 2 + 0.07 + 0.04 * Math.sin(g.t * 4)); sbApi(ctx, 0, 0, 10, 27 + 5 * p, g.t, 3, 0.95); ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  /* ---- Panji: beludru zamrud bertepi kuningan di galah besi, berlambang tengkorak ---- */
+  PANJI.panji_sobek_mantra = function (ctx, o, g) {
+    var sh = sternSh(g), bx = -58 + sh[0], by = -30 + sh[1], tx = -70 + sh[0], ty = -118 + sh[1], t = g.t, i;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = g.L(SBC.besi); ctx.lineWidth = 2.1; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = g.L(SBC.kuningan); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(tx + 3, ty + 3); ctx.lineTo(tx - 28, ty + 1); ctx.stroke();
+    ctx.fillStyle = g.L(SBC.kuninganTerang); ctx.beginPath(); ctx.moveTo(tx - 2.6, ty); ctx.lineTo(tx - 0.6, ty - 12); ctx.lineTo(tx + 1.8, ty); ctx.closePath(); ctx.fill();
+    function sw(v, f) { return Math.sin(t * 2.4 + v * 3 + f) * 3 * v; }
+    var gr = ctx.createLinearGradient(tx - 26, ty, tx, ty + 55); gr.addColorStop(0, g.L(SBC.beludruTerang)); gr.addColorStop(0.5, g.L(SBC.beludru)); gr.addColorStop(1, g.L(SBC.beludruGelap));
+    ctx.beginPath(); ctx.moveTo(tx - 1, ty + 3);
+    for (i = 1; i <= 6; i++) ctx.lineTo(tx - 1 + sw(i / 6, 0), ty + 3 + i * 8.4);
+    ctx.lineTo(tx - 7 + sw(1, 0.6), ty + 45); ctx.lineTo(tx - 13 + sw(1.2, 1), ty + 64); ctx.lineTo(tx - 19 + sw(1, 1.5), ty + 45);
+    for (i = 6; i >= 0; i--) ctx.lineTo(tx - 26 + sw(i / 6, 2), ty + 2 + i * 8.4);
+    ctx.closePath(); ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = g.L(SBC.kuningan); ctx.lineWidth = 0.9; ctx.stroke();
+    var rx = tx - 13.5 + sw(0.45, 1), ry = ty + 26, im = sbTint('lambang', g), p = 0.5 + 0.5 * Math.sin(t * 2.2);
+    sbCahaya(ctx, rx, ry, 16, 0.18 + 0.2 * p);
+    sbLambang(ctx, im, rx, ry, 27); if (im) sbMata(ctx, rx, ry, 27, p);
+    ctx.restore();
+  };
+
+  /* ---- Lima Lentera Arwah: lentera besi bermahkota duri berapi hijau, melayang mengitari kapal ---- */
+  function sbLenteraPos(g, i) {
+    var th = g.t * 0.45 + i * 6.2832 / 5, sn = Math.sin(th);
+    return { x: Math.cos(th) * 106, y: -34 + sn * 27 + Math.sin(g.t * 1.6 + i * 2.1) * 3, s: 1.02 + 0.2 * sn, far: sn < 0 };
+  }
+  function sbLentera(ctx, o, g, far) {
+    var im = sbTint('lentera', g), night = sbNight(o), i, k;
+    for (i = 0; i < 5; i++) {
+      var p = sbLenteraPos(g, i); if (p.far !== far) continue;
+      var fk = 0.85 + 0.15 * Math.sin(g.t * 11 + i * 3);
+      sbCahaya(ctx, p.x, p.y - 6 * p.s, (17 + 6 * night) * p.s * fk, far ? 0.42 : 0.55);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.s, p.s); ctx.rotate(Math.sin(g.t * 1.3 + i) * 0.08);
+      ctx.globalAlpha = far ? 0.88 : 1;
+      sbApi(ctx, 0, 4, 17, 34, g.t, i * 1.7);        // api besar dari dalam sangkar
+      if (im) ctx.drawImage(im, -12, -25, 24, 48);
+      sbApi(ctx, 0, 7.6, 9, 13, g.t, i * 2.3 + 1, 0.85);   // lidah api di depan jeruji
+      ctx.restore();
+      for (k = 1; k <= NP(4); k++) {   // ekor bara
+        var th = g.t * 0.45 + i * 6.2832 / 5 - k * 0.085;
+        sbCahaya(ctx, Math.cos(th) * 106, -34 + Math.sin(th) * 27 + 6 + Math.sin(g.t * 3 + k) * 1.5, 3.2 - k * 0.45, 0.8 * (1 - k / 5));
+      }
+    }
+  }
+  AURA_U.aura_lima_lentera = function (ctx, o, g) {
+    var i, t = g.t;
+    if (!o.reflect) for (i = 0; i < NP(3); i++) {   // kabut sihir rendah di air
+      var ph = (t * 0.05 + i / 3) % 1;
+      sbAsap(ctx, -100 + ((seeded(i + 60) + t * 0.012) % 1) * 200, 2 - ph * 14, 90, 34, 0.75 * Math.sin(ph * Math.PI));
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(0, 9); ctx.scale(1, 0.17); sbPendar(ctx, 0, 0, 112, SB_RGB, 0.24 + 0.14 * sbNight(o)); ctx.restore();
+    sbLentera(ctx, o, g, true);
+  };
+  AURA.aura_lima_lentera = function (ctx, o, g) { if (o.reflect) return; sbLentera(ctx, o, g, false); };
+
+  /* ---- Lambang Mata Terkutuk: bola mata dalam gelang armila yang berputar di atas tiang tertinggi ---- */
+  LAMBANG.lambang_mata_terkutuk = function (ctx, o, g) {
+    var m = tkTinggi(g), x = m.x, y = m.top - 22 + Math.sin(g.t * 1.4) * 2.5, t = g.t, p = 0.5 + 0.5 * Math.sin(t * 2.6);
+    sbCahaya(ctx, x, y, 26, 0.32 + 0.22 * p);
+    var im = sbTint('mata', g); if (!im) return;
+    ctx.drawImage(im, (Math.floor(t * 7) % 12) * 176, 0, 176, 176, x - 18, y - 18, 36, 36);
+    sbCahaya(ctx, x, y, 8, 0.25 + 0.3 * p);
+  };
+
+  /* ---- Jejak Api Arwah: pita cahaya dan lidah api hijau di buritan, asap gelap di air ---- */
+  JEJAK.jejak_api_arwah = function (ctx, o, g) {
+    if (o.reflect) return;
+    var mv = moving(o), len = 60 + 85 * mv, i, s, t = g.t;
+    ctx.save(); ctx.lineCap = 'round';
+    for (i = 0; i < 3; i++) sbAsap(ctx, -74 - i * len * 0.3, 6 - i * 2, 56 + i * 12, 18 + i * 5, 0.8 - i * 0.2);
+    for (s = 0; s < 3; s++) {
+      var y0 = 4 + s * 2.8, sg = ctx.createLinearGradient(-60, 0, -60 - len, 0);
+      sg.addColorStop(0, 'rgba(' + SB_RGB + ',' + (0.75 - s * 0.18).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(20,150,60,0)');
+      ctx.strokeStyle = sg; ctx.lineWidth = 2.2 - s * 0.5; ctx.beginPath(); ctx.moveTo(-60, y0);
+      for (var x = 6; x <= len; x += 6) ctx.lineTo(-60 - x, y0 + Math.sin(t * 4 + x * 0.1 + s * 2) * (0.5 + x * 0.02));
+      ctx.stroke();
+    }
+    for (i = 0; i < NP(7); i++) {
+      var ph = (t * (0.25 + 0.3 * mv) + i / 7) % 1, fx = -62 - ph * len, fy = 9 + (seeded(i + 4) - 0.5) * 6, k = 1 - ph;
+      sbCahaya(ctx, fx, fy - 4 * k, 8 * k, 0.5);
+      sbApi(ctx, fx, fy, 6 + 6 * k, 7 + 15 * k, t, i * 1.9, k);
+    }
+    ctx.restore();
+  };
+
+  /* ---- Meriam Kutukan: moncong berbara hijau yang sesekali menyemburkan api ---- */
+  MERIAM.meriam_kutukan = function (ctx, o, g) {
+    if (o.reflect || !g.deckPt) return;
+    var n = g.ports || 7, i;
+    ctx.save();
+    for (i = 0; i < n; i++) {
+      var dp = g.deckPt(n > 1 ? 0.14 + i * (0.69 / (n - 1)) : 0.5), x = dp[0] + 0.1, y = dp[1] + 10, pl = 0.6 + 0.4 * Math.sin(g.t * 3.4 + i * 1.3);
+      sbCahaya(ctx, x, y, 8, 0.8 * pl);
+      sbApi(ctx, x, y + 1.5, 5, 6 + 2 * pl, g.t, i * 1.3, 0.8);
+      ctx.fillStyle = 'rgba(' + SB_RGB2 + ',' + (0.5 + 0.5 * pl).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, 6.3); ctx.fill();
+      var u = (g.t * 0.45 + i * 0.37) % 2;
+      if (u < 0.6) { var a = Math.sin(u / 0.6 * Math.PI); sbAsap(ctx, x + u * 6, y + 2 - u * 5, 10 + u * 16, 7 + u * 10, 1 - u); sbCahaya(ctx, x, y, 8 + 7 * a, a * 0.85); sbApi(ctx, x, y + 2, 6 + 2 * a, 7 + 8 * a, g.t, i, a); }
+    }
+    ctx.restore();
+  };
+
+  /* ---- Lingkaran Pemanggilan (kedatangan): segel di air, tiang api, petir menyambar ---- */
+  DATANG.datang_lingkaran_sihir = function (ctx, o, g) {
+    if (o.reflect || o.arrive == null || o.arrive >= 1) return;
+    var a = o.arrive, k = Math.sin(Math.min(1, a) * Math.PI), i, im = sbSegelLangit();
+    ctx.save();
+    ctx.save(); ctx.translate(0, 9); ctx.scale(1, 0.2); sbCahaya(ctx, 0, 0, 140, 0.55 * k); ctx.rotate(a * 2.2); ctx.globalAlpha = Math.min(1, k * 1.5); sbLambang(ctx, im, 0, 0, 260); ctx.restore();
+    var R = [[-92, 10], [-48, 22], [48, 22], [92, 10]];
+    R.forEach(function (r, n) { sbCahaya(ctx, r[0], r[1] - 18, 22, 0.55 * k); sbApi(ctx, r[0], r[1], 20 + 6 * k, 30 + 62 * k, g.t, n * 2.7, Math.min(1, k * 1.7)); });
+    ctx.globalCompositeOperation = 'lighter';
+    var n = Math.floor(g.t * 9);
+    for (i = 0; i < 2; i++) if ((n + i) % 3 !== 2) sbPetir(ctx, -60 + i * 120 + (seeded(n + i) - 0.5) * 36, -168, -44 + i * 88, 6, n * 3 + i * 17, 20, 1, k);
+    ctx.restore();
+  };
+
+  /* ---- Algojo Baja (penghuni): penjaga zirah tinggi bertanduk bertongkat sihir, sesekali memanggil petir ---- */
+  PENGHUNI.penghuni_algojo_baja = function (ctx, o, g) {
+    var im = sbTint('penjaga', g); if (!im) return;
+    var x = 34, y = g.deckY != null ? g.deckY : -24, t = g.t, p = 0.5 + 0.5 * Math.sin(t * 3.2), c = t % 6, rapal = c < 1.1 ? Math.sin(c / 1.1 * Math.PI) : 0;
+    ctx.save(); ctx.translate(x, y); ctx.scale(0.74, 0.74);
+    sbAsap(ctx, 0, -6, 52, 24, 0.85);
+    ctx.save(); ctx.scale(1, 1 + Math.sin(t * 1.7) * 0.006); ctx.drawImage(im, -20, -66, 44, 67.5); ctx.restore();
+    sbCahaya(ctx, 0, -35, 8 + 3 * p, 0.4 + 0.35 * p);
+    [-2, 2].forEach(function (ex) { sbCahaya(ctx, ex, -49.4, 3.4 + rapal * 2, 0.85); });
+    sbCahaya(ctx, 16.8, -58, 13 + 3 * p + 8 * rapal, 0.55 + 0.3 * p);
+    if (!o.reflect) {
+      sbApi(ctx, 16.8, -54.5, 11, 17 + 9 * rapal, t, 8, 0.75);
+      if (rapal > 0.15) { ctx.globalCompositeOperation = 'lighter'; var s = Math.floor(t * 14); sbPetir(ctx, 16.8, -58, 34, -96, s, 14, 1.1, rapal); sbPetir(ctx, 16.8, -58, -14, -86, s + 50, 12, 0.7, rapal * 0.8); }
+    }
+    ctx.restore();
+  };
+
+  /* ---- Kesaktian "Ritual Lima Api": segel tengkorak raksasa menyala di langit; tiap 9 dtk petir menyambung lentera ---- */
+  var SB_SEGEL_LANGIT = null;
+  function sbSegelLangit() {   // lambang yang dijadikan bayangan hijau tembus pandang
+    var im = sbGbr('lambang'); if (!im) return null;
+    if (!SB_SEGEL_LANGIT) {
+      var cv = SB_SEGEL_LANGIT = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      var c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.68; c.fillStyle = '#0b6b2c'; c.fillRect(0, 0, cv.width, cv.height);
+    }
+    return SB_SEGEL_LANGIT;
+  }
+  function sbRitual(ctx, o, g) {
+    var u = g.t % 9, i; if (u > 1.6) return;
+    var al = Math.sin(u / 1.6 * Math.PI), P = [], seed = Math.floor(g.t * 14);
+    for (i = 0; i < 5; i++) P.push(sbLenteraPos(g, i));
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < 5; i++) sbPetir(ctx, P[i].x, P[i].y - 6, P[(i + 2) % 5].x, P[(i + 2) % 5].y - 6, seed + i * 41, 9, 0.85, al);
+    ctx.restore();
+  }
+  SAKTI_U.sihir_besi = function (ctx, o, g) {
+    if (o.reflect) return;
+    sbRitual(ctx, o, g);
+    var t = g.t, p = 0.5 + 0.5 * Math.sin(t * 1.8), x = -58, y = -138 + Math.sin(t * 0.8) * 3, U0 = 112, im = sbSegelLangit();
+    if (!im || !sbGbr('asap')) return;
+    var al = ctx.globalAlpha; ctx.globalAlpha = al * (0.84 + 0.16 * p);
+    ctx.save(); ctx.translate(x, y);
+    texDraw(ctx, 'sb_langit', -82, -74, 164, 160, function (c) {
+      for (var i = 0; i < 4; i++) sbAsap(c, Math.sin(i * 1.7) * 14, 8 + i * 15, 130 - i * 16, 92 - i * 10, 0.6 - i * 0.08);
+      sbCahaya(c, 0, 0, 72, 0.3);
+      c.globalAlpha = 0.76; sbLambang(c, im, 0, 0, U0); c.globalAlpha = 1;
+    });
+    ctx.restore(); ctx.globalAlpha = al;
+    sbMata(ctx, x, y, U0, 0.6 + 0.4 * p);
+  };
 
   // daftar rupa yang sudah punya gambar (Kedai menandai rupa lain "segera hadir")
   window.MTKD_RUPA = { bentuk: Object.keys(BENTUK), lambung: Object.keys(HULL), jejak: Object.keys(JEJAK), meriam: Object.keys(MERIAM), kedatangan: Object.keys(DATANG), sakti: Object.keys(SAKTI), layar: Object.keys(SAIL), panji: Object.keys(PANJI), haluan: Object.keys(HALUAN), penghuni: Object.keys(PENGHUNI), aura: Object.keys(AURA), lambang: Object.keys(LAMBANG) };
