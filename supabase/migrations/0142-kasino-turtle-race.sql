@@ -30,7 +30,7 @@ do $$
 begin
   alter table game.kasino_round drop constraint if exists kasino_round_game_type_check;
   alter table game.kasino_round add constraint kasino_round_game_type_check
-    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker'));
+    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker', 'mahjong'));
   alter table game.kasino_round drop constraint if exists kasino_round_status_check;
   alter table game.kasino_round add constraint kasino_round_status_check
     check (status in ('active', 'settled', 'expired', 'pending'));

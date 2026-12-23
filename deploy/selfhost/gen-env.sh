@@ -55,6 +55,9 @@ ensure MT_OPS_SANKSI_PASSWORD "$(openssl rand -hex 24)"
 # Server Gelanggang: rahasia tiket HMAC (dipakai api_war dan marantau-war) dan sandi peran DB mt_war
 ensure WAR_TIKET_SECRET "$(openssl rand -hex 32)"
 ensure MT_WAR_PASSWORD "$(openssl rand -hex 24)"
+# Server Mahjong: rahasia tiket HMAC (dipakai api_mahjong dan marantau-mj) dan sandi peran DB mt_mj
+ensure MJ_TIKET_SECRET "$(openssl rand -hex 32)"
+ensure MT_MJ_PASSWORD "$(openssl rand -hex 24)"
 
 chmod 600 .env
 [ -n "$added" ] && echo "Ditambahkan ke .env:$added"

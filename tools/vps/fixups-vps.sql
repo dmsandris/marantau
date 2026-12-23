@@ -75,6 +75,15 @@ begin
   end if;
 end $$;
 
+-- 0207 Server Mahjong: role mt_mj hanya boleh memanggil fungsi meja game.ks_mj_*
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'mt_mj') and to_regprocedure('game.ks_mj_heartbeat(text,bigint[])') is not null then
+    grant usage on schema game to mt_mj;
+    grant execute on function game.ks_mj_heartbeat(text,bigint[]), game.ks_mj_ambil(bigint,text), game.ks_mj_lepas(bigint,text), game.ks_mj_simpan(bigint,text,int,jsonb), game.ks_mj_tutup(bigint,text,text) to mt_mj;
+  end if;
+end $$;
+
 -- 0144 Raja Minyak: batas pesan Realtime. Bawaan self-host 100 pesan/dtk untuk SELURUH server
 -- (kirim + terima). Tempur 8 kapten menembusnya ("MessagePerSecondRateLimitReached", 8 Des 2026),
 -- siaran posisi berhenti dan kapten lain tampak diam. Naikkan; Realtime perlu restart agar terbaca.

@@ -30,7 +30,7 @@ do $$
 begin
   alter table game.kasino_round drop constraint if exists kasino_round_game_type_check;
   alter table game.kasino_round add constraint kasino_round_game_type_check
-    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker'));
+    check (game_type in ('dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker', 'mahjong'));
 end $$;
 
 create or replace function game.ks_games() returns text[]
