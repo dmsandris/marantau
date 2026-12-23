@@ -63,16 +63,27 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   e = await layar(A); assert(e.bayangan === true, 'mode uji: tidak dibatasi sekali sehari');
   await cfg('FiturPenguji', ''); await cfg('JdBayanganUji', '0');
 
-  // ---- umum: sekali per kapten per hari ----
+  // ---- umum: pasti sekali per kapten per hari game (0214) ----
+  const hariBaru = () => H.sql('update game.jd_bayangan set hari_game = hari_game - 1');
   await cfg('JdBayanganOn', '1');
   await H.sql('delete from game.jd_bayangan');
   e = await layar(A);
   assert(e.bayangan === true && e.enemyName === 'Bayangan Panggung' && Number(e.enemyMaxHp) === 5600 && e.noRam === true && e.noTalk === true && e.softSink === true && e.noLoot === true, 'bentuk encounter: ' + JSON.stringify(e));
   assert(String(e.greet).length <= 220, 'sapaan muat satu halaman');
   for (const t of ['negotiate', 'ram', 'bribe']) await H.expectError(() => A.call('api_resolveCombat', [t]), /tidak menjawab|tak bisa ditabrak/);
-  e = await layar(A); assert(!e.bayangan && e.perwira === 'gs', 'hari yang sama: tidak muncul lagi');
-  await at('2026-12-22T12:00:00');
-  e = await layar(A); assert(e.bayangan === true, 'hari berikutnya: boleh muncul lagi');
+  e = await layar(A); assert(!e.bayangan && e.perwira === 'gs', 'hari game yang sama: tidak muncul lagi');
+  await hariBaru();
+  e = await layar(A); assert(e.bayangan === true, 'hari game berikutnya: muncul lagi');
+  await cfg('JdBayanganPeluang', '0'); await cfg('JdCegatTinggi', '0'); await cfg('JdCegatRendah', '0'); await hariBaru();
+  e = await layar(A); assert(e && e.bayangan === true, 'tanpa peluang cegat pun pasti muncul');
+  await cfg('JdCegatTinggi', '100'); await cfg('JdCegatRendah', '100');
+  await cfg('JdTenang', '2026-12-21'); await hariBaru();
+  e = await layar(A); assert(!e || !e.bayangan, 'hari tenang: tidak muncul');
+  await cfg('JdTenang', '');
+  await cfg('PasirOpen', '1'); await H.sql('insert into game.pasir_state(player_id) values ($1) on conflict do nothing', [gm.id]);
+  assert((await q1('select game.jd_bay_muncul($1) m', [gm.id])).m === false, 'sedang di Saga 3: tidak muncul');
+  await H.sql('delete from game.pasir_state where player_id = $1', [gm.id]);
+  assert((await q1('select game.jd_bay_muncul($1) m', [gm.id])).m === true, 'di luar Saga 3: muncul');
 
   // ---- kapal biasa: tak mungkin menang; memudar pada batas ronde; tanpa kehilangan emas atau muatan ----
   await cfg('JdBayanganHp', '100');                                      // HP kecil pun tak bisa habis
@@ -86,7 +97,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert((await catat(A)).tumbang === 0, 'tidak tercatat tumbang');
 
   // ---- kabur: diatur config ----
-  await cfg('JdBayanganHp', '5600'); await at('2026-12-23T12:00:00');
+  await cfg('JdBayanganHp', '5600'); await hariBaru();
   e = await layar(A); assert(e.bayangan === true, 'muncul');
   await cfg('JdBayanganKabur', '0');
   r = await A.call('api_resolveCombat', ['flee']);
@@ -119,8 +130,9 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // ---- migrasi aman diulang dan tidak menimpa sakelar ----
   await cfg('JdBayanganOn', '1');
   await H.db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0202-jd-bayangan.sql'), 'utf8'));
+  await H.db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0214-jd-bayangan-wajib.sql'), 'utf8'));
   assert((await c('JdBayanganOn')) === '1', 'sakelar tidak ditimpa');
-  await at('2026-12-24T12:00:00');
+  await hariBaru();
   e = await layar(A); assert(e.bayangan === true, 'sesudah diulang tetap bekerja');
   console.log('0202-jd-bayangan: LULUS');
 })().catch((e) => { console.error(e); process.exit(1); });
