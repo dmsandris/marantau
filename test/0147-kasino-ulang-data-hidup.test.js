@@ -5,7 +5,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 (async () => {
   const H = await require('./harness').create();
   const u = await H.user('kasinoulang'); await u.call('api_createCharacter', ['Kasino Ulang', 'merchant']);
-  const tipe = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker'];
+  const tipe = ['dadu', 'roulette', 'blackjack', 'slot', 'kerang', 'terjun', 'turtle', 'poker', 'mahjong'];
   for (const t of tipe) {
     await H.sql(`insert into game.kasino_round(player_id, ks_day, game_day, game_type, gold_before, bet_amount, edge_applied, client_nonce)
       values ($1, current_date, 1, $2, 1000, 100, 0.02, $3)`, [u.id, t, 'n-' + t]);

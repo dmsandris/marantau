@@ -18,13 +18,15 @@
   var BAYAR = Object.freeze({ HU: 6, ZIMO: 8, KONG_BUANGAN: 6, KONG_TAMBAH: 2, KONG_TUTUP: 4, SALAH: 5, RAKE: 0.03 });
 
   /* opt = { dek: [140 ubin terkocok], dealer 0-3, tangan 1-8, nilai: gold per poin, tumpuk: [4], bandar: [4 bool],
-   *         meja: 'pemula'|'mahir', salah: [4] (hitungan salah panggil seronde) } */
+   *         meja: 'pemula'|'mahir', salah: [4] (hitungan salah panggil seronde), rake: bagian rake (bawaan 0.03),
+   *         tahan: true = jendela klaim tetap terbuka walau tak ada yang bisa klaim (server menutupnya lewat waktuHabis) } */
   function mulai(opt) {
     var S = {
       tembok: opt.dek.slice(), depan: 0, belakang: opt.dek.length - 1,
       dealer: opt.dealer, tangan: opt.tangan || 1, anginRonde: (opt.tangan || 1) > 4 ? 1 : 0,
       nilai: opt.nilai, tumpuk: opt.tumpuk.slice(), bandar: (opt.bandar || [false, false, false, false]).slice(),
       meja: opt.meja || 'pemula', salah: (opt.salah || [0, 0, 0, 0]).slice(), rake: 0,
+      persenRake: opt.rake === undefined ? BAYAR.RAKE : opt.rake, tahan: !!opt.tahan,
       tutup: [[], [], [], []], meld: [[], [], [], []], buangan: [],
       fase: 'giliran', giliran: opt.dealer, ambil: null, bungaKong: false, habisKlaim: false,
       tunggu: null, jawab: null, hasil: null, catatan: []
@@ -131,7 +133,7 @@
   }
   function potongRake(S, k, diterima) {
     if (S.bandar[k]) return 0;
-    var r = Math.floor(diterima * BAYAR.RAKE);
+    var r = Math.floor(diterima * S.persenRake);
     S.tumpuk[k] -= r; S.rake += r;
     return r;
   }
@@ -162,7 +164,7 @@
       S.tunggu.push(k);
       if (!pilihan(S, k).length) S.tunggu.pop();
     }
-    if (!S.tunggu.length) lanjut();
+    if (!S.tunggu.length && !S.tahan) lanjut();
   }
 
   function sesudahBuangan(S) { ambilUbin(S, (S.sasaran.dari + 1) % 4, false); }
@@ -227,7 +229,7 @@
       var jendela = (S.fase === 'klaim' || S.fase === 'rampas') && k !== S.sasaran.dari && !S.jawab[k];
       if (klaim && S.meja === 'mahir' && (jendela || (x.a === 'hu' && S.fase === 'giliran' && k === S.giliran))) {
         var r = salahPanggil(S, k);
-        if (jendela && S.tunggu.indexOf(k) >= 0) { S.jawab[k] = { a: 'lewat' }; cekJawab(S); }
+        if (jendela) { S.jawab[k] = { a: 'lewat' }; if (S.tunggu.indexOf(k) >= 0) cekJawab(S); }   // satu salah panggil per jendela
         return r;
       }
       throw new Error('aksi tidak sah: ' + x.a);

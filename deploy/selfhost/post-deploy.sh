@@ -21,6 +21,15 @@ if [ -n "${WAR_TIKET_SECRET:-}" ]; then
     docker restart supabase-rest >/dev/null && echo "Rahasia tiket Gelanggang dipasang; PostgREST dimulai ulang."
   fi
 fi
+# Server Mahjong: pola yang sama (mt_mj + app.mj_tiket_secret, dibaca game.ks_mj_tiket()).
+[ -n "${MT_MJ_PASSWORD:-}" ] && printf "alter role mt_mj password '%s';\n" "$MT_MJ_PASSWORD" | psql_admin
+if [ -n "${MJ_TIKET_SECRET:-}" ]; then
+  ada=$(psql_admin -At -c "select coalesce(current_setting('app.mj_tiket_secret', true), '')")
+  if [ "$ada" != "$MJ_TIKET_SECRET" ]; then
+    printf "alter database postgres set app.mj_tiket_secret = '%s';\n" "$MJ_TIKET_SECRET" | psql_admin
+    docker restart supabase-rest >/dev/null && echo "Rahasia tiket Mahjong dipasang; PostgREST dimulai ulang."
+  fi
+fi
 psql_admin -At -c "select 'Postgres ' || current_setting('server_version') || ' | shared_buffers ' || current_setting('shared_buffers') || ' | max_connections ' || current_setting('max_connections')"
 psql_admin -At -c "select 'timeout authenticated: ' || coalesce((select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'authenticated'), '-')"
 

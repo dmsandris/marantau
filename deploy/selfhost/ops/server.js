@@ -52,6 +52,7 @@ const SERVICES = [
   { name: 'supabase-envoy', label: 'API gateway (Envoy)' },
   { name: 'marantau-caddy', label: 'Caddy (HTTPS)' },
   { name: 'marantau-war', label: 'Server Gelanggang (perang bersama)' },
+  { name: 'marantau-mj', label: 'Server Mahjong (Kasino)' },
   { name: 'marantau-ops', label: 'Panel Ops (ini)' },
 ];
 const SERVICE_NAMES = new Set(SERVICES.map(s => s.name));
