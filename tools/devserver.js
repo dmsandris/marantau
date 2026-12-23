@@ -25,12 +25,29 @@ const DIST = path.join(__dirname, '..', 'dist');
     res.writeHead(code, { 'content-type': type || 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' });
     res.end(type ? obj : JSON.stringify(obj));
   }
+  // Server Mahjong di proses yang sama (butuh `npm ci` di deploy/selfhost/mj); /mj/ws diteruskan ke sana seperti Caddy.
+  let mjPort = 0;
+  try {
+    const { buatServer } = require('../deploy/selfhost/mj/server');
+    const q = async (sql, args) => (await H.sql(sql, args))[0].r;
+    const rahasia = 'rahasia-lokal';
+    await H.sql(`select set_config('app.mj_tiket_secret', $1, false)`, [rahasia]);
+    const mj = buatServer({ MJ_TIKET_SECRET: rahasia }, { db: {
+      heartbeat: (sid, aktif) => q('select game.ks_mj_heartbeat($1, $2::bigint[]) r', [sid, aktif]),
+      ambil: (id, sid) => q('select game.ks_mj_ambil($1, $2) r', [id, sid]),
+      lepas: (id, sid) => q('select game.ks_mj_lepas($1, $2) r', [id, sid]),
+      simpan: (id, sid, no, isi) => q('select game.ks_mj_simpan($1, $2, $3, $4::jsonb) r', [id, sid, no, JSON.stringify(isi)]),
+      tutupMeja: (id, sid, alasan) => q('select game.ks_mj_tutup($1, $2, $3) r', [id, sid, alasan]),
+      tutup: async () => {}
+    } });
+    mjPort = await mj.mulai(0);
+  } catch (e) { console.log('Server Mahjong tidak dijalankan: ' + e.message.split('\n')[0]); }
   const ANON_OK = new Set();
   const grants = await H.sql(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'api_%' and has_function_privilege('anon', p.oid, 'execute')`);
   grants.forEach(r => ANON_OK.add(r.proname));
 
-  http.createServer(async (req, res) => {
+  const web = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain');
     try {
@@ -91,5 +108,16 @@ const DIST = path.join(__dirname, '..', 'dist');
       const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : f.endsWith('.woff2') ? 'font/woff2' : 'application/octet-stream';
       return send(res, 200, fs.readFileSync(f), type);
     } catch (e) { console.error(e); return send(res, 500, { message: e.message }); }
-  }).listen(PORT, () => console.log('devserver http://localhost:' + PORT));
+  });
+  web.on('upgrade', (req, sock, head) => {
+    if (!mjPort || !req.url.startsWith('/mj/ws')) return sock.destroy();
+    const hulu = require('net').connect(mjPort, '127.0.0.1', () => {
+      let k = `${req.method} ${req.url} HTTP/1.1\r\n`;
+      for (let i = 0; i < req.rawHeaders.length; i += 2) k += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
+      hulu.write(k + '\r\n'); if (head.length) hulu.write(head);
+      sock.pipe(hulu).pipe(sock);
+    });
+    hulu.on('error', () => sock.destroy()); sock.on('error', () => hulu.destroy());
+  });
+  web.listen(PORT, () => console.log('devserver http://localhost:' + PORT));
 })();

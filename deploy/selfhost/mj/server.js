@@ -1,6 +1,6 @@
 /* Server Mahjong Mutiara (marantau-mj).
  *   - WebSocket di /mj/ws (Caddy: handle /mj/* -> mj:8091). Pesan pertama klien: {t:'masuk', k:<tiket dari api_mahjong>}.
- *   - Klien -> server: {t:'aksi', n, a:{a,u,jenis}} · {t:'cepat', i} · {t:'ping'}.  Server -> klien: hi, s (keadaan), ok, cepat, keluar, tutup, err.
+ *   - Klien -> server: {t:'aksi', n, a:{a,u,jenis}} · {t:'cepat', i} · {t:'lanjut'} · {t:'kembali'} · {t:'ping'}.  Server -> klien: hi, s (keadaan), ok, cepat, keluar, tutup, err.
  *   - Postgres hanya disentuh lewat game.ks_mj_* (heartbeat tiap 2 dtk, ambil di awal, simpan tiap tangan).
  *   - /healthz (juga /mj/healthz) dan /mj/stat. */
 'use strict';
@@ -109,6 +109,8 @@ function buatServer(env, opsi) {
       if (!ruang.kursi[kursi] || ruang.kursi[kursi].ws !== ws) return;
       if (m.t === 'aksi') ruang.aksi(kursi, m.n, m.a, now);
       else if (m.t === 'cepat') ruang.ucap(kursi, m.i, now);
+      else if (m.t === 'lanjut') ruang.lanjut(kursi, now);
+      else if (m.t === 'kembali') ruang.kembali(kursi, now);
       else if (m.t === 'ping') ws.send('{"t":"pong"}');
     });
     ws.on('close', () => { klienN -= 1; clearTimeout(batas); if (ruang) ruang.putus(kursi, ws); });
