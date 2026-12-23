@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
   const H = await require('./harness').create();
+  await H.sql(`update game.config set value = '0' where key = 'RupaAkademiBintangOpen'`);   // 0222 membukanya; di sini gerbangnya yang diuji
   const dir = path.join(__dirname, '..', 'supabase', 'migrations');
   const run = async f => { try { await H.db.exec(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { console.error('GAGAL: migrasi', f, e.message); process.exit(1); } };
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await run(f);   // ulang semua (seperti tiap deploy)
