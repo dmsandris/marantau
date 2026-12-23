@@ -13,6 +13,7 @@ const Wb = require('./core/wb');
 const C = Core.C;
 
 const ANTRE_MAKS = 4, SIMPAN_TICK = 100, SELANG_Q = 200;
+const ANTRE_WB = 2;   // Laga Bebas: paling banyak 2 masukan (100 ms) menunggu giliran
 const DIAM = { q: 0, t: 0, s: 0.5, l: false, r: false };
 
 class Ruang {
@@ -27,6 +28,9 @@ class Ruang {
       : this.wb
       ? Wb.buat(laga.seed, laga.peserta.map((p) => ({ slot: p.slot, tim: p.tim, nama: p.nama, bot: p.bot, cfg: p.cfg, peran: p.peran })), laga.durasi)
       : Core.buat(laga.seed, laga.peserta.map((p) => ({ slot: p.slot, tim: p.tim, nama: p.nama, bot: p.bot, cfg: p.cfg })), laga.durasi);
+    // Laga Bebas (War of Captains): snapshot 20 Hz (laga lain tetap 10 Hz) dan antrean masukan dijaga pendek, demi latensi
+    this.kirimTiap = this.wb ? 1 : C.KIRIM_TIAP;
+    this.antreSisa = this.wb ? ANTRE_WB : ANTRE_MAKS;
     this.kl = new Map();             // slot -> { ws, antre: [], ack, lastQ, terakhir, pesan, jendela }
     this.mulai = false; this.selesai = false; this.batal = false;
     this.bytes = 0; this.pesanKeluar = 0;
@@ -123,6 +127,11 @@ class Ruang {
       const k = this.kl.get(sh.slot);
       if (!k) continue;
       if (this.wb && !k.ws) { masukan[sh.slot] = { q: k.terakhir.q, t: 0, s: 0.5, l: false, r: false }; continue; }   // terputus: lurus, layar setengah
+      while (k.antre.length > this.antreSisa) {      // masukan menumpuk = tunda menetap: lewati yang terlama, tekanan tembak/skill ikut diteruskan
+        const lama = k.antre.shift(), berikut = k.antre[0];
+        berikut.l = berikut.l || lama.l; berikut.r = berikut.r || lama.r;
+        if (lama.k && !berikut.k) berikut.k = lama.k;
+      }
       if (k.antre.length) { k.terakhir = k.antre.shift(); k.ack = k.terakhir.q; masukan[sh.slot] = k.terakhir; }
       else masukan[sh.slot] = { q: k.terakhir.q, t: k.terakhir.t, s: k.terakhir.s, l: false, r: false };
     }
@@ -130,7 +139,7 @@ class Ruang {
     Core.step(S, masukan, C.DT);
     if (sebelum) for (const e of sebelum) this.evBuf.push(e);
     for (const e of S.ev) this.evBuf.push(e);
-    if (S.tick % C.KIRIM_TIAP === 0 || S.over) this.siar();
+    if (S.tick % this.kirimTiap === 0 || S.over) this.siar();
     if (S.tick % SIMPAN_TICK === 0 && !S.over) this.db.simpanHp(this.id, this.jd ? Math.round(S.jd.boss.hp) : null, S.tick).catch((e) => this.log('simpanHp: ' + e.message));
     if (S.over) { this.akhiri(); return true; }
     return false;

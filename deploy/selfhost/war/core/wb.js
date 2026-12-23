@@ -1,6 +1,6 @@
 /* =====================================================================
  * Server Gelanggang · War of Captains, Laga Bebas 5 vs 5. Lapisan di atas core/sim.js: tanpa I/O, tanpa jam, tanpa acak selain S.rng.
- *   Dua tim (0 Fajar di barat, 1 Senja di timur), 4 Peran dengan satu keahlian, 8 pilar rantai (peluru tertahan), Kabut Menyempit,
+ *   Dua tim (0 Fajar di barat, 1 Senja di timur), kapal masing-masing (Peran opsional, '' = tanpa keahlian Peran), 8 pilar rantai (peluru tertahan), Kabut Menyempit,
  *   menang bila semua kapal lawan tenggelam; waktu habis: kapal hidup, lalu sisa HP (%), lalu damage, lalu seri.
  *   Stat kapal (hp, dmg, laju, jangkauan) dan kenop (cfg.wb) dibekukan database saat laga dibuat; klien hanya mengirim "tekan keahlian".
  *   Skill kitab (cfg.sk, kunci netral v1/v2/v3) dibawa dari slot kapten: v1 sambaran beruntun, v2 kubah, v3 sekali per laga.
@@ -33,7 +33,8 @@
     return o;
   }
   function T(detik) { return Math.round(detik / DT); }
-  function peranSah(p) { return PERAN.indexOf(p) >= 0 ? p : 'penggempur'; }
+  // '' = tanpa Peran (Laga Bebas sejak 0206: kapal asli kapten, tanpa keahlian Peran); nilai asing tetap jatuh ke penggempur
+  function peranSah(p) { return p === '' ? '' : PERAN.indexOf(p) >= 0 ? p : 'penggempur'; }
   function cdPeran(cfg, peran) { return peran === 'pemburu' ? cfg.cdPemburu : peran === 'benteng' ? cfg.cdBenteng : peran === 'rawat' ? cfg.cdRawat : cfg.cdPenggempur; }
 
   function posPilar(i) { var a = (i + 0.5) / PIL.N * TAU; return [Math.cos(a) * PIL.RAD, Math.sin(a) * PIL.RAD, PIL.R]; }
@@ -105,7 +106,7 @@
 
   function pakai(S, sh) {
     var cfg = S.wb.cfg, t = S.tick, i, s;
-    if (t < sh.siap) return false;
+    if (!sh.peran || t < sh.siap) return false;
     if (sh.peran === 'penggempur') sh.ganda = t + T(cfg.gandaDetik);
     else if (sh.peran === 'pemburu') { sh.kencang = cfg.lajuDetik; sh.kencangK = cfg.lajuKali; }
     else if (sh.peran === 'benteng') sh.besi = t + T(cfg.besiDetik);
@@ -183,7 +184,7 @@
   }
 
   function aiSkill(S, sh) {           // bot (hanya laga uji GM): pakai keahlian bila masuk akal
-    if (S.tick < sh.siap) return false;
+    if (!sh.peran || S.tick < sh.siap) return false;
     if (sh.peran === 'benteng') return sh.hp < sh.cfg.hp * 0.7;
     if (sh.peran === 'rawat') { for (var i = 0; i < S.ships.length; i++) { var s = S.ships[i]; if (s.hidup && s.tim === sh.tim && s.hp < s.cfg.hp * 0.6) return true; } return false; }
     return S.tick > T(15);
@@ -288,7 +289,7 @@
   }
   // sisa jeda (dtk) HANYA untuk pemiliknya: [keahlian Peran, lalu tiap skill kitab]; -1 = sudah dipakai habis (v3)
   function sisaSkill(S, sh) {
-    var o = [Math.max(0, Math.ceil((sh.siap - S.tick) * DT))];
+    var o = sh.peran ? [Math.max(0, Math.ceil((sh.siap - S.tick) * DT))] : [];   // tanpa Peran: jeda hanya untuk skill kitab, sejajar dengan tombolnya
     if (sh.sk) for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push(s.v === 'v3' && s.pakai ? -1 : Math.max(0, Math.ceil((s.siap - S.tick) * DT))); }
     return o;
   }

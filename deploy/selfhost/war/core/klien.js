@@ -15,6 +15,7 @@
   'use strict';
   var C = Core.C, TICK_MS = C.DT * 1000, LOMPAT = 60;
   // buffer jitter kapal lain (dalam tick): lantai 2 (100 ms), atap 8 (400 ms); naik cepat, turun pelan supaya gerak tidak terasa mulur
+  var INTERP_MIN_WB = 1.5;   // 75 ms
   var INTERP_MIN = 2, INTERP_MAKS = 8, INTERP_CADANGAN = 0.5, INTERP_NAIK = 3, INTERP_TURUN = 0.6, JENDELA_MS = 6000;
 
   function Klien(opt) {
@@ -32,7 +33,8 @@
     this.offs = [];
     this.off = null;
     this.lastK = null; this.gaps = []; this.gap = 2;     // jarak antar snapshot (tick)
-    this.interpTarget = INTERP_MIN; this.interpAct = null;
+    this.interpMin = opt.wb ? INTERP_MIN_WB : INTERP_MIN;          // Laga Bebas menerima snapshot 20 Hz: buffer boleh lebih pendek
+    this.interpTarget = this.interpMin; this.interpAct = null;
     this.viewOff = { x: 0, y: 0 };
     this.lastLihat = null;
     this.evq = [];
@@ -88,7 +90,7 @@
     this.gap = g;
     var lambat = this.offs.map(function (x) { return x.o - mn; }).sort(function (a, b) { return a - b; });
     var p80 = lambat[Math.floor((lambat.length - 1) * 0.8)];
-    this.interpTarget = Core.clamp(g + INTERP_CADANGAN + p80 / TICK_MS, INTERP_MIN, INTERP_MAKS);
+    this.interpTarget = Core.clamp(g + INTERP_CADANGAN + p80 / TICK_MS, this.interpMin, INTERP_MAKS);
     var me = peta[this.you];
     if (!me) return;
     var lama = this.own, hid = !!me[9];

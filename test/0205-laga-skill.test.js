@@ -33,7 +33,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // laga uji: skill beku di cfg peserta; sebagian bot diberi contoh supaya efek lawan bisa dilihat
   v = await api(gm, 'uji', 300);
   assert(!bocor(v.ruang), 'ruang tidak memuat skill siapa pun');
-  v = await api(gm, 'peran', 'penggempur', '1');
+  v = await api(gm, 'peran', '-', '1');
   assert(v.laga && !bocor(v.laga), 'laga dibuat tanpa membocorkan skill');
   const ps = await sql(`select slot, bot, cfg from game.war_peserta where laga = $1 order by slot`, [v.laga.id]);
   const saya = ps.find((p) => !p.bot);

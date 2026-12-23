@@ -3016,7 +3016,7 @@ var MTScene = (function () {
   function buildSignature(inst, cv, ctx, S, r, builder) {
     var W = inst.W, H = inst.H, landEnd = inst.landEnd, shoreY = inst.shoreY;
     var B = { ctx: ctx, W: W, H: H, S: S, u: Math.min(S * 1.3, landEnd * 0.97 / 30), shoreY: shoreY, landEnd: landEnd, hy: inst.horizonY, r: r,
-      wins: [], torches: [], flags: [], smokes: [], hotspots: [], moored: [], dyn: [], walk: null, roamers: null, coral: false, lagoon: false, noLamps: false };
+      wins: [], torches: [], flags: [], smokes: [], hotspots: [], moored: [], dyn: [], walk: null, roamers: null, coral: false, lagoon: false, noLamps: false, top: hudPad(inst) };
     B.qTop = shoreY - B.u * 0.62;
     builder(B);
     inst.hillY = B.hillY;
@@ -3028,6 +3028,7 @@ var MTScene = (function () {
       for (var li = 0; li <= 12; li++) { var uu = li / 12; lanterns.push({ x: U.lerp(lx0, lx1, uu), y: ly + Math.sin(uu * Math.PI) * B.u * 0.8, c: U.pick(r, ['#ff5a3c', '#ffd24a', '#ff8a2a', '#e8483a']) }); }
     }
     inst.land = { S: B.u, wins: B.wins, torches: B.torches, flags: B.flags, smokes: B.smokes, beam: null, lanterns: lanterns, cfg: {}, hotspots: B.hotspots, moored: B.moored, dyn: B.dyn, roamers: B.roamers, coral: B.coral, lagoon: B.lagoon, noLamps: B.noLamps, sig: true,
+      noFishing: !!B.noFishing, shipK: B.shipK || 1, pierX: B.pierX == null ? null : B.pierX,   // Valodoom: kapal kecil di depan kapal raksasa, jembatan dari gerbang
       back: B.back || null, noRidge: !!B.noRidge };   // S5: back = lapis langit di belakang daratan (pelangi, pohon dunia); noRidge = titik laut tanpa gunung
     // penghuni api unggun (duduk)
     B.dyn.forEach(function (d) { if (d.type === 'campfire' && !d.noPeople) { var rr = U.rng(99); d.people = [0, 1, 2].map(function (i) { var o = MTPeople.make(rr, 'pirates'); o.sit = true; o.dx = [-1.6, 1.4, -0.2][i]; o.dir = i === 1 ? -1 : 1; return o; }); } });
@@ -3114,8 +3115,8 @@ var MTScene = (function () {
 
   /** Skala dasar kapal pemain di pelabuhan (sebelum dikecilkan supaya muat di samping dermaga). */
   function portBaseScale(inst) {
-    var W = inst.W, H = inst.H, narrowP = W / H < 1.05;
-    return narrowP ? Math.min(W * 0.0027, H * 0.0028) : Math.min(W * 0.00185, H * 0.0031);
+    var W = inst.W, H = inst.H, narrowP = W / H < 1.05, k = (inst.land && inst.land.shipK) || 1;
+    return k * (narrowP ? Math.min(W * 0.0027, H * 0.0028) : Math.min(W * 0.00185, H * 0.0031));
   }
   /**
    * Dermaga Tamu (Des 2026): ujung dermaga. Di layar sempit (HP potret) ujungnya digeser ke kiri secukupnya
@@ -3244,9 +3245,10 @@ var MTScene = (function () {
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       var narrow = W / H < 1.05;
       var sigCity = inst.mode === 'port' && window.MTCities && MTCities.get(inst.cityId);
-      inst.horizonY = H * (inst.mode === 'port' ? (sigCity ? 0.47 : 0.5) : 0.46);
-      inst.shoreY = H * (narrow ? (sigCity ? 0.6 : 0.58) : (sigCity ? 0.66 : 0.6));
-      inst.landEnd = W * (sigCity ? (narrow ? 0.98 : 0.92) : (narrow ? 0.78 : 0.68));
+      var geo = sigCity && sigCity.geo;   // kota dengan tata letak sendiri (Gelanggang Valodoom: kapal raksasa selebar layar)
+      inst.horizonY = H * (geo ? geo.hy : inst.mode === 'port' ? (sigCity ? 0.47 : 0.5) : 0.46);
+      inst.shoreY = H * (geo ? geo.shore[narrow ? 0 : 1] : narrow ? (sigCity ? 0.6 : 0.58) : (sigCity ? 0.66 : 0.6));
+      inst.landEnd = W * (geo ? geo.landEnd : sigCity ? (narrow ? 0.98 : 0.92) : (narrow ? 0.78 : 0.68));
       if (inst.mode === 'port') buildLand(inst);
     }
     inst.layout = layout;
@@ -3367,7 +3369,7 @@ var MTScene = (function () {
       if (inst.mode !== 'port' || !inst.land) return [];
       var sp = portShipPos(inst), s = sp.s;
       var extra = [{ id: 'setsail', label: 'Kapalmu', icon: 'ship', x: sp.x - 62 * s, y: sp.y - 132 * s, w: 150 * s, h: 138 * s, ship: true }];
-      if (inst._pier) { var pq = inst._pier, pxa = Math.min(pq[0][0], pq[3][0]), pxb = Math.max(pq[1][0], pq[2][0]); extra.push({ id: 'fishing', label: 'Dermaga', icon: 'fish', x: pxa, y: pq[0][1] + (pq[3][1] - pq[0][1]) * 0.25, w: pxb - pxa, h: (pq[3][1] - pq[0][1]) * 0.6, pier: true }); }
+      if (inst._pier && !inst.land.noFishing) { var pq = inst._pier, pxa = Math.min(pq[0][0], pq[3][0]), pxb = Math.max(pq[1][0], pq[2][0]); extra.push({ id: 'fishing', label: 'Dermaga', icon: 'fish', x: pxa, y: pq[0][1] + (pq[3][1] - pq[0][1]) * 0.25, w: pxb - pxa, h: (pq[3][1] - pq[0][1]) * 0.6, pier: true }); }
       return (inst.land.hotspots || []).concat(extra);
     };
     /** Layar -> koordinat dunia kota (kebalikan transform kamera). */
@@ -4071,7 +4073,7 @@ var MTScene = (function () {
     renderGuests(inst, p, ctx, t, dt, 'b');
 
     // dermaga kayu (pier) menjorok ke laut
-    var px0 = landEnd * 0.66, px1 = pierTipX(inst), py1 = H * 0.9, wN = S * 0.7, wF = S * 1.8;
+    var px0 = land && land.pierX != null ? land.pierX : landEnd * 0.66, px1 = pierTipX(inst), py1 = H * 0.9, wN = S * 0.7, wF = S * 1.8;
     var pdg = [[px0 - wN / 2, shoreY - S * 0.3], [px0 + wN / 2, shoreY - S * 0.3], [px1 + wF / 2, py1], [px1 - wF / 2, py1]];
     inst._pier = pdg;
     var steel = inst.cityType === 'Regal';

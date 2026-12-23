@@ -202,4 +202,28 @@ const jalan = (S, n, inp) => { const ev = []; for (let i = 0; i < n; i++) { Core
   assert(pesan[1].length && pesan[1].join().includes('RAHASIA') && pesan[2].length && !pesan[2].join().includes('RAHASIA') && !pesan[2].join().includes('"sk"'), 'nama skill hanya ke pemilik');
 }
 
+// ---- tanpa Peran (kapal masing-masing) ----
+{
+  const S = buat([kapten(1, 0, ''), kapten(2, 1, '')].map((k) => Object.assign(k, { cfg: cfg({ peran: '' }) })));
+  assert(S.ships.every((s) => s.peran === ''), 'tanpa peran');
+  const ev = jalan(S, 1, { 1: Object.assign({ k: 1 }, diam) });
+  assert(!ev.some((e) => e[1] === 'pk') && S.ships[0].hp === 3000 && S.ships[0].sembuh === 0, 'tombol keahlian Peran tidak berbuat apa pun');
+  assert(Wb.sisaSkill(S, S.ships[0]).length === 0, 'tanpa jatah jeda Peran: sejajar dengan tombol skill kitab');
+}
+// ---- latensi: snapshot 20 Hz, masukan menumpuk dipangkas tanpa menghilangkan tembakan ----
+{
+  const data = { id: 10, mode: 'bebas', seed: 1, mulaiMs: 0, durasi: 300, peserta: [
+    { slot: 1, pid: 'a', nama: 'A', tim: 0, bot: false, peran: '', cfg: cfg({ peran: '' }) },
+    { slot: 2, pid: 'b', nama: 'B', tim: 1, bot: false, peran: '', cfg: cfg({ peran: '' }) }] };
+  const r = new Ruang(data, { db: { simpanHp: () => Promise.resolve() } }), snap = [];
+  r.sambung(1, { send: (x) => { const m = JSON.parse(x); if (m.t === 's') snap.push(m); }, close() {} }, 0);
+  r.masuk(1, { t: 'in', i: [{ q: 1, t: 0, s: 0, l: 1, r: 0 }, { q: 2, t: 0, s: 0 }, { q: 3, t: 0, s: 0 }] }, 0);
+  r.masuk(1, { t: 'in', i: [{ q: 4, t: 0, s: 0 }] }, 0);
+  r.tick(50);
+  assert(snap.length === 1 && snap[0].k === 1, 'snapshot tiap tick');
+  assert(snap[0].a === 3 && r.kl.get(1).antre.length === 1, 'antrean dipangkas jadi 2: ack ' + snap[0].a);
+  assert(snap[0].ev.some((e) => e[0] === 'f' && e[1] === 1), 'tembakan pada masukan yang dilewati tetap keluar: ' + JSON.stringify(snap[0].ev));
+  r.tick(100);
+  assert(snap.length === 2 && snap[1].a === 4, 'sisa antrean diproses');
+}
 console.log('wb OK');
