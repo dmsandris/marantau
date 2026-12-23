@@ -130,6 +130,15 @@ begin
   exception when others then null;
   end;
 
+  -- Panggilan Ratu Marlya (0213): key 'marlya' hanya selama quest & untuk peserta, di zaman kini
+  begin
+    if v_ps is null or coalesce(v_ps ->> 'era', 'kini') = 'kini' then
+      v_sv := game.mr_view(v_pid);
+      if v_sv is not null then r := r || jsonb_build_object('marlya', v_sv); end if;
+    end if;
+  exception when others then raise warning '[marlya] state: %', sqlerrm;
+  end;
+
   -- Raja Minyak (0139): key 'rm' hanya bila pemain terlibat (calon, Kapten Utama, armada, hasil, Raja Minyak)
   begin
     v_sv := game.rm_view(v_pid);
