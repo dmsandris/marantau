@@ -43,13 +43,19 @@ const Wb = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 'core
   v = await api(gm, 'uji', 300);
   assert(v.ruang && v.ruang.uji && v.ruang.anggota.length === 10 && v.ruang.anggota.filter((a) => a.bot).length === 9
     && v.ruang.anggota.filter((a) => a.tim === 0).length === 5, 'ruang uji: ' + JSON.stringify(v.ruang));
-  v = await api(gm, 'peran', 'rawat', '0');
-  assert(v.ruang && v.ruang.anggota.find((a) => a.me).peran === 'rawat', 'peran dipilih, belum terkunci');
-  v = await api(gm, 'peran', 'pemburu', '1');
-  assert(!v.ruang && v.laga && v.laga.peserta.length === 10, 'semua terkunci: laga dibuat ' + JSON.stringify(v));
+  // tanpa Peran: 'peran' hanya tombol "Siap!"; layar ruang memuat kekuatan kapal asli tiap kapten
+  v = await api(gm, 'peran', '-', '0');
+  const aku = v.ruang && v.ruang.anggota.find((a) => a.me);
+  const kapal = (await q1('select game.jd_war_cfg($1) j', [gm.id])).j;
+  assert(aku && aku.kunci === false && aku.hp === kapal.hp && aku.dmg === kapal.dmg && aku.vmax === kapal.vmax && aku.kapal === kapal.kapal && !v.ruang.stat, 'kapal sendiri di ruang: ' + JSON.stringify(aku));
+  assert(v.ruang.anggota.filter((a) => a.bot).every((a) => a.kunci && a.hp === null), 'bot selalu siap');
+  v = await api(gm, 'peran', '-', '1');
+  assert(!v.ruang && v.laga && v.laga.peserta.length === 10, 'semua siap: laga dibuat ' + JSON.stringify(v));
   const ujiId = v.laga.id;
-  const saya = await q1('select peran, cfg from game.war_peserta where laga = $1 and player_id = $2', [ujiId, gm.id]);
-  assert(saya.peran === 'pemburu' && saya.cfg.hp === 2200 && saya.cfg.jk === 1.3 && saya.cfg.wb.cdRawat === 35, 'stat Peran beku: ' + JSON.stringify(saya.cfg));
+  const semua = await sql('select bot, peran, cfg, player_id from game.war_peserta where laga = $1 order by slot', [ujiId]);
+  const saya = semua.find((p) => p.player_id === gm.id);
+  assert(saya.peran === '' && saya.cfg.hp === kapal.hp && saya.cfg.dmg === kapal.dmg && saya.cfg.vmax === kapal.vmax && saya.cfg.jk === 1 && saya.cfg.look && saya.cfg.wb.skOn === 1, 'kapal asli dibekukan: ' + JSON.stringify(saya.cfg));
+  assert(semua.filter((p) => p.bot).every((p) => p.peran === '' && p.cfg.hp === kapal.hp && p.cfg.dmg === kapal.dmg), 'bot uji setara kapal kapten');
   const tk = await api(gm, 'tiket');
   assert(tk.laga === ujiId && tk.tiket.startsWith(gm.id) && tk.ws === '/war/ws', 'tiket: ' + JSON.stringify(tk));
   await H.expectError(() => api(gm, 'uji'), /sedang berada/);
@@ -58,7 +64,8 @@ const Wb = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 'core
   // data yang dikirim ke Server Gelanggang langsung bisa dijalankan core/wb.js
   await sql(`select game.war_heartbeat('s1', '{}')`);
   const data = (await q1('select game.war_laga_ambil($1) d', [ujiId])).d;
-  assert(data.peserta.every((p) => p.cfg.wb) && Wb.buat(data.seed, data.peserta, data.durasi).ships.length === 10, 'data laga untuk server');
+  const arena = Wb.buat(data.seed, data.peserta, data.durasi);
+  assert(data.peserta.every((p) => p.cfg.wb) && arena.ships.length === 10 && arena.ships.every((sh) => sh.peran === ''), 'data laga untuk server, tanpa Peran');
   const hasil = (tim, lain) => ({ timMenang: tim, sebab: 'tenggelam', durasiMs: 200000, tick: 4000,
     peserta: Array.from({ length: 10 }, (_, i) => Object.assign({ slot: i + 1, dmg: 100 * (i + 1), ditahan: 50 * (10 - i), tenggelamkan: i === 3 ? 4 : 0, bantu: i === 5 ? 3 : 0, sembuh: 0, selamat: true, tenggelamMs: null, keluar: false }, (lain || {})[i + 1] || {})) });
   const selesai = (id, h) => q1('select game.war_selesai($1, $2::jsonb) r', [id, JSON.stringify(h)]);
@@ -105,7 +112,7 @@ const Wb = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 'core
     await siapkan();
     await sql(`update game.wb_antre set lihat_at = now()`);
     for (const u of P) v = await api(u, 'antre').catch((e) => { if (/sedang berada/.test(e.message)) return v; throw e; });
-    for (const u of P) v = await api(u, 'peran', 'benteng', '1').catch(() => v);
+    for (const u of P) v = await api(u, 'peran', '-', '1').catch(() => v);
     const r = await q1(`select id, laga, status from game.wb_ruang order by id desc limit 1`);
     assert(r.status === 'laga' && r.laga, 'laga jadi: ' + JSON.stringify(r));
     const anggota = await sql('select slot, tim, player_id from game.wb_anggota where ruang = $1 order by slot', [r.id]);
@@ -125,6 +132,14 @@ const Wb = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 'core
     'penghargaan: ' + JSON.stringify(h.penghargaan));
   assert(h.ongkos === 15000 && h.kembali === 0 && h.peserta.filter((p) => p.me).length === 1, 'ringkasan sendiri');
   await H.expectError(() => api(gm, 'hasil', L.id), /tidak ikut/);
+
+  // ---- tim diseimbangkan menurut kekuatan kapal: dua kapal Warlord tidak sekubu ----
+  for (const u of [P[2], P[7]]) await sql(`insert into game.mk_warlord(player_id, grup) values ($1, 'cannons')`, [u.id]);
+  L = await jadi();
+  const timDari = (u) => L.anggota.find((a) => a.player_id === u.id).tim;
+  assert(timDari(P[2]) !== timDari(P[7]) && L.anggota.filter((a) => a.tim === 0).length === 5, 'tim seimbang: ' + JSON.stringify([timDari(P[2]), timDari(P[7])]));
+  await selesai(L.id, hasil(-1));
+  await sql('delete from game.mk_warlord where player_id = any($1)', [[P[2].id, P[7].id]]);
 
   // ---- batas Keping harian ----
   const w = L.tim(0)[0];
