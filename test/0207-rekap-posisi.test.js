@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const LAMA = '2020-10-01 10:00+07', NANTI = '2021-01-05 10:00+07';
 
   let p = await hitung(B.id);
-  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 34, 'belum apa-apa: ' + JSON.stringify(p));
+  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 35, 'belum apa-apa: ' + JSON.stringify(p));
 
   await quest(A.id, 'gala', LAMA, LAMA);
   await quest(A.id, 'tigasilang', LAMA, NANTI);       // tamat sesudah cutoff: masih dijalani
@@ -33,13 +33,23 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(Number(p.samping) === 3, 'peregrin + sv1 + 1 bab: ' + p.samping);
   assert(!/tigasilang|peregrin|jd|ps10/.test(JSON.stringify(p)), 'id quest tidak dikirim');
 
-  await cfg('RekapSideKisah', '0'); assert(Number((await hitung(A.id)).samping) === 2, 'bab Kisah bisa dimatikan');
-  await cfg('RekapSideTotal', '1'); assert(Number((await hitung(A.id)).sampingTotal) === 2, 'pembagi tidak lebih kecil dari yang ditemukan');
+  await quest(A.id, 'marlya', LAMA, null);            // Panggilan Ratu Marlya (0215): ditemukan walau belum tamat
+  await quest(B.id, 'marlya', NANTI, null);
+  assert(Number((await hitung(A.id)).samping) === 4, 'marlya ikut dihitung');
+  assert(Number((await hitung(B.id)).samping) === 0, 'marlya sesudah cutoff tidak dihitung');
+
+  await cfg('RekapSideKisah', '0'); assert(Number((await hitung(A.id)).samping) === 3, 'bab Kisah bisa dimatikan');
+  await cfg('RekapSideTotal', '1'); assert(Number((await hitung(A.id)).sampingTotal) === 3, 'pembagi tidak lebih kecil dari yang ditemukan');
   const semua = (await q1('select game.rekap_hitung($1, $2::timestamptz) r', [A.id, CUT])).r;
   assert(semua.posisi && semua.tempur && semua.profil, 'rekap_hitung memuat A, B, dan posisi');
 
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0204-rekap-posisi.sql'), 'utf8');
   await H.db.exec(sql); await H.db.exec(sql);
   assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '1', 'migrasi diulang tidak menimpa config');
+  const sql215 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0215-rekap-marlya.sql'), 'utf8');
+  await cfg('RekapSideTotal', '34'); await cfg('RekapSideIds', 'peregrin,sv1');
+  await H.db.exec(sql215); await H.db.exec(sql215);
+  assert((await q1(`select value from game.config where key = 'RekapSideIds'`)).value === 'peregrin,sv1,marlya', 'marlya ditambahkan sekali');
+  assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '35', 'pembagi naik sekali saja');
   console.log('REKAP POSISI TESTS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });

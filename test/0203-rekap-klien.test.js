@@ -90,7 +90,7 @@ function buatDunia(opsi) {
   const handlers = {};
   const world = {
     console, Date, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 1, clearInterval() { }, requestAnimationFrame: (f) => f(),
-    state: opsi.state || { voyage: {}, jd: null, shipVisual: { name: 'Camar' } },
+    state: opsi.state || { voyage: {}, jd: null, player: { characterName: 'Kapten Ani' }, shipVisual: { name: 'Camar' } },
     currentPanel: null, setModal_() { }, panelHeader_: () => '', closeModal() { }, showToast() { }, au_() { }, loadState() { },
     JD: { sudah: (k) => !!(opsi.sudah && opsi.sudah[k]) }, JDAkhir: { sibuk: () => !!opsi.jdSibuk },
     MTFace: { npc: () => ({}), svg: () => '' },
@@ -120,6 +120,7 @@ const tik = (R, n) => { for (let i = 0; i < n; i++) R._uji.tik(); };
   tik(d.R, 1); assert.strictEqual(d.log.kartu.length, 1, 'tiga detik sepi: satu undangan');
   const k = d.log.kartu[0];
   assert.strictEqual(k.tokoh.nama, 'Syahbandar', 'pembicara Syahbandar');
+  assert.ok(k.halaman[0].includes('Kapten <b>Kapten Ani</b>') && !k.halaman.join('').includes('Camar'), 'menyapa nama kapten, bukan nama kapal');
   assert.ok(k.halaman.length >= 1 && k.halaman.length <= 4, 'maksimal 4 halaman');
   assert.ok(k.halaman.every((p) => p.replace(/<[^>]*>/g, '').length <= 220), 'tiap halaman <= 220 karakter: ' + k.halaman.map((p) => p.replace(/<[^>]*>/g, '').length));
   assert.ok(k.aksi && k.aksi.label === 'Tonton Rekap' && k.tutup === true, 'ada Tonton Rekap dan Tutup');
