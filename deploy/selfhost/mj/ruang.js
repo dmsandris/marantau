@@ -13,7 +13,8 @@ const Bot = require('./core/bot');
 
 const TENGGANG = 500;          // kelonggaran jaringan sesudah hitung mundur habis
 const JEDA_EFEK = 1200;        // tambahan waktu sesudah klaim/kong (efek di layar)
-const JEDA_HASIL = 9000;       // layar hasil sebelum tangan berikutnya
+const JEDA_HASIL = 15000;      // layar hasil sebelum tangan berikutnya (lebih cepat bila semua kapten menekan Lanjut)
+const JEDA_LANJUT = 300;
 const JEDA_AWAL = 3000;        // beri waktu kapten tersambung sebelum tangan pertama
 const BOT_MS = 1100;           // Bandar berpikir sebentar
 const ULANG_SIMPAN = 2000, MAKS_GAGAL_SIMPAN = 30;
@@ -57,7 +58,7 @@ class Ruang {
       if (lama && lama.pid === (d.pid || null)) { lama.tumpuk = Number(d.tumpuk); lama.pergi = !!d.pergi; lama.nama = d.nama; continue; }
       if (lama && lama.ws) { this.kirim(lama.ws, { t: 'keluar' }); try { lama.ws.close(4005, 'keluar'); } catch (e) { /* sudah putus */ } }
       this.kursi[d.k] = { pid: d.pid || null, bandar: !!d.bandar, nama: d.nama, tumpuk: Number(d.tumpuk), pergi: !!d.pergi,
-        salah: 0, diam: 0, habis: 0, aksi: 0, cepat: 0, diambil: false, ws: null, cepatAt: 0 };
+        salah: 0, diam: 0, habis: 0, aksi: 0, cepat: 0, diambil: false, lanjut: false, ws: null, cepatAt: 0 };
     }
   }
 
@@ -83,6 +84,7 @@ class Ruang {
       t: 's', n: this.n, fase: this.fase, no: this.noJalan || this.no + 1, v,
       kursi: this.kursi.map((s) => ({ nama: s.nama, bandar: s.bandar, pergi: s.pergi, otomatis: this.otomatis(this.kursi.indexOf(s)), tumpuk: s.tumpuk })),
       sisaMs: this.jendela && this.fase === 'main' ? Math.max(0, this.jendela.tampil - now) : 0,
+      lanjutMs: this.fase === 'hasil' || this.fase === 'simpan' ? Math.max(0, this.lanjutAt - now) : 0,
       segel: this.segel || null, benih: this.S && this.S.fase === 'selesai' ? this.benihNow : null,
       // Kong tertutup: ubinnya hanya untuk pemiliknya
       ev: ev.map((e) => (e.tutup && e.k !== k ? { e: e.e, k: e.k, tutup: true } : e))
@@ -100,7 +102,7 @@ class Ruang {
     this.benihNow = this.benih();
     const dek = dekDari(this.benihNow);
     this.segel = segelDari(this.benihNow, dek);
-    for (const s of this.kursi) { s.habis = 0; s.aksi = 0; s.cepat = 0; s.diambil = false; }
+    for (const s of this.kursi) { s.habis = 0; s.aksi = 0; s.cepat = 0; s.diambil = false; s.lanjut = false; }
     this.S = T.mulai({ dek, dealer: (no - 1) % 4, tangan: no, nilai: d.nilai, rake: d.rake, meja: d.jenis, tahan: true,
       tumpuk: this.kursi.map((s) => s.tumpuk), bandar: this.kursi.map((s) => s.bandar), salah: this.kursi.map((s) => s.salah) });
     this.fase = 'main';
@@ -221,6 +223,25 @@ class Ruang {
     if (!Number.isInteger(i) || i < 0 || i >= PILIH_UCAPAN || now - s.cepatAt < CEPAT_JEDA) return false;
     s.cepatAt = now;
     for (const p of this.kursi) if (p.ws) this.kirim(p.ws, { t: 'cepat', kursi: k, i });
+    return true;
+  }
+
+  // "Lanjut" di layar hasil: begitu semua kapten yang tersambung sudah menekan, tangan berikutnya dimulai.
+  lanjut(k, now) {
+    const s = this.kursi[k];
+    if ((this.fase !== 'simpan' && this.fase !== 'hasil') || s.bandar) return false;
+    s.lanjut = true;
+    const hadir = this.kursi.filter((x) => !x.bandar && !x.pergi && x.ws);
+    if (hadir.every((x) => x.lanjut)) this.lanjutAt = Math.min(this.lanjutAt, now + JEDA_LANJUT);
+    return true;
+  }
+  // Kapten yang diambil alih Bandar karena diam meminta tangannya kembali.
+  kembali(k, now) {
+    const s = this.kursi[k];
+    if (this.fase !== 'main' || s.bandar || s.pergi || s.diambil !== true) return false;
+    s.diambil = false;
+    s.habis = Math.min(s.habis, 1);      // sekali lagi kehabisan waktu = langsung diambil alih
+    this.siar(now);
     return true;
   }
 
@@ -346,4 +367,4 @@ class Ruang {
   tutupSoket() { for (const s of this.kursi) if (s.ws) { try { s.ws.close(1000, 'selesai'); } catch (e) { /* putus */ } s.ws = null; } }
 }
 
-module.exports = { Ruang, acakDariBenih, dekDari, segelDari, TENGGANG, JEDA_HASIL, JEDA_AWAL, BOT_MS };
+module.exports = { Ruang, acakDariBenih, dekDari, segelDari, TENGGANG, JEDA_HASIL, JEDA_LANJUT, JEDA_AWAL, BOT_MS };
