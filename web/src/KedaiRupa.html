@@ -11,8 +11,8 @@
 (function () {
   if (!window.MTShip || !MTShip.kdHooks) return;
   var H = MTShip.kdHooks, U = window.MTUtil;
-  // LUAR[id]: tonjolan di luar siluet lambung. WARNA_*[id]: warna dasar kapal (cat pemain tetap tersimpan, hanya tertutup rupa).
-  var LUAR = {}, WARNA_LAMBUNG = {}, WARNA_LAYAR = {};
+  // WARNA_*[id]: warna dasar kapal (cat pemain tetap tersimpan, hanya tertutup rupa).
+  var WARNA_LAMBUNG = {}, WARNA_LAYAR = {};
   H.warna = function (o) {
     var kd = o.kd || {}, a = WARNA_LAMBUNG[kd.lambung], b = kd.emas ? null : WARNA_LAYAR[kd.layar];
     return a || b ? Object.assign({}, o, a, b) : o;
@@ -2197,7 +2197,6 @@
     // (kait di bawah menggambar di koordinat klasik; tanpa geseran = perilaku lama).
     function geser(d, f) { if (!d || (!d[0] && !d[1])) { f(); return; } ctx.save(); ctx.translate(d[0], d[1]); try { f(); } finally { ctx.restore(); } }
     if (kd.jejak && JEJAK[kd.jejak]) geser(g.bur, function () { JEJAK[kd.jejak](ctx, o, g); });
-    if (kd.lambung && LUAR[kd.lambung]) LUAR[kd.lambung](ctx, o, g);
     if (kd.meriam && MERIAM[kd.meriam]) MERIAM[kd.meriam](ctx, o, g);
     (kd.sakti || []).forEach(function (sid) { if (SAKTI[sid]) SAKTI[sid](ctx, o, g); });
     if (kd.kedatangan && DATANG[kd.kedatangan]) DATANG[kd.kedatangan](ctx, o, g);
@@ -3882,49 +3881,44 @@
   });
 
   /* =====================================================================
-   * Set Penyihir Besi (migrasi 0212): 10 rupa, Layar sampai Penghuni. Desain orisinal, nada mengancam: besi hitam,
-   * duri, rantai kait, tengkorak binatang bertanduk, api hijau pekat, asap badai. Rune digambar dari garis (bukan huruf).
-   * Bagian diam di-cache; yang hidup hanya api, mata, petir, rantai, orbit.
+   * Set Penyihir Besi (migrasi 0212): 10 rupa, Layar sampai Penghuni. Desain orisinal: besi tempa gelap beraksen
+   * kuningan, beludru zamrud, api sihir hijau. Benda logam, api, dan asap memakai gambar di web/gambar/penyihir/
+   * (dibuat tools/render-penyihir.py dan render-penyihir-api.py), diunduh hanya bila ada kapal yang memakai set ini.
    * Lima Lentera Arwah: separuh jauh orbit di AURA_U (di belakang lambung), separuh dekat di AURA.
    * ===================================================================== */
-  var SBC = { hitam: '#030605', kain: '#0a1410', hijauTua: '#07361c', hijau: '#0fa044', api: '#1cf566', pucat: '#c9ffd6',
-    besiGelap: '#0c1012', besi: '#242b30', besiTerang: '#566168', baja: '#98a4ac' };
-  var SB_RGB = '28,245,102', SB_RGB2 = '185,255,200', SB_ASAP = '2,9,6';
+  var SBC = { beludru: '#12402e', beludruGelap: '#071c14', beludruTerang: '#1d6145', kuningan: '#b08a34', kuninganTerang: '#e6c872', besi: '#2b3238', besiGelap: '#111518' };
+  var SB_RGB = '40,255,92', SB_RGB2 = '205,255,205';
+  var SB_GBR = {}, SB_TINT = {};
+  function sbGbr(nama) {
+    var e = SB_GBR[nama];
+    if (!e) { if (typeof Image === 'undefined') return null; e = SB_GBR[nama] = new Image(); e.src = (window.MT_GAMBAR || 'gambar/') + 'penyihir/' + nama + '.webp'; }
+    return e.complete && e.naturalWidth ? e : null;
+  }
+  function sbTint(nama, g) {   // benda logam ikut gelap saat malam (cache per tingkat cahaya)
+    var im = sbGbr(nama); if (!im) return null;
+    var k = nama + '|' + tintKey(g), cv = SB_TINT[k];
+    if (!cv) {
+      cv = SB_TINT[k] = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      var c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.55; c.fillStyle = g.L('#ffffff'); c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-in'; c.globalAlpha = 1; c.drawImage(im, 0, 0);
+    }
+    return cv;
+  }
+  var SB_NAMA = ['lentera', 'naga', 'penjaga', 'lambang', 'zirah', 'mata', 'api', 'asap'];
+  var SB_ID = /^(layar_mantra_zamrud|lambung_baja_rune|haluan_naga_besi|panji_sobek_mantra|aura_lima_lentera|lambang_mata_terkutuk|jejak_api_arwah|meriam_kutukan|datang_lingkaran_sihir|penghuni_algojo_baja|sihir_besi)$/;
+  // H.muat(kd, cb): true bila gambar rupa siap (atau tak diperlukan); bila belum, mulai unduh lalu cb() sekali.
+  // Dipakai gambar diam (kartu kedai, thumbnail kapal) agar dilukis ulang setelah gambarnya turun.
+  H.muat = function (kd, cb) {
+    var pakai = false, k, v;
+    for (k in kd || {}) { v = [].concat(kd[k]); if (v.some(function (x) { return SB_ID.test(x); })) pakai = true; }
+    if (!pakai) return true;
+    var sisa = SB_NAMA.filter(function (n) { sbGbr(n); return SB_GBR[n] && !SB_GBR[n].complete; });   // yang gagal diunduh tidak ditunggu
+    if (!sisa.length || typeof Image === 'undefined') return true;
+    if (cb) { var n = sisa.length, turun = function () { if (--n === 0) cb(); }; sisa.forEach(function (nm) { SB_GBR[nm].addEventListener('load', turun, { once: true }); SB_GBR[nm].addEventListener('error', turun, { once: true }); }); }
+    return false;
+  };
   function sbNight(o) { return Math.max(0, Math.min(1, o.lanterns || 0)); }
-  function sbRune(c, x, y, s, k) {   // rune: tiang tegak + dua goresan, bentuk tetap per indeks
-    var a = seeded(k + 3), b = seeded(k + 11), d = seeded(k + 19) > 0.5 ? 1 : -1;
-    c.beginPath(); c.moveTo(x, y - s); c.lineTo(x, y + s);
-    c.moveTo(x, y - s + a * s); c.lineTo(x + d * s * 0.75, y - s * 0.2 + a * s * 0.5);
-    c.moveTo(x - d * s * 0.65, y + b * s * 0.7); c.lineTo(x, y + s * 0.15);
-    c.stroke();
-  }
-  function sbBentuk(c, P, fill) { var i; c.beginPath(); c.moveTo(P[0], P[1]); for (i = 2; i < P.length; i += 2) c.lineTo(P[i], P[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } }
-  function sbDuri(c, R, rgb, al) {   // cincin duri: dua cincin, duri tajam keluar-masuk, rune retak
-    var i, a, L;
-    c.fillStyle = 'rgba(' + rgb + ',' + al + ')'; c.strokeStyle = c.fillStyle; c.lineCap = 'butt';
-    c.lineWidth = R * 0.075; c.beginPath(); c.arc(0, 0, R * 0.8, 0, 6.3); c.stroke();
-    c.lineWidth = R * 0.025; c.beginPath(); c.arc(0, 0, R * 0.62, 0, 6.3); c.stroke();
-    for (i = 0; i < 14; i++) {
-      a = i / 14 * 6.2832; L = R * (i % 2 ? 1.0 : 1.18);
-      sbBentuk(c, [Math.cos(a - 0.11) * R * 0.82, Math.sin(a - 0.11) * R * 0.82, Math.cos(a + 0.1) * L, Math.sin(a + 0.1) * L, Math.cos(a + 0.11) * R * 0.82, Math.sin(a + 0.11) * R * 0.82], c.fillStyle);
-    }
-    c.lineWidth = R * 0.035;
-    for (i = 0; i < 9; i++) { a = i / 9 * 6.2832 + 0.2; c.save(); c.translate(Math.cos(a) * R * 0.71, Math.sin(a) * R * 0.71); c.rotate(a + Math.PI / 2); sbRune(c, 0, 0, R * 0.065, i); c.restore(); }
-  }
-  function sbApi(ctx, x, y, s, t, seed, al) {   // api sihir: tiga lidah tajam, dasar di (x,y)
-    var i, W = [[1, 1, SBC.hijauTua], [0.7, 0.8, SBC.api], [0.3, 0.46, SBC.pucat]];
-    ctx.save(); ctx.globalAlpha *= al == null ? 1 : al;
-    for (i = 0; i < 3; i++) {
-      var w = 3.4 * s * W[i][0], h = 11 * s * W[i][1] * (0.82 + 0.22 * Math.sin(t * 10 + seed + i)), sw = Math.sin(t * 7 + seed * 2 + i * 1.3) * s * 2.2;
-      ctx.fillStyle = W[i][2]; ctx.beginPath(); ctx.moveTo(x - w, y);
-      ctx.quadraticCurveTo(x - w * 1.2, y - h * 0.4, x - w * 0.75 + sw * 0.3, y - h * 0.72);
-      ctx.quadraticCurveTo(x - w * 0.35, y - h * 0.46, x + sw, y - h);
-      ctx.quadraticCurveTo(x + w * 0.2 + sw * 0.4, y - h * 0.55, x + w * 0.85 + sw * 0.3, y - h * 0.68);
-      ctx.quadraticCurveTo(x + w * 1.25, y - h * 0.34, x + w, y);
-      ctx.quadraticCurveTo(x, y + w * 0.7, x - w, y); ctx.fill();
-    }
-    ctx.restore();
-  }
   var SB_PENDAR = {};
   function sbPendar(ctx, x, y, r, rgb, a) {   // pendar: satu sprite radial per warna, dipakai ulang (tanpa gradien baru tiap frame)
     var cv = SB_PENDAR[rgb];
@@ -3935,485 +3929,262 @@
     }
     var al = ctx.globalAlpha; ctx.globalAlpha = al * Math.max(0, Math.min(1, a)); ctx.drawImage(cv, x - r, y - r, r * 2, r * 2); ctx.globalAlpha = al;
   }
-  function sbCahaya(ctx, x, y, r, a, rgb) { var op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; sbPendar(ctx, x, y, r, rgb || SB_RGB, a); ctx.globalCompositeOperation = op; }
-  function sbBaja(c, g, x0, y0, x1, y1) {
-    var gr = c.createLinearGradient(x0, y0, x1, y1);
-    gr.addColorStop(0, g.L(SBC.besiGelap)); gr.addColorStop(0.38, g.L(SBC.besiTerang)); gr.addColorStop(0.52, g.L(SBC.besiGelap)); gr.addColorStop(0.8, g.L(SBC.besi)); gr.addColorStop(1, g.L(SBC.hitam));
-    return gr;
+  function sbCahaya(ctx, x, y, r, a) { var op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; sbPendar(ctx, x, y, r, SB_RGB, a); ctx.globalCompositeOperation = op; }
+  function sbApi(ctx, x, y, w, h, t, seed, al) {   // api: 16 bingkai, dasar di (x,y)
+    var im = sbGbr('api'); if (!im) return;
+    var f = Math.floor(t * 15 + seed * 5) % 16; if (f < 0) f += 16;
+    var a = ctx.globalAlpha; ctx.globalAlpha = a * (al == null ? 1 : Math.max(0, Math.min(1, al)));
+    ctx.drawImage(im, (f % 8) * 96, (f >> 3) * 160, 96, 160, x - w / 2, y - h * 0.94, w, h); ctx.globalAlpha = a;
   }
-  function sbPaku(c, g, x, y, r) { c.fillStyle = g.L(SBC.hitam); c.beginPath(); c.arc(x + r * 0.25, y + r * 0.3, r, 0, 6.3); c.fill(); c.fillStyle = g.L(SBC.baja); c.beginPath(); c.arc(x, y, r * 0.55, 0, 6.3); c.fill(); }
+  function sbAsap(ctx, x, y, w, h, al) {
+    var im = sbGbr('asap'); if (!im) return;
+    var a = ctx.globalAlpha; ctx.globalAlpha = a * Math.max(0, Math.min(1, al)); ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = a;
+  }
   function sbPetir(ctx, x0, y0, x1, y1, seed, kasar, w, al) {   // petir bergerigi: pendar tebal + inti
     var P = [x0, y0], k;
     for (k = 1; k < 8; k++) { var f = k / 8; P.push(x0 + (x1 - x0) * f + (seeded(seed + k) - 0.5) * kasar, y0 + (y1 - y0) * f + (seeded(seed + k + 31) - 0.5) * kasar); }
     P.push(x1, y1);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    [[w * 3.6, SB_RGB, 0.32], [w, SB_RGB2, 0.95]].forEach(function (L) {
+    [[w * 3.6, SB_RGB, 0.3], [w, SB_RGB2, 0.95]].forEach(function (L) {
       ctx.strokeStyle = 'rgba(' + L[1] + ',' + (L[2] * al).toFixed(3) + ')'; ctx.lineWidth = L[0];
       ctx.beginPath(); ctx.moveTo(P[0], P[1]); for (k = 2; k < P.length; k += 2) ctx.lineTo(P[k], P[k + 1]); ctx.stroke();
     });
   }
-
-  /* ---- Tengkorak binatang bertanduk (lambang set). Satuan 10 = setengah lebar tengkorak; mata disipitkan marah. ---- */
-  function sbTengkorak(c, u, tulang, gelap) {
-    c.save(); c.scale(u / 10, u / 10);
-    [-1, 1].forEach(function (sd) {
-      c.fillStyle = tulang;
-      c.beginPath(); c.moveTo(sd * 3, -5.6); c.quadraticCurveTo(sd * 13.5, -4, sd * 11.4, -15); c.quadraticCurveTo(sd * 9.8, -8, sd * 5.8, -1.4); c.closePath(); c.fill();
-      sbBentuk(c, [sd * 6, -1.2, sd * 12, 0.6, sd * 5.2, 2], tulang);
-    });
-    sbBentuk(c, [0, -7.6, 1.6, -5.6, 4, -6.4, 6.8, -3, 6.6, -0.4, 4.6, 1.4, 5.4, 3.4, 3.2, 4, 2.6, 8, 1.2, 6.6, 0, 10, -1.2, 6.6, -2.6, 8, -3.2, 4, -5.4, 3.4, -4.6, 1.4, -6.6, -0.4, -6.8, -3, -4, -6.4, -1.6, -5.6], tulang);
-    [-1, 1].forEach(function (sd) { sbBentuk(c, [sd * 0.8, 0.6, sd * 5.8, -3, sd * 4.8, 0.4, sd * 2.2, 1.8], gelap); });
-    sbBentuk(c, [0, 1.8, 1.2, 4.4, 0, 3.8, -1.2, 4.4], gelap);
-    c.strokeStyle = gelap; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-2.8, 5.2); c.lineTo(-1.4, 6); c.lineTo(0, 5); c.lineTo(1.4, 6); c.lineTo(2.8, 5.2); c.moveTo(0, -7); c.lineTo(0.8, -4.4); c.lineTo(-0.4, -2.6); c.stroke();
-    c.restore();
-  }
-  function sbMataTengkorak(ctx, x, y, u, p) {   // bara di rongga mata tengkorak
-    var k = u / 10;
-    [-1, 1].forEach(function (sd) {
-      sbCahaya(ctx, x + sd * 3 * k, y - 0.4 * k, 4.6 * k, 0.55 + 0.4 * p);
-      sbBentuk(ctx, [x + sd * 1.4 * k, y + 0.6 * k, x + sd * 5 * k, y - 2.1 * k, x + sd * 4.2 * k, y + 0.1 * k, x + sd * 2.3 * k, y + 1.2 * k], SBC.api);
-    });
-  }
+  // lambang tengkorak bertanduk (gambar 50x50 satuan, jari-jari gelang 20); mata menyala di (+-4.6, -0.6)
+  function sbLambang(c, im, x, y, u) { if (im) c.drawImage(im, x - u / 2, y - u / 2, u, u); }
+  function sbMata(ctx, x, y, u, p) { var k = u / 50; [-1, 1].forEach(function (sd) { sbCahaya(ctx, x + sd * 4.6 * k, y - 0.4 * k, 6 * k, 0.35 + 0.45 * p); }); }
 
   /* ---- Warna dasar kapal saat lambung / layar set ini terpasang (dipakai MTShip.draw lewat H.warna) ---- */
-  var SB_WARNA_LAMBUNG = { hull: '#14181b', trim: '#4d585f', mast: '#14100f', flag: '#060a08', emblemColor: '#1cf566' };
-  var SB_WARNA_LAYAR = { sail: '#14201b', sailShade: '#070c0a' };
-  WARNA_LAMBUNG.lambung_baja_rune = SB_WARNA_LAMBUNG;
-  WARNA_LAYAR.layar_mantra_zamrud = SB_WARNA_LAYAR;
+  WARNA_LAMBUNG.lambung_baja_rune = { hull: '#1c2125', trim: '#a8842f', mast: '#1b1512', flag: '#0e3a29', emblemColor: '#e6c872' };
+  WARNA_LAYAR.layar_mantra_zamrud = { sail: '#14432f', sailShade: '#0a2419' };
 
-  /* ---- Layar Mantra Zamrud: kain hitam hangus bercakaran, rahang besi di gagang, tengkorak dalam cincin duri ---- */
+  /* ---- Layar Mantra Zamrud: beludru zamrud berlipat, pinggiran kuningan, lambang tengkorak bertanduk ---- */
   SAIL.layar_mantra_zamrud = function (ctx, g) {
-    var h = g.yb - g.yt, x0 = g.mx - g.hl - 6, w = g.hl + g.hr + 12, cx = x0 + w / 2, cy = g.yt + 0.5 * h, R = 0.37 * Math.min(w, h * 1.1), i;
-    var seed = Math.abs(rk(g.mx) * 7 + rk(g.yt) * 3) | 0;
-    texDraw(ctx, 'sb_layar|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + tintKey(g), x0 - 4, g.yt - 6, w + 8, h + 16, function (c) {
-      var k, j, bg = c.createLinearGradient(0, g.yt - 3, 0, g.yb + 5); bg.addColorStop(0, g.L(SBC.hitam, 0.99)); bg.addColorStop(0.6, g.L(SBC.kain, 0.99)); bg.addColorStop(1, g.L(SBC.hitam, 0.99));
-      c.fillStyle = bg; c.fillRect(x0, g.yt - 3, w, h + 9);
-      // tepi bawah hangus bergerigi: bara hijau di bawah garis sobekan
-      var P = []; for (k = 0; k <= w + 4; k += 4) P.push(x0 + k, g.yb - 1 - seeded(seed + k) * h * 0.2 * (k % 8 ? 1 : 0.25));
-      c.beginPath(); c.moveTo(x0, g.yb + 8); for (k = 0; k < P.length; k += 2) c.lineTo(P[k], P[k + 1]); c.lineTo(x0 + w, g.yb + 8); c.closePath();
-      var bara = c.createLinearGradient(0, g.yb - h * 0.2, 0, g.yb + 4); bara.addColorStop(0, g.L(SBC.hijau, 0.55)); bara.addColorStop(1, g.L(SBC.hitam, 0.9)); c.fillStyle = bara; c.fill();
-      c.strokeStyle = 'rgba(' + SB_RGB + ',0.75)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(P[0], P[1]); for (k = 2; k < P.length; k += 2) c.lineTo(P[k], P[k + 1]); c.stroke();
-      // tiga bekas cakaran menyala
-      for (j = -1; j <= 1; j++) {
-        var ax = cx + j * w * 0.11 + w * 0.32, ay = g.yt + h * 0.06, bx = cx + j * w * 0.11 - w * 0.34, by = g.yt + h * 0.86, nx = w * 0.016 + 0.5;
-        sbBentuk(c, [ax, ay, (ax + bx) / 2 + nx, (ay + by) / 2 + nx * 0.6, bx, by, (ax + bx) / 2 - nx, (ay + by) / 2 - nx * 0.6], 'rgba(' + SB_RGB + ',0.22)');
-      }
-      // rahang besi di gagang atas
-      c.fillStyle = sbBaja(c, g, x0, g.yt - 3, x0 + w, g.yt + 3); c.fillRect(x0, g.yt - 3, w, 4.6);
-      for (k = 1; k < w - 2; k += 5) sbBentuk(c, [x0 + k, g.yt + 1.4, x0 + k + 3.6, g.yt + 1.4, x0 + k + 2, g.yt + (k % 10 < 5 ? 8.5 : 5)], g.L(SBC.besiTerang));
-      for (k = 3; k < w; k += 8) sbPaku(c, g, x0 + k, g.yt - 0.8, 0.9);
-      sbCahaya(c, cx, cy, R * 1.25, 0.24);
-      c.translate(cx, cy); sbDuri(c, R, SB_RGB, 0.52);
-      c.translate(0, R * 0.06); sbTengkorak(c, R * 0.7, g.L(SBC.baja), SBC.hitam);
+    var h = g.yb - g.yt, x0 = g.mx - g.hl - 6, w = g.hl + g.hr + 12, cx = g.mx + (g.hr - g.hl) / 2 + 1.5, cy = g.yt + 0.5 * h, u = Math.min((g.hl + g.hr) * 0.92, h * 1.02), i;
+    var im = sbTint('lambang', g);
+    texDraw(ctx, 'sb_layar|' + rk(g.mx) + ',' + rk(g.hl) + ',' + rk(g.hr) + ',' + rk(g.yt) + ',' + rk(g.yb) + '|' + tintKey(g) + (im ? '|g' : ''), x0 - 4, g.yt - 6, w + 8, h + 16, function (c) {
+      var k, bg = c.createLinearGradient(0, g.yt - 3, 0, g.yb + 6);
+      bg.addColorStop(0, g.L(SBC.beludruGelap, 0.99)); bg.addColorStop(0.42, g.L(SBC.beludru, 0.99)); bg.addColorStop(1, g.L(SBC.beludruGelap, 0.99));
+      c.fillStyle = bg; c.fillRect(x0, g.yt - 3, w, h + 10);
+      var lip = c.createLinearGradient(g.mx - g.hl, 0, g.mx + g.hr, 0);   // lipatan kain
+      for (k = 0; k <= 8; k++) lip.addColorStop(k / 8, k % 2 ? 'rgba(120,255,190,0.09)' : 'rgba(0,0,0,0.26)');
+      c.fillStyle = lip; c.fillRect(x0, g.yt - 3, w, h + 10);
+      c.strokeStyle = g.L(SBC.kuningan); c.lineWidth = 1.1;   // pinggiran ganda
+      c.beginPath(); c.moveTo(x0, g.yt + 3); c.lineTo(x0 + w, g.yt + 3); c.moveTo(x0, g.yb - 3.6); c.quadraticCurveTo(g.mx, g.yb - 1.4, x0 + w, g.yb - 3.6); c.stroke();
+      c.lineWidth = 0.45; c.beginPath(); c.moveTo(x0, g.yt + 5); c.lineTo(x0 + w, g.yt + 5); c.moveTo(x0, g.yb - 5.8); c.quadraticCurveTo(g.mx, g.yb - 3.6, x0 + w, g.yb - 5.8); c.stroke();
+      c.lineWidth = 0.9; c.beginPath(); c.moveTo(g.mx - g.hl + 2.6, g.yt); c.lineTo(g.mx - g.hl + 1, g.yb); c.moveTo(g.mx + g.hr - 2.6, g.yt); c.lineTo(g.mx + g.hr - 1, g.yb); c.stroke();
+      c.fillStyle = g.L(SBC.kuningan); for (k = 3; k < w - 3; k += 5) { c.beginPath(); c.moveTo(x0 + k - 1.2, g.yb - 2.6); c.lineTo(x0 + k + 1.2, g.yb - 2.6); c.lineTo(x0 + k, g.yb + 1); c.fill(); }
+      if (u > 23) { sbPendar(c, cx, cy, u * 0.62, SB_RGB, 0.22); sbLambang(c, im, cx, cy, u); }
+      else { c.fillStyle = g.L(SBC.kuningan); c.beginPath(); c.moveTo(cx, cy - u * 0.24); c.lineTo(cx + u * 0.13, cy); c.lineTo(cx, cy + u * 0.24); c.lineTo(cx - u * 0.13, cy); c.fill(); }
     });
-    var p = 0.5 + 0.5 * Math.sin(g.t * 2.3 + g.mx), besar = R > 10 && !window.MTKD_LOW;   // bara hanya di layar besar
-    sbMataTengkorak(ctx, cx, cy + R * 0.06, R * 0.7, p);
-    if (besar) for (i = 0; i < 4; i++) {   // bara sihir naik
-      var ph = (g.t * 0.33 + i / 4) % 1, ex = cx + (seeded(i + 2) - 0.5) * w * 0.8 + Math.sin(g.t * 2 + i) * 2, ey = g.yb - ph * h;
-      ctx.fillStyle = 'rgba(' + SB_RGB + ',' + (0.95 * (1 - ph)).toFixed(3) + ')'; ctx.fillRect(ex - 0.6, ey - 0.6, 1.3, 1.3);
+    var p = 0.5 + 0.5 * Math.sin(g.t * 2.2 + g.mx);
+    if (u > 23) sbMata(ctx, cx, cy, u, p);
+    if (u > 30 && !window.MTKD_LOW) for (i = 0; i < 4; i++) {   // bara sihir naik
+      var ph = (g.t * 0.3 + i / 4) % 1;
+      sbCahaya(ctx, cx + (seeded(i + 2) - 0.5) * w * 0.8 + Math.sin(g.t * 2 + i) * 2, g.yb - ph * h, 2.2, 1 - ph);
     }
   };
-  SAIL_BASE.layar_mantra_zamrud = '#0a1410';
-  SAIL_MINI.layar_mantra_zamrud = function (ctx, g, x, y, s) { ctx.translate(x, y); ctx.scale(s, s); sbTengkorak(ctx, 5.2, SBC.baja, SBC.hitam); sbMataTengkorak(ctx, 0, 0, 5.2, 0.7); };
+  SAIL_BASE.layar_mantra_zamrud = '#12402e';
+  SAIL_MINI.layar_mantra_zamrud = function (ctx, g, x, y, s) { var im = sbTint('lambang', g); sbLambang(ctx, im, x, y, 15 * s); if (im) sbMata(ctx, x, y, 15 * s, 0.7); };
 
-  /* ---- Lambung Baja Berukir: pelat zirah hitam bersusun, retakan api hijau, duri dan rantai kait di luar lambung ---- */
-  var SB_RETAK = []; (function () {
-    for (var i = 0; i < 9; i++) {
-      var x = -56 + i * 14 + (seeded(i + 70) - 0.5) * 5, y = -19, P = [x, y];
-      for (var k = 1; k <= 5; k++) { x += (seeded(i * 9 + k) - 0.5) * 9; y += 3 + seeded(i * 5 + k + 2) * 3; P.push(x, y); }
-      SB_RETAK.push(P);
-    }
-  })();
-  function sbRetak(c, P) { var k; c.beginPath(); c.moveTo(P[0], P[1]); for (k = 2; k < P.length; k += 2) c.lineTo(P[k], P[k + 1]); c.moveTo(P[4], P[5]); c.lineTo(P[4] + 4.5, P[5] + 1.6); c.stroke(); }
+  /* ---- Lambung Zirah: pelat besi tempa bertindih, gelagar kuningan, empat segel rune yang menyala bergiliran ---- */
+  var SB_SEGEL = [-39, -13, 13, 39];
   HULL.lambung_baja_rune = function (ctx, o, g) { hullSplit(ctx, o, g, 'lambung_baja_rune'); };
-  HULL_S.lambung_baja_rune = function (ctx, o, g) {
-    var bg = ctx.createLinearGradient(0, -30, 0, 22), x, i;
-    bg.addColorStop(0, g.L(SBC.besi, 0.99)); bg.addColorStop(0.35, g.L(SBC.besiGelap, 0.99)); bg.addColorStop(1, g.L(SBC.hitam, 0.99));
+  HULL_S.lambung_baja_rune = function (ctx, o, g) {   // dasar polos (dipakai selagi gambar belum turun)
+    var bg = ctx.createLinearGradient(0, -30, 0, 22);
+    bg.addColorStop(0, g.L(SBC.besi, 0.99)); bg.addColorStop(1, g.L(SBC.besiGelap, 0.99));
     ctx.fillStyle = bg; ctx.fillRect(-72, -48, 144, 70);
-    for (i = 0; i < 12; i++) {   // pelat bersudut bersusun
-      x = -68 + i * 12;
-      sbBentuk(ctx, [x, -30, x + 14, -30, x + 10, -9, x + 4, -3, x - 2, -9], sbBaja(ctx, g, x - 2, -30, x + 14, -4));
-      ctx.strokeStyle = g.L(SBC.hitam, 0.95); ctx.lineWidth = 1; ctx.stroke();
-      sbPaku(ctx, g, x + 2, -25, 0.8); sbPaku(ctx, g, x + 9, -12, 0.8);
-    }
-    ctx.fillStyle = sbBaja(ctx, g, -64, -3, 64, 2); ctx.fillRect(-72, -1.6, 144, 2.4);
-    for (x = -62; x <= 62; x += 7) sbBentuk(ctx, [x, 0.6, x + 5, 0.6, x + 4.6, 7.5], g.L(SBC.besiTerang));   // gigi pelat bawah
-    ctx.strokeStyle = g.L(SBC.hijauTua); ctx.lineWidth = 2; ctx.lineJoin = 'round'; for (i = 0; i < SB_RETAK.length; i++) sbRetak(ctx, SB_RETAK[i]);
-    ctx.fillStyle = g.L(SBC.hitam, 0.96); ctx.fillRect(-72, 10.5, 144, 11.5);
-    ctx.save(); ctx.translate(34, -9); sbTengkorak(ctx, 8.4, g.L(SBC.baja), SBC.hitam); ctx.restore();
   };
   HULL_D.lambung_baja_rune = function (ctx, o, g) {
-    var night = sbNight(o), i, p = 0.5 + 0.5 * Math.sin(g.t * 2.1);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (i = 0; i < SB_RETAK.length; i++) {
-      var v = 0.5 + 0.5 * Math.sin(g.t * 2.6 - i * 0.9);
-      ctx.strokeStyle = 'rgba(' + SB_RGB + ',' + (0.28 + 0.5 * v + 0.15 * night).toFixed(3) + ')'; ctx.lineWidth = 0.8; sbRetak(ctx, SB_RETAK[i]);
-      if (v > 0.6) sbPendar(ctx, SB_RETAK[i][4], SB_RETAK[i][5], 8, SB_RGB, (v - 0.6) * 0.9);
-    }
-    sbMataTengkorak(ctx, 34, -9, 8.4, p);
-    ctx.restore();
-  };
-  LUAR.lambung_baja_rune = function (ctx, o, g) {
-    if (!g.deckPt) return;
-    var i, k, a, b, t = g.t;
-    ctx.save(); ctx.lineCap = 'round';
-    ctx.fillStyle = g.L(SBC.besi); ctx.strokeStyle = g.L(SBC.baja, 0.85); ctx.lineWidth = 0.45;
-    ctx.beginPath();
-    for (i = 0; i < 15; i++) {   // duri sepanjang pagar geladak, menjorok keluar
-      a = g.deckPt(0.04 + i * 0.066); var L = i % 3 === 0 ? 11 : 6.5, miring = (i - 7) * 0.55;
-      ctx.moveTo(a[0] - 2, a[1] + 1.5); ctx.lineTo(a[0] + miring, a[1] - L); ctx.lineTo(a[0] + 2, a[1] + 1.5); ctx.closePath();
-    }
-    ctx.fill(); ctx.stroke();
-    ctx.setLineDash([2.2, 1.1]); ctx.strokeStyle = g.L(SBC.besiTerang); ctx.lineWidth = 1.3;
-    for (i = 0; i < 4; i++) {   // rantai menggantung berkait
-      a = g.deckPt(0.08 + i * 0.22); b = g.deckPt(0.26 + i * 0.22);
-      var mx = (a[0] + b[0]) / 2 + Math.sin(t * 1.8 + i) * 1.4, my = (a[1] + b[1]) / 2 + 18;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1] + 2); ctx.quadraticCurveTo(mx, my, b[0], b[1] + 2); ctx.stroke();
-    }
-    ctx.setLineDash([]); ctx.strokeStyle = g.L(SBC.baja); ctx.lineWidth = 1.1;
-    for (i = 0; i < 3; i++) {
-      a = g.deckPt(0.26 + i * 0.22); var sw = Math.sin(t * 2 + i * 1.7) * 2;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1] + 2); ctx.lineTo(a[0] + sw, a[1] + 14); ctx.arc(a[0] + sw - 2.2, a[1] + 14, 2.2, 0, Math.PI * 1.15); ctx.stroke();
-    }
-    ctx.restore();
-  };
-
-  /* ---- Haluan: kepala naga besi bertanduk, rahang terbuka bertaring, menyemburkan api; bilah pelantak di bawahnya ---- */
-  function sbNaga(c, g) {   // sprite 56x44 berpusat, moncong ke kanan
-    var k;
-    [[1, -10, -10, -21, -26, -16, -4, -6.5], [6, -10.5, 1, -23, -16, -22, 1, -10]].forEach(function (H) {   // tanduk
-      c.fillStyle = sbBaja(c, g, -20, -22, 4, -6); c.beginPath(); c.moveTo(H[0], H[1]); c.quadraticCurveTo(H[2], H[3], H[4], H[5]); c.quadraticCurveTo(H[2], H[3] + 8, H[6], H[7]); c.closePath(); c.fill();
-      c.strokeStyle = g.L(SBC.baja); c.lineWidth = 0.6; c.stroke();
+    var im = sbTint('zirah', g); if (!im) return;
+    var night = sbNight(o), i;
+    texDraw(ctx, 'sb_zirah|' + tintKey(g), -66, -32, 132, 58, function (c) {
+      c.drawImage(im, -72, -48, 144, 70);
+      var sh = c.createLinearGradient(0, -30, 0, 22);   // bayangan lengkung lambung
+      sh.addColorStop(0, 'rgba(255,255,255,0.06)'); sh.addColorStop(0.45, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.62)');
+      c.fillStyle = sh; c.fillRect(-72, -32, 144, 58);
     });
-    for (k = 0; k < 5; k++) sbBentuk(c, [-5 - k * 2.8, -6 + k * 3.4, -17 - k * 1.6, -9 + k * 5, -7 - k * 2.8, -1 + k * 3.4], g.L(k % 2 ? SBC.besi : SBC.besiTerang));   // jambul duri
-    c.fillStyle = sbBaja(c, g, -18, -12, 16, 14);
-    sbBentuk(c, [-20, 14, -13, -1, -5, -9, 4, -12, 11, -8, 17, -7, 24, -3, 23.5, 3, 19.5, -1, 12, -1, 5, 0, 2, 3, 9, 7, 19, 7, 16, 11, 5, 11, -3, 9, -9, 14]);
-    c.fill(); c.strokeStyle = g.L(SBC.baja, 0.9); c.lineWidth = 0.6; c.stroke();
-    sbBentuk(c, [2, 3, 5, 0, 12, -1, 19.5, -1, 19, 7, 9, 7], '#021a0b');   // rongga mulut
-    var T = g.L('#d5ded8');
-    [[6, -0.4, 3.6], [9.4, -0.8, 5.4], [13, -1, 3.4], [17, -1, 6.4]].forEach(function (F) { sbBentuk(c, [F[0] - 1.2, F[1], F[0] + 1.3, F[1], F[0] - 0.2, F[1] + F[2]], T); });
-    [[7, 6.4, 3], [11.4, 7, 4.6], [15.6, 7, 3.2]].forEach(function (F) { sbBentuk(c, [F[0] - 1.2, F[1] + 0.6, F[0] + 1.3, F[1] + 0.6, F[0] + 0.3, F[1] - F[2]], T); });
-    sbBentuk(c, [-4, -9.5, 9, -7.6, 3, -3.6], g.L(SBC.hitam));   // alis menukik
-    c.strokeStyle = g.L(SBC.hitam, 0.95); c.lineWidth = 0.8; c.beginPath(); c.moveTo(-14, 10); c.lineTo(-7, 0); c.lineTo(0, -2); c.moveTo(-7, 0); c.lineTo(-3, 6); c.moveTo(14, -6); c.lineTo(17, -3); c.lineTo(21, -3.4); c.stroke();
-    sbPaku(c, g, -9, 6, 1); sbPaku(c, g, -13, 11, 1); sbPaku(c, g, -1, -6, 0.8);
-  }
+    for (i = 0; i < 4; i++) { var v = Math.max(0, Math.sin(g.t * 2 - i * 0.9)); sbCahaya(ctx, SB_SEGEL[i], -17.6, 8.5, 0.16 + 0.55 * v + 0.14 * night); }
+  };
+
+  /* ---- Haluan: kepala naga besi bertanduk yang menyemburkan api sihir ---- */
   HALUAN.haluan_naga_besi = function (ctx, o, g) {
-    var q = pxQ(ctx), nod = Math.sin(g.t * 1.3) * 0.035, p = 0.5 + 0.5 * Math.sin(g.t * 3.2);
-    ctx.save();
-    // bilah pelantak
-    ctx.fillStyle = sbBaja(ctx, g, 50, -10, 100, 2); sbBentuk(ctx, [50, -14, 74, -8, 98, 1, 72, 0, 52, -2]); ctx.fill();
-    ctx.strokeStyle = g.L(SBC.baja); ctx.lineWidth = 0.6; ctx.stroke();
-    ctx.translate(67, -30); ctx.rotate(-0.16 + nod); ctx.scale(1.3, 1.3);
-    sprDrawQ(ctx, q * 1.3, 'sb_naga|' + tintKey(g), 56, 44, function (c) { sbNaga(c, g); });
-    sbCahaya(ctx, 2.5, -5.6, 6 + 2 * p, 0.85);
-    sbBentuk(ctx, [-0.5, -5, 6.5, -7.6, 4.6, -4.4, 1.6, -3.8], SBC.pucat);   // mata sipit
+    var im = sbTint('naga', g); if (!im) return;
+    var p = 0.5 + 0.5 * Math.sin(g.t * 3);
+    ctx.save(); ctx.translate(62, -28); ctx.rotate(-0.1 + Math.sin(g.t * 1.3) * 0.02); ctx.scale(0.98, 0.98);
+    ctx.drawImage(im, -27, -25, 59, 43);
+    sbCahaya(ctx, 10.4, -6.4, 4 + p, 0.8);
     if (!o.reflect) {
-      sbCahaya(ctx, 13, 3, 11, 0.6 + 0.3 * p);
-      ctx.save(); ctx.translate(11, 3); ctx.rotate(Math.PI / 2 + 0.06 * Math.sin(g.t * 5)); ctx.scale(0.72, 1.75); sbApi(ctx, 0, 0, 1.25 + 0.25 * p, g.t, 4, 0.9); ctx.restore();
+      sbCahaya(ctx, 17, 1, 13, 0.45 + 0.25 * p);
+      ctx.save(); ctx.translate(12, 1.2); ctx.rotate(Math.PI / 2 + 0.07 + 0.04 * Math.sin(g.t * 4)); sbApi(ctx, 0, 0, 10, 27 + 5 * p, g.t, 3, 0.95); ctx.restore();
     }
     ctx.restore();
   };
 
-  /* ---- Panji Sobek Mantra: panji hitam panjang compang-camping bertengkorak, galah berduri, rantai berkait ---- */
+  /* ---- Panji: beludru zamrud bertepi kuningan di galah besi, berlambang tengkorak ---- */
   PANJI.panji_sobek_mantra = function (ctx, o, g) {
-    var sh = sternSh(g), bx = -58 + sh[0], by = -30 + sh[1], tx = -69 + sh[0], ty = -116 + sh[1], t = g.t, i;
-    ctx.save(); ctx.lineCap = 'round';
-    ctx.strokeStyle = g.L(SBC.besi); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
-    ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(tx + 4, ty + 3); ctx.lineTo(tx - 28, ty + 1); ctx.stroke();
-    sbBentuk(ctx, [tx - 3, ty + 1, tx - 1.4, ty - 13, tx + 1.6, ty + 1], g.L(SBC.baja));   // mata tombak
-    sbBentuk(ctx, [tx - 25, ty + 3, tx - 36, ty - 3, tx - 25, ty - 1], g.L(SBC.baja));
-    function sw(u, v) { return Math.sin(t * 2.6 + v * 3 + u) * 3.4 * v; }
-    ctx.fillStyle = g.L(SBC.hitam, 0.98); ctx.beginPath(); ctx.moveTo(tx, ty + 3);
-    for (i = 1; i <= 6; i++) ctx.lineTo(tx - 1 + sw(0, i / 6), ty + 3 + i * 8);
-    var B = [[-3, 40], [-6, 66], [-8, 46], [-11, 56], [-13, 42], [-17, 74], [-19, 45], [-23, 58], [-26, 40]];
-    for (i = 0; i < B.length; i++) ctx.lineTo(tx + B[i][0] + sw(1 + i * 0.3, B[i][1] / 60), ty + 3 + B[i][1]);
-    for (i = 6; i >= 0; i--) ctx.lineTo(tx - 27 + sw(2, i / 6), ty + 2 + i * 6.4);
-    ctx.closePath(); ctx.fill(); ctx.strokeStyle = g.L(SBC.hijau, 0.9); ctx.lineWidth = 0.7; ctx.stroke();
-    var rx = tx - 13.5 + sw(1.2, 0.4), ry = ty + 23, p = 0.5 + 0.5 * Math.sin(t * 2.2);
-    sbCahaya(ctx, rx, ry, 15, 0.22 + 0.24 * p);
-    ctx.save(); ctx.translate(rx, ry); sbTengkorak(ctx, 8.6, g.L(SBC.baja), SBC.hitam); sbMataTengkorak(ctx, 0, 0, 8.6, p); ctx.restore();
-    ctx.setLineDash([2.2, 1.1]); ctx.strokeStyle = g.L(SBC.baja); ctx.lineWidth = 1.2;
-    var cx = tx - 28 + Math.sin(t * 2) * 1.6; ctx.beginPath(); ctx.moveTo(tx - 28, ty + 1); ctx.lineTo(cx, ty + 30); ctx.stroke();
-    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(cx, ty + 30); ctx.lineTo(cx, ty + 33); ctx.arc(cx - 2.6, ty + 33, 2.6, 0, Math.PI * 1.15); ctx.stroke();
+    var sh = sternSh(g), bx = -58 + sh[0], by = -30 + sh[1], tx = -70 + sh[0], ty = -118 + sh[1], t = g.t, i;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = g.L(SBC.besi); ctx.lineWidth = 2.1; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = g.L(SBC.kuningan); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(tx + 3, ty + 3); ctx.lineTo(tx - 28, ty + 1); ctx.stroke();
+    ctx.fillStyle = g.L(SBC.kuninganTerang); ctx.beginPath(); ctx.moveTo(tx - 2.6, ty); ctx.lineTo(tx - 0.6, ty - 12); ctx.lineTo(tx + 1.8, ty); ctx.closePath(); ctx.fill();
+    function sw(v, f) { return Math.sin(t * 2.4 + v * 3 + f) * 3 * v; }
+    var gr = ctx.createLinearGradient(tx - 26, ty, tx, ty + 55); gr.addColorStop(0, g.L(SBC.beludruTerang)); gr.addColorStop(0.5, g.L(SBC.beludru)); gr.addColorStop(1, g.L(SBC.beludruGelap));
+    ctx.beginPath(); ctx.moveTo(tx - 1, ty + 3);
+    for (i = 1; i <= 6; i++) ctx.lineTo(tx - 1 + sw(i / 6, 0), ty + 3 + i * 8.4);
+    ctx.lineTo(tx - 7 + sw(1, 0.6), ty + 45); ctx.lineTo(tx - 13 + sw(1.2, 1), ty + 64); ctx.lineTo(tx - 19 + sw(1, 1.5), ty + 45);
+    for (i = 6; i >= 0; i--) ctx.lineTo(tx - 26 + sw(i / 6, 2), ty + 2 + i * 8.4);
+    ctx.closePath(); ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = g.L(SBC.kuningan); ctx.lineWidth = 0.9; ctx.stroke();
+    var rx = tx - 13.5 + sw(0.45, 1), ry = ty + 26, im = sbTint('lambang', g), p = 0.5 + 0.5 * Math.sin(t * 2.2);
+    sbCahaya(ctx, rx, ry, 16, 0.18 + 0.2 * p);
+    sbLambang(ctx, im, rx, ry, 27); if (im) sbMata(ctx, rx, ry, 27, p);
     ctx.restore();
   };
 
-  /* ---- Lima Lentera Arwah: lentera besi hitam bermahkota duri, berapi hijau besar, melayang mengitari kapal ---- */
+  /* ---- Lima Lentera Arwah: lentera besi bermahkota duri berapi hijau, melayang mengitari kapal ---- */
   function sbLenteraPos(g, i) {
-    var th = g.t * 0.5 + i * 6.2832 / 5, sn = Math.sin(th);
-    return { x: Math.cos(th) * 106, y: -34 + sn * 28 + Math.sin(g.t * 1.6 + i * 2.1) * 3, s: 1.22 + 0.24 * sn, far: sn < 0 };
-  }
-  function sbSangkar(c, g) {   // sprite 24x40: rantai, bibir bermahkota duri di y=-3, keranjang jeruji, ujung runcing
-    var k;
-    c.setLineDash([1.4, 0.8]); c.strokeStyle = g.L(SBC.baja); c.lineWidth = 0.7; c.beginPath(); c.moveTo(-8, -3.4); c.lineTo(0, -18); c.lineTo(8, -3.4); c.moveTo(0, -18); c.lineTo(0, -3.4); c.stroke(); c.setLineDash([]);
-    c.lineWidth = 0.8; c.beginPath(); c.arc(0, -18.6, 1.1, 0, 6.3); c.stroke();
-    c.fillStyle = 'rgba(28,245,102,0.34)'; sbBentuk(c, [-6.4, -2.4, 6.4, -2.4, 4.4, 7, -4.4, 7]); c.fill();
-    c.strokeStyle = g.L(SBC.besiTerang); c.lineWidth = 1.05; for (k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(k * 3.5, -2.6); c.quadraticCurveTo(k * 3.8, 3, k * 2.3, 7.4); c.stroke(); }
-    c.fillStyle = sbBaja(c, g, -8, -5, 8, -2); c.fillRect(-8.4, -4.4, 16.8, 2.8);
-    for (k = -2; k <= 2; k++) sbBentuk(c, [k * 3.8 - 1.2, -4, k * 4.3, -9.4 + Math.abs(k) * 0.4, k * 3.8 + 1.2, -4], g.L(SBC.besiTerang));
-    c.fillStyle = sbBaja(c, g, -6, 6, 6, 10); c.fillRect(-5.4, 6.8, 10.8, 2.4);
-    c.fillStyle = sbBaja(c, g, -4, 9, 4, 18); sbBentuk(c, [-4.4, 9, 4.4, 9, 1.4, 12.4, 0, 18.6, -1.4, 12.4]); c.fill();
-    sbBentuk(c, [-5, 8, -10, 12.6, -4, 10], g.L(SBC.besi)); sbBentuk(c, [5, 8, 10, 12.6, 4, 10], g.L(SBC.besi));
-  }
-  function sbApiCache(ctx, q, x, y, s, t, seed, al) {   // api lentera: 8 bingkai dibakar sekali
-    var f = Math.floor(t * 11 + seed * 3) % 8;
-    ctx.save(); ctx.translate(x, y - 5 * s); ctx.globalAlpha *= al;
-    sprDrawQ(ctx, q, 'sb_api|' + f + '|' + rk(s), 13 * s, 20 * s, function (c) { sbApi(c, 0, 5 * s, s, f * 0.0714, f * 0.79, 1); });
-    ctx.restore();
+    var th = g.t * 0.45 + i * 6.2832 / 5, sn = Math.sin(th);
+    return { x: Math.cos(th) * 106, y: -34 + sn * 27 + Math.sin(g.t * 1.6 + i * 2.1) * 3, s: 1.02 + 0.2 * sn, far: sn < 0 };
   }
   function sbLentera(ctx, o, g, far) {
-    var q = pxQ(ctx), night = sbNight(o), i, k;
+    var im = sbTint('lentera', g), night = sbNight(o), i, k;
     for (i = 0; i < 5; i++) {
       var p = sbLenteraPos(g, i); if (p.far !== far) continue;
       var fk = 0.85 + 0.15 * Math.sin(g.t * 11 + i * 3);
-      sbCahaya(ctx, p.x, p.y - 7, (12 + 4 * night) * p.s * fk, far ? 0.45 : 0.62);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.s, p.s); ctx.rotate(Math.sin(g.t * 1.3 + i) * 0.09);
-      ctx.globalAlpha = far ? 0.9 : 1;
-      sbApiCache(ctx, q, 0, -3, 1.55, g.t, i * 1.7, 0.96);   // api besar menyembur dari bibir lentera
-      sprDrawQ(ctx, q, 'sb_sangkar|' + tintKey(g), 24, 40, function (c) { sbSangkar(c, g); });
-      if (!far) sbApiCache(ctx, q, 0, 6, 0.85, g.t, i * 2.3 + 1, 0.9);   // bara di dalam keranjang
+      sbCahaya(ctx, p.x, p.y - 6 * p.s, (17 + 6 * night) * p.s * fk, far ? 0.42 : 0.55);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.s, p.s); ctx.rotate(Math.sin(g.t * 1.3 + i) * 0.08);
+      ctx.globalAlpha = far ? 0.88 : 1;
+      sbApi(ctx, 0, 4, 17, 34, g.t, i * 1.7);        // api besar dari dalam sangkar
+      if (im) ctx.drawImage(im, -12, -25, 24, 48);
+      sbApi(ctx, 0, 7.6, 9, 13, g.t, i * 2.3 + 1, 0.85);   // lidah api di depan jeruji
       ctx.restore();
-      for (k = 0; k < NP(4); k++) {   // ekor bara
-        var th = g.t * 0.5 + i * 6.2832 / 5 - (k + 1) * 0.09, al = 0.6 * (1 - k / 4);
-        ctx.fillStyle = 'rgba(' + SB_RGB + ',' + al.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(Math.cos(th) * 106, -34 + Math.sin(th) * 28 + 2 + Math.sin(g.t * 3 + k) * 1.5, 1.5 - k * 0.22, 0, 6.3); ctx.fill();
+      for (k = 1; k <= NP(4); k++) {   // ekor bara
+        var th = g.t * 0.45 + i * 6.2832 / 5 - k * 0.085;
+        sbCahaya(ctx, Math.cos(th) * 106, -34 + Math.sin(th) * 27 + 6 + Math.sin(g.t * 3 + k) * 1.5, 3.2 - k * 0.45, 0.8 * (1 - k / 5));
       }
     }
   }
   AURA_U.aura_lima_lentera = function (ctx, o, g) {
     var i, t = g.t;
-    ctx.save();
-    if (!o.reflect) {
-      // awan badai hitam: dibakar sekali (resolusi rendah, lembut), digambar sekali per frame sambil bergulung pelan
-      ctx.save(); ctx.translate(Math.sin(t * 0.33) * 6, -82 + Math.sin(t * 0.55) * 4);
-      sprDrawQ(ctx, pxQ(ctx) * 0.3, 'sb_badai', 240, 172, function (c) {
-        for (var k = 0; k < 14; k++) sbPendar(c, -82 + seeded(k + 91) * 164, -50 + seeded(k + 90) * 100, 22 + seeded(k + 92) * 18, SB_ASAP, 0.6);
-      });
-      ctx.restore();
-      var u = t % 3.3;
-      if (u < 0.22) { var n = Math.floor(t / 3.3), lx = (seeded(n + 5) - 0.5) * 150; ctx.save(); ctx.globalCompositeOperation = 'lighter'; sbPetir(ctx, lx, -152, lx + (seeded(n + 8) - 0.5) * 60, -46, n * 7, 26, 0.9, 1 - u / 0.22); ctx.restore(); }
+    if (!o.reflect) for (i = 0; i < NP(3); i++) {   // kabut sihir rendah di air
+      var ph = (t * 0.05 + i / 3) % 1;
+      sbAsap(ctx, -100 + ((seeded(i + 60) + t * 0.012) % 1) * 200, 2 - ph * 14, 90, 34, 0.75 * Math.sin(ph * Math.PI));
     }
-    ctx.globalCompositeOperation = 'lighter'; ctx.translate(0, 8); ctx.scale(1, 0.18); sbPendar(ctx, 0, 0, 108, SB_RGB, 0.24 + 0.12 * sbNight(o));
-    ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(0, 9); ctx.scale(1, 0.17); sbPendar(ctx, 0, 0, 112, SB_RGB, 0.24 + 0.14 * sbNight(o)); ctx.restore();
     sbLentera(ctx, o, g, true);
   };
   AURA.aura_lima_lentera = function (ctx, o, g) { if (o.reflect) return; sbLentera(ctx, o, g, false); };
 
-  /* ---- Lambang Mata Terkutuk: mata raksasa dalam cincin besi berduri, melirik dan berkedip di atas tiang ---- */
+  /* ---- Lambang Mata Terkutuk: bola mata dalam gelang armila yang berputar di atas tiang tertinggi ---- */
   LAMBANG.lambang_mata_terkutuk = function (ctx, o, g) {
-    var m = tkTinggi(g), x = m.x, y = m.top - 22 + Math.sin(g.t * 1.4) * 2.5, t = g.t, i, p = 0.5 + 0.5 * Math.sin(t * 2.6), q = pxQ(ctx);
-    sbPendar(ctx, x, y, 30, SB_ASAP, 0.7);
-    sbCahaya(ctx, x, y, 27, 0.3 + 0.25 * p);
-    ctx.save(); ctx.translate(x, y);
-    ctx.save(); ctx.rotate(t * 0.25); sprDrawQ(ctx, q, 'sb_cincin_mata|' + tintKey(g), 36, 36, function (c) { sbDuri(c, 14, '86,97,104', 1); }); ctx.restore();
-    var kedip = (t % 4.6) < 0.18 ? Math.abs((t % 4.6) - 0.09) / 0.09 : 1, H = 7.2 * Math.max(0.08, kedip), lirik = Math.sin(t * 0.9) * 2.6;
-    ctx.fillStyle = SBC.hitam; ctx.beginPath(); ctx.arc(0, 0, 8.6, 0, 6.3); ctx.fill();
-    ctx.fillStyle = SBC.api; ctx.beginPath(); ctx.moveTo(-10, -1.6); ctx.quadraticCurveTo(0, -H * 1.25, 10, -1.6); ctx.quadraticCurveTo(0, H * 1.35, -10, -1.6); ctx.fill();
-    ctx.fillStyle = SBC.pucat; ctx.beginPath(); ctx.ellipse(lirik, 0, 3.2, H * 0.62, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = SBC.hitam; ctx.beginPath(); ctx.ellipse(lirik, 0, 1.05, H * 0.78, 0, 0, 6.3); ctx.fill();
-    sbBentuk(ctx, [-12.5, -5.4, 0, -4.2 - H * 0.35, 12.5, -5.4, 0, -10], g.L(SBC.besiGelap));   // alis besi menukik
-    ctx.setLineDash([2, 1]); ctx.strokeStyle = g.L(SBC.baja); ctx.lineWidth = 0.9;
-    [-9, 9].forEach(function (cx, n) { ctx.beginPath(); ctx.moveTo(cx, 9); ctx.lineTo(cx + Math.sin(t * 2 + n) * 1.6, 17); ctx.stroke(); });
-    ctx.setLineDash([]);
-    ctx.globalCompositeOperation = 'lighter';
-    for (i = 0; i < NP(5); i++) {
-      var ph = (t * 0.6 + i / 5) % 1;
-      sbApi(ctx, (seeded(i + 30) - 0.5) * 20, -9 - ph * 13, 0.55 * (1 - ph) + 0.1, t, i * 2.2, 1 - ph);
-    }
-    ctx.restore();
+    var m = tkTinggi(g), x = m.x, y = m.top - 22 + Math.sin(g.t * 1.4) * 2.5, t = g.t, p = 0.5 + 0.5 * Math.sin(t * 2.6);
+    sbCahaya(ctx, x, y, 26, 0.32 + 0.22 * p);
+    var im = sbTint('mata', g); if (!im) return;
+    ctx.drawImage(im, (Math.floor(t * 7) % 12) * 176, 0, 176, 176, x - 18, y - 18, 36, 36);
+    sbCahaya(ctx, x, y, 8, 0.25 + 0.3 * p);
   };
 
-  /* ---- Jejak Api Arwah: air menghitam, cakar-cakar besi menjulur dari laut, api hijau ---- */
-  function sbCakar(ctx, g, x, y, s, buka) {   // tangan cakar muncul dari air
-    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    sbBentuk(ctx, [-2.6, 4, -2, -3, -4.2, -7, -2, -9.6, 2.6, -9, 4, -6, 2.4, -2, 3, 4], g.L(SBC.besiGelap)); ctx.strokeStyle = 'rgba(' + SB_RGB + ',0.8)'; ctx.lineWidth = 0.6; ctx.stroke();
-    var j;
-    for (j = -2; j <= 1; j++) {
-      var a = -1.57 + (j + 0.5) * (0.34 + 0.22 * buka), kx = Math.cos(a) * 7, ky = -7 + Math.sin(a) * 7, ex = kx + Math.cos(a + 0.9) * 5.6, ey = ky + Math.sin(a + 0.9) * 5.6;
-      ctx.strokeStyle = g.L(SBC.besiGelap); ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(kx, ky); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.strokeStyle = 'rgba(' + SB_RGB + ',0.85)'; ctx.lineWidth = 0.55; ctx.stroke();
-    }
-    ctx.restore();
-  }
+  /* ---- Jejak Api Arwah: pita cahaya dan lidah api hijau di buritan, asap gelap di air ---- */
   JEJAK.jejak_api_arwah = function (ctx, o, g) {
     if (o.reflect) return;
-    var mv = moving(o), len = 55 + 85 * mv, i, s, t = g.t;
+    var mv = moving(o), len = 60 + 85 * mv, i, s, t = g.t;
     ctx.save(); ctx.lineCap = 'round';
-    ctx.save(); ctx.translate(-60 - len * 0.45, 9); ctx.scale(1, 0.14); sbPendar(ctx, 0, 0, len * 0.66, SB_ASAP, 0.9); ctx.restore();
-    for (s = 0; s < 2; s++) {
-      var y0 = 4 + s * 3.4, sg = ctx.createLinearGradient(-60, 0, -60 - len, 0);
-      sg.addColorStop(0, 'rgba(' + SB_RGB + ',' + (0.85 - s * 0.25).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(15,160,68,0)');
-      ctx.strokeStyle = sg; ctx.lineWidth = 2.6 - s; ctx.beginPath(); ctx.moveTo(-60, y0);
-      for (var x = 7; x <= len; x += 7) ctx.lineTo(-60 - x, y0 + ((x / 7) % 2 ? 1 : -1) * (0.5 + x * 0.02) + Math.sin(t * 5 + x * 0.2 + s) * 1.2);
+    for (i = 0; i < 3; i++) sbAsap(ctx, -74 - i * len * 0.3, 6 - i * 2, 56 + i * 12, 18 + i * 5, 0.8 - i * 0.2);
+    for (s = 0; s < 3; s++) {
+      var y0 = 4 + s * 2.8, sg = ctx.createLinearGradient(-60, 0, -60 - len, 0);
+      sg.addColorStop(0, 'rgba(' + SB_RGB + ',' + (0.75 - s * 0.18).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(20,150,60,0)');
+      ctx.strokeStyle = sg; ctx.lineWidth = 2.2 - s * 0.5; ctx.beginPath(); ctx.moveTo(-60, y0);
+      for (var x = 6; x <= len; x += 6) ctx.lineTo(-60 - x, y0 + Math.sin(t * 4 + x * 0.1 + s * 2) * (0.5 + x * 0.02));
       ctx.stroke();
     }
-    for (i = 0; i < 3; i++) {
-      var u = (t * 0.22 + i / 3) % 1, naik = Math.sin(u * Math.PI), cx = -70 - i * 4 - u * len * 0.8;
-      sbCahaya(ctx, cx, 6, 11 * naik, 0.6);
-      sbCakar(ctx, g, cx, 10 - naik * 4, 0.55 + 0.6 * naik, 0.5 + 0.5 * Math.sin(t * 3 + i * 2));
-    }
-    for (i = 0; i < NP(6); i++) {
-      var ph = (t * (0.3 + 0.3 * mv) + i / 6) % 1, fx = -62 - ph * len - seeded(i) * 5, fy = 9 + (seeded(i + 4) - 0.5) * 5;
-      sbApi(ctx, fx, fy, 0.85 * (1 - ph) + 0.15, t, i * 1.9, 0.9 * (1 - ph));
+    for (i = 0; i < NP(7); i++) {
+      var ph = (t * (0.25 + 0.3 * mv) + i / 7) % 1, fx = -62 - ph * len, fy = 9 + (seeded(i + 4) - 0.5) * 6, k = 1 - ph;
+      sbCahaya(ctx, fx, fy - 4 * k, 8 * k, 0.5);
+      sbApi(ctx, fx, fy, 6 + 6 * k, 7 + 15 * k, t, i * 1.9, k);
     }
     ctx.restore();
   };
 
-  /* ---- Meriam Kutukan: moncong bertaring besi, lidah api dan petir hijau ---- */
+  /* ---- Meriam Kutukan: moncong berbara hijau yang sesekali menyemburkan api ---- */
   MERIAM.meriam_kutukan = function (ctx, o, g) {
     if (o.reflect || !g.deckPt) return;
-    var n = g.ports || 7, i, k;
-    ctx.save(); ctx.lineCap = 'round';
+    var n = g.ports || 7, i;
+    ctx.save();
     for (i = 0; i < n; i++) {
       var dp = g.deckPt(n > 1 ? 0.14 + i * (0.69 / (n - 1)) : 0.5), x = dp[0] + 0.1, y = dp[1] + 10, pl = 0.6 + 0.4 * Math.sin(g.t * 3.4 + i * 1.3);
-      ctx.fillStyle = g.L(SBC.besiTerang); ctx.beginPath();
-      for (k = 0; k < 6; k++) { var a = k * 1.047 + 0.5; ctx.moveTo(x + Math.cos(a - 0.35) * 2.4, y + Math.sin(a - 0.35) * 2.4); ctx.lineTo(x + Math.cos(a) * 4.8, y + Math.sin(a) * 4.8); ctx.lineTo(x + Math.cos(a + 0.35) * 2.4, y + Math.sin(a + 0.35) * 2.4); }
-      ctx.fill();
-      sbCahaya(ctx, x, y, 8, 0.75 * pl);
-      ctx.fillStyle = 'rgba(' + SB_RGB2 + ',' + (0.55 + 0.45 * pl).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 6.3); ctx.fill();
-      var st = Math.floor(g.t * 7) + i * 5;
-      if (st % 5 === 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; sbPetir(ctx, x, y, x + 11, y + (seeded(st) - 0.5) * 12, st, 6, 0.55, 1); ctx.restore(); }
-      else if (pl > 0.75) { ctx.save(); ctx.translate(x + 1, y); ctx.rotate(1.9); sbApi(ctx, 0, 0, 0.55, g.t, i, (pl - 0.75) * 4); ctx.restore(); }
+      sbCahaya(ctx, x, y, 8, 0.8 * pl);
+      sbApi(ctx, x, y + 1.5, 5, 6 + 2 * pl, g.t, i * 1.3, 0.8);
+      ctx.fillStyle = 'rgba(' + SB_RGB2 + ',' + (0.5 + 0.5 * pl).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, 6.3); ctx.fill();
+      var u = (g.t * 0.45 + i * 0.37) % 2;
+      if (u < 0.6) { var a = Math.sin(u / 0.6 * Math.PI); sbAsap(ctx, x + u * 6, y + 2 - u * 5, 10 + u * 16, 7 + u * 10, 1 - u); sbCahaya(ctx, x, y, 8 + 7 * a, a * 0.85); sbApi(ctx, x, y + 2, 6 + 2 * a, 7 + 8 * a, g.t, i, a); }
     }
     ctx.restore();
   };
 
-  /* ---- Lingkaran Pemanggilan (kedatangan): pusaran hitam, cincin duri di air, petir menyambar, sepasang mata raksasa ---- */
+  /* ---- Lingkaran Pemanggilan (kedatangan): segel di air, tiang api, petir menyambar ---- */
   DATANG.datang_lingkaran_sihir = function (ctx, o, g) {
     if (o.reflect || o.arrive == null || o.arrive >= 1) return;
-    var a = o.arrive, k = Math.sin(Math.min(1, a) * Math.PI), i, q = pxQ(ctx);
+    var a = o.arrive, k = Math.sin(Math.min(1, a) * Math.PI), i, im = sbSegelLangit();
     ctx.save();
-    sbPendar(ctx, 0, -120, 120, SB_ASAP, 0.8 * k);
-    ctx.save(); ctx.translate(0, 9); ctx.scale(1, 0.22); sbPendar(ctx, 0, 0, 125, SB_ASAP, 0.85 * k); ctx.rotate(a * 2.6); ctx.globalAlpha = Math.min(1, k * 1.6);
-    sprDrawQ(ctx, q, 'sb_datang', 240, 240, function (c) { sbDuri(c, 100, SB_RGB, 0.95); }); ctx.restore();
+    ctx.save(); ctx.translate(0, 9); ctx.scale(1, 0.2); sbCahaya(ctx, 0, 0, 140, 0.55 * k); ctx.rotate(a * 2.2); ctx.globalAlpha = Math.min(1, k * 1.5); sbLambang(ctx, im, 0, 0, 260); ctx.restore();
+    var R = [[-92, 10], [-48, 22], [48, 22], [92, 10]];
+    R.forEach(function (r, n) { sbCahaya(ctx, r[0], r[1] - 18, 22, 0.55 * k); sbApi(ctx, r[0], r[1], 20 + 6 * k, 30 + 62 * k, g.t, n * 2.7, Math.min(1, k * 1.7)); });
     ctx.globalCompositeOperation = 'lighter';
-    var buka = Math.min(1, k * 1.5);
-    [-1, 1].forEach(function (sd) {   // mata di langit
-      var ex = sd * 26, ey = -172;
-      sbPendar(ctx, ex, ey, 22, SB_RGB, 0.55 * k);
-      sbBentuk(ctx, [ex - sd * 15, ey + 5, ex + sd * 17, ey - 8 * buka, ex + sd * 10, ey + 3 * buka, ex - sd * 2, ey + 7 * buka], 'rgba(' + SB_RGB2 + ',' + (0.9 * k).toFixed(3) + ')');
-    });
     var n = Math.floor(g.t * 9);
-    for (i = 0; i < 3; i++) if ((n + i) % 3 !== 2) sbPetir(ctx, -80 + i * 80 + (seeded(n + i) - 0.5) * 30, -150, -62 + i * 62, 8, n * 3 + i * 17, 20, 1.1, k);
-    ctx.lineCap = 'round'; ctx.lineWidth = 0.9;
-    for (i = 0; i < NP(14); i++) {
-      var v = (a * 1.7 + seeded(i + 40)) % 1;
-      ctx.strokeStyle = 'rgba(' + SB_RGB2 + ',' + (k * (1 - v)).toFixed(3) + ')';
-      sbRune(ctx, -90 + seeded(i + 41) * 180, 6 - v * 115, 3, i);
-    }
+    for (i = 0; i < 2; i++) if ((n + i) % 3 !== 2) sbPetir(ctx, -60 + i * 120 + (seeded(n + i) - 0.5) * 36, -168, -44 + i * 88, 6, n * 3 + i * 17, 20, 1, k);
     ctx.restore();
   };
 
-  /* ---- Algojo Baja (penghuni): raksasa besi bertanduk berkapak; tiap 7 dtk menghantam geladak ---- */
-  function sbAlgojo(c, g) {   // sprite 48x60, telapak kaki di y=+26
-    var B = function (x0, y0, x1, y1) { return sbBaja(c, g, x0, y0, x1, y1); }, rim = 'rgba(28,245,102,0.75)';
-    function plat(P, fill) { sbBentuk(c, P, fill); c.strokeStyle = rim; c.lineWidth = 0.55; c.stroke(); }
-    c.lineJoin = 'round';
-    [-1, 1].forEach(function (sd) {   // kaki kekar + cakar
-      plat([sd * 2, 8, sd * 8, 8, sd * 10, 17, sd * 7.6, 24, sd * 11, 26, sd * 2.4, 26, sd * 4, 17], B(-10, 8, 10, 26));
-      sbBentuk(c, [sd * 9, 24, sd * 13.4, 26.4, sd * 8.6, 26.4], g.L(SBC.baja));
-    });
-    plat([-7, 3, 7, 3, 8.6, 10, 2.4, 12, 0, 15, -2.4, 12, -8.6, 10], B(-8, 3, 8, 14));
-    plat([-15, -15, 15, -15, 11, -3, 6.4, 6, -6.4, 6, -11, -3], B(-15, -15, 15, 6));
-    sbBentuk(c, [0, -12, 3.6, -7, 1.2, -5, 4, 1, -0.6, -2, -1.4, 3, -4.2, -5, -1.2, -6.4], SBC.hijau);   // retak tungku
-    [-1, 1].forEach(function (sd) {   // pelindung bahu raksasa berduri
-      plat([sd * 7, -18, sd * 16, -21, sd * 21.5, -13, sd * 19, -6, sd * 12, -10], B(sd * 7, -21, sd * 21, -6));
-      sbBentuk(c, [sd * 11, -19.4, sd * 15, -31, sd * 15.4, -20], g.L(SBC.baja)); sbBentuk(c, [sd * 17, -18.6, sd * 24, -25, sd * 20.4, -14.6], g.L(SBC.baja));
-      sbPaku(c, g, sd * 16, -13, 1.1);
-    });
-    [-1, 1].forEach(function (sd) {   // tanduk
-      c.fillStyle = g.L('#c3ccc6'); c.beginPath(); c.moveTo(sd * 3.4, -21); c.quadraticCurveTo(sd * 13, -23, sd * 9.6, -34); c.quadraticCurveTo(sd * 8, -26, sd * 2.4, -25); c.closePath(); c.fill();
-    });
-    plat([-5.6, -23, -3, -26, 0, -24.6, 3, -26, 5.6, -23, 4.4, -15, 0, -11.4, -4.4, -15], B(-6, -26, 6, -12));
-    sbBentuk(c, [-5.8, -22.4, 0, -19.4, 5.8, -22.4, 4.4, -18.4, 0, -16.8, -4.4, -18.4], SBC.hitam);   // cekung mata
-    c.strokeStyle = SBC.hitam; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-2.6, -14.6); c.lineTo(-1.2, -13); c.lineTo(0, -14.6); c.lineTo(1.2, -13); c.lineTo(2.6, -14.6); c.stroke();
-  }
-  function sbLengan(ctx, g, sx, sy, hx, hy, tekuk) {
-    ctx.strokeStyle = g.L(SBC.besiGelap); ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + tekuk, (sy + hy) / 2 + 2, hx, hy); ctx.stroke();
-    ctx.strokeStyle = g.L(SBC.besiTerang); ctx.lineWidth = 1.4; ctx.stroke();
-  }
-  function sbKepalan(ctx, g, x, y) { ctx.fillStyle = g.L(SBC.besi); ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 6.3); ctx.fill(); sbBentuk(ctx, [x - 3.4, y + 1, x - 2.6, y + 6.4, x - 0.8, y + 2.6, x + 0.6, y + 7, x + 1.6, y + 2.6, x + 3.6, y + 5.6, x + 3.4, y + 0.4], g.L(SBC.baja)); }
+  /* ---- Algojo Baja (penghuni): penjaga zirah tinggi bertanduk bertongkat sihir, sesekali memanggil petir ---- */
   PENGHUNI.penghuni_algojo_baja = function (ctx, o, g) {
-    var x = 40, y = g.deckY != null ? g.deckY : -24, q = pxQ(ctx), t = g.t, c = t % 7, p = 0.5 + 0.5 * Math.sin(t * 3.4);
-    var angkat = c < 2.2 ? Math.sin(c / 2.2 * 1.5708) : c < 2.5 ? 1 - (c - 2.2) / 0.3 : 0, hantam = c >= 2.5 && c < 3.4 ? 1 - (c - 2.5) / 0.9 : 0;
-    var napas = Math.sin(t * 1.8) * 0.5;
-    ctx.save(); ctx.translate(x, y - 21); ctx.scale(0.86, 0.86); ctx.lineCap = 'round';
-    ctx.save(); ctx.translate(0, napas);
-    sprDrawQ(ctx, q * 0.86, 'sb_algojo|' + tintKey(g), 52, 72, function (k) { sbAlgojo(k, g); });
-    sbCahaya(ctx, 0, -5, 9 + 2 * p, 0.55 + 0.25 * p);
-    [-1, 1].forEach(function (sd) {   // mata
-      sbCahaya(ctx, sd * 2.8, -20, 5 + 2 * angkat, 0.8);
-      sbBentuk(ctx, [sd * 0.9, -19, sd * 5, -21.6, sd * 3.6, -18.8], SBC.pucat);
-    });
-    // lengan kiri: cakar menggantung
-    sbLengan(ctx, g, -16, -11, -18, 9 - angkat * 3, -6); sbKepalan(ctx, g, -18, 9 - angkat * 3);
-    // lengan kanan + kapak
-    var hx = 19 - angkat * 2, hy = 7 - angkat * 26 + hantam * 6, rot = 0.12 - angkat * 0.75 + hantam * 0.95;
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(rot);
-    ctx.strokeStyle = g.L(SBC.besi); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -34); ctx.stroke();
-    ctx.fillStyle = sbBaja(ctx, g, -2, -40, 16, -16); sbBentuk(ctx, [0, -34, 8, -41, 14, -34, 11.4, -31, 16, -26, 13, -18, 6, -15, 7, -23, 0, -24]); ctx.fill();
-    ctx.strokeStyle = 'rgba(' + SB_RGB + ',0.9)'; ctx.lineWidth = 0.9; ctx.stroke();
-    sbBentuk(ctx, [0, -30, -9, -34, -5, -28, -10, -24, 0, -26], g.L(SBC.besiTerang));
-    sbBentuk(ctx, [-1.6, -34, 0, -45, 1.6, -34], g.L(SBC.baja));
-    sbCahaya(ctx, 11, -28, 10, 0.3 + 0.5 * angkat);
-    ctx.restore();
-    sbLengan(ctx, g, 16, -11, hx, hy, 6); sbKepalan(ctx, g, hx, hy);
-    ctx.restore();
-    if (hantam > 0) {   // gelombang hantaman di geladak
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(' + SB_RGB + ',' + hantam.toFixed(3) + ')'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(12, 25, 8 + (1 - hantam) * 34, 2 + (1 - hantam) * 5, 0, 0, 6.3); ctx.stroke();
-      for (var i = 0; i < 4; i++) sbApi(ctx, -6 + i * 12, 25, 0.8 * hantam, t, i * 2, hantam);
+    var im = sbTint('penjaga', g); if (!im) return;
+    var x = 34, y = g.deckY != null ? g.deckY : -24, t = g.t, p = 0.5 + 0.5 * Math.sin(t * 3.2), c = t % 6, rapal = c < 1.1 ? Math.sin(c / 1.1 * Math.PI) : 0;
+    ctx.save(); ctx.translate(x, y); ctx.scale(0.74, 0.74);
+    sbAsap(ctx, 0, -6, 52, 24, 0.85);
+    ctx.save(); ctx.scale(1, 1 + Math.sin(t * 1.7) * 0.006); ctx.drawImage(im, -20, -66, 44, 67.5); ctx.restore();
+    sbCahaya(ctx, 0, -35, 8 + 3 * p, 0.4 + 0.35 * p);
+    [-2, 2].forEach(function (ex) { sbCahaya(ctx, ex, -49.4, 3.4 + rapal * 2, 0.85); });
+    sbCahaya(ctx, 16.8, -58, 13 + 3 * p + 8 * rapal, 0.55 + 0.3 * p);
+    if (!o.reflect) {
+      sbApi(ctx, 16.8, -54.5, 11, 17 + 9 * rapal, t, 8, 0.75);
+      if (rapal > 0.15) { ctx.globalCompositeOperation = 'lighter'; var s = Math.floor(t * 14); sbPetir(ctx, 16.8, -58, 34, -96, s, 14, 1.1, rapal); sbPetir(ctx, 16.8, -58, -14, -86, s + 50, 12, 0.7, rapal * 0.8); }
     }
     ctx.restore();
   };
 
-  /* ---- Kesaktian "Ritual Lima Api": bayangan iblis bertanduk raksasa membayangi kapal; tiap 9 dtk petir menyambung lentera ---- */
-  function sbBayangan(c) {   // sprite 280x260 berpusat di (0,-92) koordinat kapal
-    var isi = c.createLinearGradient(0, -100, 0, 112), rim = c.createLinearGradient(0, -120, 0, 90);
-    isi.addColorStop(0, 'rgba(1,8,5,0.92)'); isi.addColorStop(0.55, 'rgba(2,14,9,0.72)'); isi.addColorStop(1, 'rgba(2,14,9,0)');
-    rim.addColorStop(0, 'rgba(28,245,102,0.6)'); rim.addColorStop(0.6, 'rgba(28,245,102,0.24)'); rim.addColorStop(1, 'rgba(28,245,102,0)');
-    function bentuk(P) { sbBentuk(c, P, isi); c.strokeStyle = rim; c.lineWidth = 3.6; c.globalAlpha = 0.35; c.stroke(); c.globalAlpha = 1; c.lineWidth = 0.9; c.stroke(); }
-    c.lineJoin = 'round';
-    // bahu berduri menjulang di atas buritan, tepi bawah terurai
-    bentuk([-112, 108, -100, 66, -120, 40, -110, 8, -130, -40, -104, -20, -108, -58, -88, -30, -80, -52, -64, -34, -48, -52, -40, -30, -14, -54, -18, -24, 4, -26, -8, -2, 10, 24, -10, 38, 2, 78, -22, 62, -30, 108, -48, 72, -66, 112, -80, 80]);
-    // lengan terangkat: siku tinggi, telapak di atas haluan
-    bentuk([-22, -34, 10, -70, 40, -92, 52, -104, 56, -86, 84, -72, 106, -50, 112, -30, 92, -34, 82, -48, 52, -62, 30, -44, -2, -12]);
-    // empat cakar panjang melengkung
-    [[84, -44, 82, -4, 96, 16], [94, -42, 100, -2, 120, 12], [103, -38, 118, -8, 136, 0], [110, -34, 128, -24, 139, -22]].forEach(function (K) {
-      c.fillStyle = 'rgba(1,8,5,0.9)'; c.beginPath(); c.moveTo(K[0] - 5, K[1]); c.quadraticCurveTo(K[2] - 4, K[3] - 6, K[4], K[5]); c.quadraticCurveTo(K[2] + 8, K[3] - 14, K[0] + 6, K[1] - 4); c.closePath(); c.fill();
-      c.strokeStyle = 'rgba(28,245,102,0.55)'; c.lineWidth = 0.9; c.stroke();
-    });
-    // kepala + tanduk
-    c.save(); c.translate(-64, -54);
-    [-1, 1].forEach(function (sd) {
-      c.beginPath(); c.moveTo(sd * 12, -12); c.bezierCurveTo(sd * 42, -8, sd * 56, -34, sd * 40, -60); c.bezierCurveTo(sd * 40, -36, sd * 30, -24, sd * 7, -21); c.closePath(); c.fillStyle = 'rgba(1,8,5,0.94)'; c.fill(); c.strokeStyle = 'rgba(28,245,102,0.6)'; c.lineWidth = 0.9; c.stroke();
-    });
-    bentuk([-17, -15, -10, -26, -3, -18, 0, -27, 3, -18, 10, -26, 17, -15, 19, -2, 11, 5, 13, 17, 5, 12, 0, 27, -5, 12, -13, 17, -11, 5, -19, -2]);
-    c.strokeStyle = 'rgba(28,245,102,0.75)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-9, 9); c.lineTo(-5, 15); c.lineTo(-2, 8); c.lineTo(0, 17); c.lineTo(2, 8); c.lineTo(5, 15); c.lineTo(9, 9); c.stroke();
-    c.restore();
+  /* ---- Kesaktian "Ritual Lima Api": segel tengkorak raksasa menyala di langit; tiap 9 dtk petir menyambung lentera ---- */
+  var SB_SEGEL_LANGIT = null;
+  function sbSegelLangit() {   // lambang yang dijadikan bayangan hijau tembus pandang
+    var im = sbGbr('lambang'); if (!im) return null;
+    if (!SB_SEGEL_LANGIT) {
+      var cv = SB_SEGEL_LANGIT = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      var c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.68; c.fillStyle = '#0b6b2c'; c.fillRect(0, 0, cv.width, cv.height);
+    }
+    return SB_SEGEL_LANGIT;
   }
-  SAKTI_U.sihir_besi = function (ctx, o, g) {
-    if (o.reflect) return;
-    var q = pxQ(ctx), night = sbNight(o), t = g.t, p = 0.5 + 0.5 * Math.sin(t * 1.9), bob = Math.sin(t * 0.8) * 3;
-    ctx.save(); ctx.translate(0, bob);
-    sbPendar(ctx, -64, -146, 52, SB_RGB, 0.12 + 0.1 * p);
-    ctx.save(); ctx.translate(0, -92); ctx.globalAlpha = 0.78 + 0.16 * night;
-    sprDrawQ(ctx, q * 0.55, 'sb_bayangan', 280, 260, sbBayangan);   // lembut: cukup resolusi rendah
-    ctx.restore();
-    [-1, 1].forEach(function (sd) {   // mata membara
-      var ex = -64 + sd * 7.5, ey = -150;
-      sbCahaya(ctx, ex, ey, 13 + 4 * p, 0.85);
-      sbBentuk(ctx, [ex - sd * 5.5, ey + 2.6, ex + sd * 7, ey - 4.4, ex + sd * 3.6, ey + 1.4, ex - sd * 1, ey + 3.4], SBC.pucat);
-    });
-    ctx.restore();
-  };
-  SAKTI.sihir_besi = function (ctx, o, g) {
-    if (o.reflect) return;
+  function sbRitual(ctx, o, g) {
     var u = g.t % 9, i; if (u > 1.6) return;
     var al = Math.sin(u / 1.6 * Math.PI), P = [], seed = Math.floor(g.t * 14);
     for (i = 0; i < 5; i++) P.push(sbLenteraPos(g, i));
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (i = 0; i < 5; i++) sbPetir(ctx, P[i].x, P[i].y - 6, P[(i + 2) % 5].x, P[(i + 2) % 5].y - 6, seed + i * 41, 9, 0.9, al);
+    for (i = 0; i < 5; i++) sbPetir(ctx, P[i].x, P[i].y - 6, P[(i + 2) % 5].x, P[(i + 2) % 5].y - 6, seed + i * 41, 9, 0.85, al);
     ctx.restore();
+  }
+  SAKTI_U.sihir_besi = function (ctx, o, g) {
+    if (o.reflect) return;
+    sbRitual(ctx, o, g);
+    var t = g.t, p = 0.5 + 0.5 * Math.sin(t * 1.8), x = -58, y = -138 + Math.sin(t * 0.8) * 3, U0 = 112, im = sbSegelLangit();
+    if (!im || !sbGbr('asap')) return;
+    var al = ctx.globalAlpha; ctx.globalAlpha = al * (0.84 + 0.16 * p);
+    ctx.save(); ctx.translate(x, y);
+    texDraw(ctx, 'sb_langit', -82, -74, 164, 160, function (c) {
+      for (var i = 0; i < 4; i++) sbAsap(c, Math.sin(i * 1.7) * 14, 8 + i * 15, 130 - i * 16, 92 - i * 10, 0.6 - i * 0.08);
+      sbCahaya(c, 0, 0, 72, 0.3);
+      c.globalAlpha = 0.76; sbLambang(c, im, 0, 0, U0); c.globalAlpha = 1;
+    });
+    ctx.restore(); ctx.globalAlpha = al;
+    sbMata(ctx, x, y, U0, 0.6 + 0.4 * p);
   };
 
   // daftar rupa yang sudah punya gambar (Kedai menandai rupa lain "segera hadir")

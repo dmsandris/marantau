@@ -46,6 +46,8 @@ if (UJI) {
 fs.copyFileSync(path.join(ROOT, 'web', 'vendor', 'supabase.js'), path.join(OUT, 'vendor', 'supabase.js'));
 // Tide v103: font di-host sendiri (tanpa Google Fonts)
 fs.cpSync(path.join(ROOT, 'web', 'fonts'), path.join(OUT, 'fonts'), { recursive: true });
+// gambar rupa kapal (diunduh hanya bila ada kapal yang memakainya)
+fs.cpSync(path.join(ROOT, 'web', 'gambar'), path.join(OUT, 'gambar'), { recursive: true });
 // musik Rekap Pelayaran (diunduh hanya saat rekap dibuka)
 fs.cpSync(path.join(ROOT, 'web', 'musik'), path.join(OUT, 'musik'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');

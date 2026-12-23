@@ -11,16 +11,16 @@ insert into game.kd_items(id, rak, slot, set_id, name, rarity, price, price_admi
 select x.id, 'rupa', x.slot, 'sihir_besi', x.name, 'agung', x.price, null, x.info, null,
        '{"uji":"RupaSihirBesiOpen","hint":"Belum dibuka di Kedai."}'::jsonb, false, true, x.sort
   from (values
-  ('layar_mantra_zamrud', 'layar', 'Layar Mantra Zamrud', 1600, 'Kain hitam hangus bercakaran, rahang besi, dan tengkorak bertanduk bermata api.', 500),
-  ('lambung_baja_rune', 'lambung', 'Lambung Zirah Berduri', 1600, 'Zirah hitam penuh duri dan rantai kait, retakannya menyala hijau.', 501),
-  ('haluan_naga_besi', 'haluan', 'Naga Besi', 1400, 'Kepala naga besi bertaring menyemburkan api hijau, dengan bilah pelantak.', 502),
-  ('panji_sobek_mantra', 'panji', 'Panji Sobek Mantra', 900, 'Panji hitam compang-camping bertengkorak, bermata tombak dan rantai berkait.', 503),
-  ('aura_lima_lentera', 'aura', 'Lima Lentera Arwah', 2000, 'Lima lentera besi bermahkota duri mengitari kapal di tengah badai berpetir.', 504),
-  ('lambang_mata_terkutuk', 'lambang', 'Mata Terkutuk', 900, 'Mata raksasa dalam cincin duri, melirik dan berkedip di atas tiang.', 505),
-  ('jejak_api_arwah', 'jejak', 'Jejak Api Arwah', 800, 'Air menghitam, cakar-cakar besi menjulur dari laut, api hijau menari.', 506),
-  ('meriam_kutukan', 'meriam', 'Meriam Kutukan', 700, 'Moncong bertaring besi menyala hijau dan menyambar petir.', 507),
-  ('datang_lingkaran_sihir', 'kedatangan', 'Lingkaran Pemanggilan', 700, 'Saat merapat: pusaran hitam, petir menyambar, dan sepasang mata raksasa di langit.', 508),
-  ('penghuni_algojo_baja', 'penghuni', 'Algojo Baja', 1400, 'Raksasa besi bertanduk berkapak yang menghantam geladak.', 509)
+  ('layar_mantra_zamrud', 'layar', 'Layar Mantra Zamrud', 1600, 'Beludru zamrud bertepi kuningan; tengkorak bertanduk bermata api di layar utama.', 500),
+  ('lambung_baja_rune', 'lambung', 'Lambung Zirah Rune', 1600, 'Pelat besi tempa dengan empat segel rune yang menyala bergiliran.', 501),
+  ('haluan_naga_besi', 'haluan', 'Naga Besi', 1400, 'Kepala naga besi bertanduk yang menyemburkan api sihir.', 502),
+  ('panji_sobek_mantra', 'panji', 'Panji Segel Tengkorak', 900, 'Panji zamrud berlambang tengkorak bertanduk di galah besi bermata tombak.', 503),
+  ('aura_lima_lentera', 'aura', 'Lima Lentera Arwah', 2000, 'Lima lentera besi berantai berapi hijau, melayang mengitari kapal.', 504),
+  ('lambang_mata_terkutuk', 'lambang', 'Mata Terkutuk', 900, 'Mata sihir dalam gelang-gelang logam yang berputar di atas tiang.', 505),
+  ('jejak_api_arwah', 'jejak', 'Jejak Api Arwah', 800, 'Lidah api hijau dan pita cahaya arwah mengekor di buritan.', 506),
+  ('meriam_kutukan', 'meriam', 'Meriam Kutukan', 700, 'Moncong meriam membara hijau dan sesekali menyembur.', 507),
+  ('datang_lingkaran_sihir', 'kedatangan', 'Lingkaran Pemanggilan', 700, 'Saat merapat: segel raksasa menyala di air, tiang api, dan petir menyambar.', 508),
+  ('penghuni_algojo_baja', 'penghuni', 'Ksatria Sihir Baja', 1400, 'Penjaga berzirah dan bertanduk; tongkat sihirnya sesekali memanggil petir.', 509)
   ) as x(id, slot, name, price, info, sort)
 on conflict (id) do update set
   rak = excluded.rak, slot = excluded.slot, set_id = excluded.set_id, name = excluded.name, rarity = excluded.rarity,
@@ -50,7 +50,7 @@ language sql immutable as $$
 $$;
 create or replace function game.kd_set_info(p_set text) returns text
 language sql immutable as $$
-  select case p_set when 'sihir_besi' then 'Ritual Lima Api: bayangan iblis bertanduk membayangi kapal, dan petir hijau menyambung kelima lentera.'
+  select case p_set when 'sihir_besi' then 'Ritual Lima Api: segel tengkorak raksasa menyala di langit, dan petir hijau menyambung kelima lentera.'
     else game.kd_set_info_sb(p_set) end
 $$;
 
