@@ -197,17 +197,6 @@ def _geser(p):
 def _besar(p):
     return Vector(p) * 1.12
 
-def kepala():
-    for bagian in ('naga_atas', 'naga_rahang'):
-        bersih(); bahan(); random.seed(4)
-        if bagian == 'naga_atas':
-            badan([(-17, -34, 9.6), (-31, -22, 8.6), (-30, -6, 7.0), (-18, 4.4, 6.2), (-5, 3.8, 6.0)], _geser)
-            kepala_atas(_besar, 1.12)
-        else:
-            kepala_bawah(_besar, 1.12)
-        latar(-44, 35, -38, 30, 7, bagian, 56)
-
-# ---------------- penjaga di tiang: cakar naga menggenggam bola api ----------------
 def cakar():
     bersih(); bahan(); random.seed(6)
     pusar = bpy.data.materials.new('pusar'); pusar.use_nodes = True
@@ -292,42 +281,6 @@ def penunggang():
     latar(-28, 24, -1.8, 72.6, 7, 'penunggang', 56)
 
 # ---------------- lambung: sisik obsidian berlapis (koordinat kapal: x -72..72, z -22..48) ----------------
-def sisik():
-    bersih(); bahan(); random.seed(31)
-    M['dasar'] = bersisik('dasar', (0.008, 0.01, 0.018), 0.4, 0.5, 0.5, 0.6, 1.4)
-    M['sisikA'] = bersisik('sisikA', (0.045, 0.055, 0.085), 0.75, 0.3, 1.4, 0.25)
-    M['sisikB'] = bersisik('sisikB', (0.022, 0.028, 0.047), 0.75, 0.34, 1.4, 0.25)
-    M['tepi'] = mat('tepi', (0.16, 0.22, 0.36), 0.9, 0.28)
-    lempeng([(-78, -28), (78, -28), (78, 54), (-78, 54)], 3.0, 0.5, 'dasar', 0)
-    # sisik besar menumpuk bertepi terang (baris bawah dulu, baris atas menimpanya)
-    baris = 0; z = -26.0
-    while z < 36:
-        x = -82 + (baris % 2) * 6.5
-        while x < 84:
-            y = -0.4 - baris * 0.5
-            w, h = 6.4, 11.0
-            bawah = [(x + w * math.cos(a), z + h * 0.15 - h * 0.62 * max(0, math.sin(a)) ** 0.8) for a in [i / 10 * math.pi for i in range(11)]]
-            pts = [(x - w, z + h * 0.7), (x + w, z + h * 0.7)] + bawah
-            lempeng(pts, y, 1.2, 'sisikA' if random.random() < 0.55 else 'sisikB', 0.6)
-            pipa([(px, y - 0.95, pz) for px, pz in bawah[1:-1]], [0.12, 0.26, 0.34, 0.42, 0.45, 0.42, 0.34, 0.26, 0.12], 'tepi', 5)
-            pipa([(x, y - 0.9, z + h * 0.45), (x, y - 1.0, z - h * 0.3)], [0.06, 0.34], 'tepi', 4)
-            if random.random() < 0.09:
-                pipa([(px, y - 1.3, pz - 0.7) for px, pz in bawah[2:-2]], [0.08, 0.3, 0.45, 0.5, 0.45, 0.3, 0.08], 'biru', 4)
-            x += 13.0
-        z += 6.4; baris += 1
-    # rusuk tulang melengkung & lis atas bergerigi
-    for x in (-52, -26, 0, 26, 52):
-        tanduk([Vector((x + 6, -9, 30)), Vector((x + 2, -11, 16)), Vector((x - 3, -11, 0)), Vector((x - 6, -9.6, -18))], 2.6, 'tanduk', True)
-        bola((x + 6, -11.4, 29.4), 3.2, 'zirah'); bola((x + 6, -14.0, 29.4), 1.5, 'mata')
-        cahaya((x + 6, -20, 29), BIRU, 130, 1)
-    pipa([(-80, -8, 31.6), (0, -8, 31.6), (80, -8, 31.6)], [2.0] * 3, 'zirah', 8)
-    x = -74
-    while x < 78:
-        tanduk([Vector((x, -9, 32.6)), Vector((x - 0.8, -9.4, 36.4)), Vector((x - 4.2, -9.4, 39.0))], 1.5, 'tanduk', False); x += 7.2
-    matahari((0.6, -0.3, -0.7), (0.02, 0.2, 1.0), 2.2)
-    latar(-72, 72, -22, 48, 6, 'sisik', 40, rim=False)
-
-# ---------------- kesaktian: naga hitam terbang utuh, 8 bingkai kepak ----------------
 def sayap(bahu, sudut, lipat, s, y, gelap, tinggi=1.0):
     """Sayap: tulang lengan + 4 jari, selaput bergerigi di antaranya. tinggi: 1 = terangkat penuh, negatif = mengayun ke bawah."""
     def P(x, z):
@@ -444,7 +397,7 @@ def napas():
         s.paste(_warna_api(panas).resize((W, H), Image.LANCZOS), ((f % 4) * W, (f // 4) * H))
     s.save(os.path.join(OUT, 'napas.webp'), quality=86, method=6); print('jadi napas')
 
-SEMUA = {'api': api, 'napas': napas, 'kepala': kepala, 'cakar': cakar, 'penunggang': penunggang, 'sisik': sisik, 'terbang': terbang}
+SEMUA = {'api': api, 'napas': napas, 'cakar': cakar, 'penunggang': penunggang, 'terbang': terbang}
 os.makedirs(OUT, exist_ok=True)
 for n in (sys.argv[1:] or SEMUA):
     SEMUA[n]()

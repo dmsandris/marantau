@@ -19,7 +19,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const ids = rows.map(r => r.id);
   const gambar = fs.readFileSync(path.join(__dirname, '..', 'web', 'src', 'KedaiRupa.html'), 'utf8');
   ok(ids.every(id => gambar.includes('.' + id + ' = ')), 'tiap barang punya gambar');
-  ok(['naga_atas', 'naga_rahang', 'cakar', 'penunggang', 'sisik', 'terbang', 'api', 'napas'].every(n => fs.existsSync(path.join(__dirname, '..', 'web', 'gambar', 'naga', n + '.webp'))), 'berkas gambar ada');
+  ok(['cakar', 'penunggang', 'terbang', 'api', 'napas'].every(n => fs.existsSync(path.join(__dirname, '..', 'web', 'gambar', 'naga', n + '.webp'))), 'berkas gambar ada');
 
   const terlihat = async U => (await U.call('api_kedai', ['daftar'])).kedai.items.filter(x => x.set === 'naga_hitam');
   const setTampil = async U => (await U.call('api_rupa', ['status'])).rupa.sets.some(z => z.id === 'naga_hitam');
