@@ -23,3 +23,7 @@
 - Migrasi `0218-perintah-darurat.sql` (tabel `pd_pesanan`, `pd_tahu`, `pd_antar`; `api_perintah`; key state `perintah`).
 - Klien `web/src/PerintahDarurat.html`. Tes `test/0218-perintah-darurat.test.js`.
 - Terpisah dari Panggilan Ratu Marlya (0213).
+
+## Ikut di PR yang sama (0219)
+- Panggilan Ratu Marlya ditutup **23 Des 23.59** (sebelumnya 24 Des). Tiga teratas dibayar otomatis sesudahnya. Merge sebelum jam itu.
+- Perintah Darurat sepenuhnya otomatis: tidak ada yang perlu dibuka atau ditutup dari menu GM.
