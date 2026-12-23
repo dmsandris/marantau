@@ -1,4 +1,4 @@
-// Rekap Pelayaran 2026 · 0204: posisi kisah utama dan jumlah sidequest (rekap_hitung_c).
+// Rekap Pelayaran 2026 · 0204 + 0215: posisi kisah utama dan jumlah sidequest (rekap_hitung_c).
 // Dijaga: posisi = quest utama terjauh yang dimulai sebelum cutoff; JD/event tidak dihitung; sidequest dan bab Kisah Lapau sebelum
 // cutoff saja; pembagi dari config dan tidak pernah lebih kecil dari yang ditemukan; aman diulang. Semua waktu eksplisit.
 const fs = require('fs'), path = require('path');
@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const LAMA = '2020-10-01 10:00+07', NANTI = '2021-01-05 10:00+07';
 
   let p = await hitung(B.id);
-  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 35, 'belum apa-apa: ' + JSON.stringify(p));
+  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 24, 'belum apa-apa: ' + JSON.stringify(p));
 
   await quest(A.id, 'gala', LAMA, LAMA);
   await quest(A.id, 'tigasilang', LAMA, NANTI);       // tamat sesudah cutoff: masih dijalani
@@ -46,10 +46,28 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0204-rekap-posisi.sql'), 'utf8');
   await H.db.exec(sql); await H.db.exec(sql);
   assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '1', 'migrasi diulang tidak menimpa config');
-  const sql215 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0215-rekap-marlya.sql'), 'utf8');
+  // 0215: daftar + pembagi 24 diterapkan sekali
+  const sql215 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0215-rekap-sidequest-24.sql'), 'utf8');
   await cfg('RekapSideTotal', '34'); await cfg('RekapSideIds', 'peregrin,sv1');
   await H.db.exec(sql215); await H.db.exec(sql215);
-  assert((await q1(`select value from game.config where key = 'RekapSideIds'`)).value === 'peregrin,sv1,marlya', 'marlya ditambahkan sekali');
-  assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '35', 'pembagi naik sekali saja');
+  assert((await q1(`select value from game.config where key = 'RekapSideIds'`)).value === 'peregrin,sv1,marlya,klaas_2026', 'marlya dan klaas ditambahkan sekali');
+  assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '24', 'pembagi 24');
+  await cfg('RekapSideTotal', '30'); await H.db.exec(sql215);
+  assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '30', 'setelan sesudahnya tidak ditimpa');
+
+  // Sumbangan Restorasi IKN: satu, tidak peduli berapa kali menyumbang; sesudah cutoff tidak dihitung
+  const C = await mk('kap_r', 'Kapten R'), D = await mk('kap_s', 'Kapten S');
+  const sumbang = (id, total, waktu) => H.sql(`insert into game.gr_donations(project_id, player_id, total, n, last_at) values ('ikn', $1, $2, 3, $3)`, [id, total, waktu]);
+  await H.sql(`update game.gr_projects set done_at = null where id = 'ikn'`);
+  await sumbang(C.id, 5000, LAMA); await sumbang(D.id, 5000, NANTI);
+  assert(Number((await hitung(C.id)).samping) === 1, 'sumbangan IKN dihitung satu');
+  assert(Number((await hitung(D.id)).samping) === 0, 'sumbangan sesudah cutoff tidak dihitung');
+  await quest(C.id, 'klaas_2026', LAMA, null);
+  assert(Number((await hitung(C.id)).samping) === 2, 'Mr. Klaas dihitung');
+
+  // Catatan server lama: dihitung per baris, tidak dobel bila migrasi diulang
+  await H.sql(`insert into game.rekap_lama(player_id, quest) values ($1, 'hari_baru'), ($1, 'maaf_jt')`, [C.id]);
+  await H.db.exec(sql215);
+  assert(Number((await hitung(C.id)).samping) === 4, 'dua quest server lama ikut dihitung');
   console.log('REKAP POSISI TESTS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });
