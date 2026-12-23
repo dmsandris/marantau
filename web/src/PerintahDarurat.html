@@ -1,0 +1,196 @@
+<style>
+  /* ================= Quest "Perintah Darurat Istana" (0218) ================= */
+  .pd-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
+  .pd-box { padding: 12px; border-radius: 12px; font: 400 14px/1.5 Georgia, serif; color: #3a2a18; overflow-wrap: anywhere;
+    background: linear-gradient(180deg, rgba(255,250,238,.9), rgba(244,232,206,.9)); border: 1px solid rgba(90,60,30,.35); }
+  .pd-box > b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
+  .pd-box small { display: block; margin-top: 4px; opacity: .75; }
+  .pd-aksi { display: flex; justify-content: flex-end; }
+  .pd-daftar { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .pd-daftar li { display: flex; justify-content: space-between; gap: 8px; }
+  .pd-daftar li.aku { font-weight: 700; }
+</style>
+<script>
+/* =====================================================================
+ * Quest "Perintah Darurat Istana" (server: 0218-perintah-darurat.sql, api_perintah)
+ *   state.perintah = { selesai, pesanan?, penuh?, berikut?, daftar? (hanya di Marie Regal) }
+ *   Pesanan hanya ada bagi kapten yang sudah mendengarnya di Marie Regal.
+ *   Harus di-include SESUDAH semua modul yang membungkus npc_ / rumors_.
+ * ===================================================================== */
+var PERINTAH = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  var GOSIP = 'Ahoy Captain, apakah sudah dengar kalau Ratu memanggil kembali seluruh captain di penjuru Mare?';
+  var BUKA = '<p>"Kau dengar genderang itu? Panggung di utara bergerak, dan gudang perangku belum penuh. Mulai sekarang kebutuhan armada datang mendadak."</p>';
+
+  function m_() {
+    var m = window.state && state.perintah;
+    return m && Date.now() <= Number(m.selesai) ? m : null;
+  }
+  // pesanan yang masih layak ditampilkan (belum lewat waktunya)
+  function p_() { var m = m_(); return m && m.pesanan && Date.now() < Number(m.pesanan.habis) ? m.pesanan : null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return String(state.username || ''); } catch (e) { return ''; } }
+  function aman(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function wajah(ap) { try { return MTFace.svg(ap, { bgColors: ['#3a2a18', '#140d08'] }); } catch (e) { return ''; } }
+  function marlya() {
+    var ap = null; try { ap = WW.N().ratu.ap; } catch (e) { ap = MTFace.npc('marlya-moramora', 'pustakawan', 1); }
+    return { nama: 'Ratu Marlya', gelar: 'Ratu Moramora', wajah: wajah(ap) };
+  }
+  function gubernur() {
+    var n = null; try { n = npc_('syahbandar'); } catch (e) { }
+    var kota = (window.state && state.city && state.city.Name) || '';
+    if (!n) return { nama: 'Gubernur', gelar: kota, wajah: wajah(MTFace.npc('gubernur|' + cid(), 'syahbandar', 0)) };
+    return { nama: n.name, gelar: 'Atas nama Gubernur' + (kota ? ' ' + kota : ''), wajah: n.svg || wajah(n.ap) };
+  }
+  var memo = {};
+  function baca(k) { try { return localStorage.getItem(k) || memo[k] || ''; } catch (e) { return memo[k] || ''; } }
+  function tulis(k, v) { memo[k] = v; try { localStorage.setItem(k, v); } catch (e) { } }
+  function jam(ms) { try { return new Date(Number(ms)).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }) + ' WIB'; } catch (e) { return ''; } }
+
+  /* ---------- gosip lapau ---------- */
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') {
+    window.rumors_ = function () {
+      var out = origRumors.apply(this, arguments) || [];
+      if (m_()) out.unshift(GOSIP);
+      return out;
+    };
+  }
+
+  /* ---------- server ---------- */
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  var sedang = false;
+  function call(args, ok) {
+    if (sedang) return; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {};
+      if (window.state) state.perintah = r.perintah || null;
+      if (r.keping != null && window.HR && HR.st()) { HR.st().keping = r.keping; try { HR.bumpKeping && HR.bumpKeping(); } catch (e) { } }
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[PERINTAH]', e); }
+    }).withFailureHandler(function (e) {
+      sedang = false;
+      showToast((e && e.message) || String(e), 'error');
+      segar();
+    }).api_perintah.apply(null, args);
+  }
+
+  /* ---------- kartu ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.pd-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'pd-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function wadahKartu() {
+    currentPanel = null; setModal_(panelHeader_('scroll', 'Perintah Darurat Istana', (state.city && state.city.Name) || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function selesaiKartu() {
+    segar();
+    try { if (modalTerbuka() && !S5Kartu.aktif() && !currentPanel) closeModal(); } catch (e) { }
+  }
+  function kartu(id, tokoh, halaman, petunjuk, aksi) {
+    S5Kartu.lupa(id);
+    S5Kartu.buka({ id: id, host: wadahKartu(), tokoh: tokoh, halaman: halaman, petunjuk: petunjuk, tutup: !aksi, aksi: aksi, onTutup: selesaiKartu });
+  }
+  function umumkan(p, pertama) {
+    var hal = ['<p>"Perintah darurat, Kapten. Istana butuh <b>' + p.jumlah + ' ' + aman(p.nama) + '</b>. Antarkan kepada gubernur di <b>' + aman(p.tujuanNama) + '</b>. Hanya lima kapal tercepat yang kuhitung."</p>'];
+    if (pertama) hal.unshift(BUKA);
+    kartu('pd-umum-' + p.no + '-' + p.mulai, marlya(), hal);
+  }
+  function serahkan(no) {
+    var tokoh = gubernur();
+    call(['antar', String(no)], function (r) {
+      var h = r.hasil; if (!h) return segar();
+      var teks = h.urutan === 1 ? 'Kapalmu yang pertama merapat. Istana akan mendengar namamu lebih dulu.'
+        : h.urutan > 1 ? 'Kapalmu urutan ke-' + h.urutan + '. Masih terhitung, Kapten.' : 'Muatan diterima. Catatan ini hanya latihan.';
+      kartu('pd-terima-' + no, tokoh, ['<p>"' + h.jumlah + ' ' + aman(h.nama) + ', lengkap. ' + teks + '"</p>']);
+      if (h.keping) showToast('+' + h.keping + ' Keping Rantau' + (h.bonus ? ' · +' + h.bonus + ' tiga kali tercepat' : ''), 'info');
+    });
+  }
+  function kartuSerah(p) {
+    kartu('pd-serah-' + p.no + '-' + p.mulai, gubernur(),
+      ['<p>"Itu muatan yang diminta Istana? Turunkan di sini, Kapten, sebelum kapal lain menyusulmu."</p>'], null,
+      { label: 'Serahkan ' + p.jumlah + ' ' + p.nama, fn: function () { serahkan(p.no); } });
+  }
+
+  /* ---------- panel Misi ---------- */
+  function pesananHtml(p) {
+    if (p.urutan != null) return '<div class="pd-box"><b>Perintah Darurat</b>Kirimanmu sudah diterima' + (p.urutan > 0 ? ', tercepat ke-' + p.urutan : '') + '. Tunggu perintah berikutnya.</div>';
+    return '<div class="pd-box"><b>Perintah Darurat</b><strong>' + p.jumlah + ' ' + aman(p.nama) + '</strong> untuk gubernur di <strong>' + aman(p.tujuanNama) + '</strong>.' +
+      '<small>Di palka ' + Number(p.punya) + ' · sisa ' + p.sisa + ' kapal · sampai ' + jam(p.habis) + '</small></div>';
+  }
+  function daftarHtml(m) {
+    var d = m.daftar || [];
+    return '<div class="pd-box"><b>Daftar Jasa Istana</b>' + (d.length ? '<ol class="pd-daftar">' + d.map(function (x, i) {
+      return '<li' + (x.aku ? ' class="aku"' : '') + '><span>' + (i + 1) + '. ' + aman(x.n) + '</span><span>' + x.a + ' kiriman · ' + x.j + 'x pertama</span></li>';
+    }).join('') + '</ol>' : 'Belum ada kapal yang tercatat.') +
+      '<small>Lima tercepat: 1.000 / 800 / 600 / 400 / 250 Keping Rantau. Tiga kali tercepat pertama: tambahan 1.500.</small></div>';
+  }
+  function dekorTugas() {
+    var m = m_(); if (!m || !docked()) return;
+    var istana = cid() === 'marie_regal', p = p_(), html = '', bisa = false;
+    if (p) {
+      var diTujuan = cid() === p.tujuan;
+      html += pesananHtml(p);
+      bisa = diTujuan && p.urutan == null && p.sisa > 0;
+    } else if (m.penuh) html += '<div class="pd-box"><b>Perintah Darurat</b>Pesanan yang tadi sudah dipenuhi lima kapal.</div>';
+    else if (istana) html += '<div class="pd-box"><b>Perintah Darurat</b>Ratu sedang menimbang kebutuhan armada. Tetaplah dekat istana.</div>';
+    if (istana) html += daftarHtml(m);
+    if (!html) return;
+    var w = host(); if (!w) return;
+    w.innerHTML = html;
+    if (bisa) {
+      var d = document.createElement('div'); d.className = 'pd-aksi';
+      var cukup = Number(p.punya) >= p.jumlah;
+      d.innerHTML = '<button class="btn btn-gold" type="button"' + (cukup ? '' : ' disabled') + '>Serahkan ' + p.jumlah + ' ' + aman(p.nama) + '</button>';
+      w.appendChild(d);
+      d.querySelector('button').addEventListener('click', function () { this.disabled = true; serahkan(p.no); });
+    }
+  }
+  wrap_('setModal_', function () { try { if (currentPanel === 'tasks') dekorTugas(); } catch (e) { console.warn('[PERINTAH]', e); } });
+  // panel Misi yang diganti modul lain (mis. Istana Hening) tidak lewat jalur di atas
+  wrap_('openPanel', function (args) { try { if (args[0] === 'tasks') dekorTugas(); } catch (e) { console.warn('[PERINTAH]', e); } });
+
+  /* ---------- otomatis: pengumuman di istana & serah di tujuan ---------- */
+  var disapa = {}, timer = null;
+  function sibuk() {
+    if (modalTerbuka() || document.querySelector('.qt-cine') || S5Kartu.aktif()) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() {
+    var p = p_(); if (!p || !docked() || p.urutan != null || p.sisa <= 0 || sibuk()) return;
+    var tanda = p.no + ':' + p.mulai;
+    if (cid() === 'marie_regal') {
+      var k = 'mt_pd_umum:' + uname();
+      if (baca(k) === tanda) return;
+      var pertama = !baca(k);
+      tulis(k, tanda);
+      umumkan(p, pertama);
+    } else if (cid() === p.tujuan && Number(p.punya) >= p.jumlah && !disapa[uname() + tanda]) {
+      disapa[uname() + tanda] = 1;
+      kartuSerah(p);
+    }
+  }
+  // muat ulang saat pesanan berikutnya keluar atau yang berjalan habis
+  function jadwalkan() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    var m = m_(); if (!m || !m.berikut) return;
+    var ms = Number(m.berikut) - Date.now() + 1500;
+    if (ms < 1500) ms = 20000;
+    timer = setTimeout(segar, Math.min(ms, 6 * 3600 * 1000));
+  }
+  wrap_('applyFreshState_', function () { try { jadwalkan(); cek(); } catch (e) { console.warn('[PERINTAH]', e); } });
+  wrap_('closeModal', function () { setTimeout(function () { try { cek(); } catch (e) { } }, 700); });
+
+  return { cek: cek, gosip: GOSIP };
+})();
+</script>
