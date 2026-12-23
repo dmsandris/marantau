@@ -83,6 +83,20 @@ jobs:
           # Berkas konfigurasi di-mount sebagai file: tanpa restart, container tetap membaca versi lama.
           if [ -n "$RELOAD" ]; then ssh vps "cd /opt/marantau/selfhost && docker compose restart $RELOAD"; fi
 
+      # Peran DB (mt_war, mt_mj, ...) dibuat post-deploy.sh. Layanan baru yang login dengan peran itu baru bisa
+      # sehat SESUDAHNYA, jadi di sini hanya layanan inti yang ditunggu; semuanya diperiksa di langkah berikut.
+      - name: Tunggu layanan inti sehat
+        run: |
+          ssh vps 'cd /opt/marantau/selfhost
+            for i in $(seq 1 60); do
+              bad=$(docker compose ps --format "{{.Name}} {{.Health}}" db auth rest realtime api-gw | awk "\$2!=\"healthy\" && \$2!=\"\"{print}")
+              [ -z "$bad" ] && break; sleep 5
+            done
+            [ -z "$bad" ] || { echo "::error::Layanan inti belum sehat: $bad"; docker compose logs --tail 40 db auth rest realtime api-gw; exit 1; }'
+
+      - name: Setelan role & uji asap di VM
+        run: ssh vps 'sh /opt/marantau/selfhost/post-deploy.sh'
+
       - name: Tunggu semua sehat
         run: |
           ssh vps 'cd /opt/marantau/selfhost
@@ -92,9 +106,6 @@ jobs:
             done
             docker compose ps --format "table {{.Name}}\t{{.Status}}"
             [ -z "$bad" ] || { echo "::error::Belum sehat: $bad"; docker compose logs --tail 40; exit 1; }'
-
-      - name: Setelan role & uji asap di VM
-        run: ssh vps 'sh /opt/marantau/selfhost/post-deploy.sh'
 
       - name: Uji dari internet (HTTPS)
         if: ${{ inputs.https }}
