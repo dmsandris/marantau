@@ -1,0 +1,204 @@
+<style>
+  /* ================= Quest "Buru Mata-mata JD" (0217) ================= */
+  .mm-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
+  .mm-box { padding: 12px; border-radius: 12px; font: 400 14px/1.5 Georgia, serif; color: #3a2a18; overflow-wrap: anywhere;
+    background: linear-gradient(180deg, rgba(255,250,238,.9), rgba(244,232,206,.9)); border: 1px solid rgba(90,60,30,.35); }
+  .mm-box > b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
+  .mm-box p { margin: 4px 0 0; }
+  .mm-aksi { display: flex; justify-content: flex-end; }
+  .mm-papan { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .mm-papan li { display: flex; justify-content: space-between; gap: 8px; }
+  .mm-papan li.aku { font-weight: 700; }
+</style>
+<script>
+/* =====================================================================
+ * Quest "Buru Mata-mata JD" (server: 0217-buru-matamata.sql, api_mata)
+ *   state.matamata = { selesai, kenal, papan? (hanya di em pe'er), no?, petunjuk?, tangkap?, kunci?, berikut?, lewat? }
+ *   Cara main sengaja tidak dijelaskan di layar. Lokasi mata-mata tidak pernah dikirim server.
+ *   Harus di-include SESUDAH semua modul yang membungkus npc_ / rumors_.
+ * ===================================================================== */
+var MATAMATA = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  var GOSIP = 'Katanya <b>Kepala Intelijen Mare</b> sedang cari orang bernyali. Kantornya? Itu lho, gedung berkubah yang isinya tikus-tikus berdasi.';
+  var TEMUI = [
+    '<p>"Ah, Kapten. Duduklah, jangan di kursi itu, masih hangat bekas pejabat. Tim spionaseku pulang membawa kabar yang tidak enak."</p>',
+    '<p>"JD menyusupkan mata-mata. Mereka menggambar dermaga, tembok, dan meriam kita. Kalau gambar itu sampai ke utara, perang selesai sebelum mulai."</p>',
+    '<p>"Bantu aku menemukan mereka. Jejaknya belum terang. Begitu ada yang tercium, kurirku akan mencarimu."</p>'
+  ];
+  var TEMPAT = { market: 1, ship: 1, library: 1, cargo: 1 };
+
+  function m_() {
+    var m = window.state && state.matamata;
+    return m && Date.now() <= Number(m.selesai) ? m : null;
+  }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return String(state.username || ''); } catch (e) { return ''; } }
+  function aman(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function ocid() {
+    var ap = null;
+    try { if (cid() === 'empeer_depeer') ap = npc_('pustakawan').ap; } catch (e) { }
+    if (!ap) ap = MTFace.npc('paman-ocid', 'pustakawan', 0);
+    return { nama: 'Paman Ocid', gelar: 'Kepala Intelijen Mare', wajah: MTFace.svg(ap, { bgColors: ['#3a3a4a', '#10101a'] }) };
+  }
+  function baca(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return memo[k] || ''; } }
+  function tulis(k, v) { memo[k] = v; try { localStorage.setItem(k, v); } catch (e) { } }
+  var memo = {};
+
+  /* ---------- gosip lapau ---------- */
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') {
+    window.rumors_ = function () {
+      var out = origRumors.apply(this, arguments) || [];
+      if (m_()) out.unshift(GOSIP);
+      return out;
+    };
+  }
+
+  /* ---------- server ---------- */
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  var sedang = false;
+  function call(args, ok) {
+    if (sedang) return; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {};
+      if (window.state) state.matamata = r.matamata || null;
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[MATAMATA]', e); }
+    }).withFailureHandler(function (e) {
+      sedang = false;
+      showToast((e && e.message) || String(e), 'error');
+      segar();
+    }).api_mata.apply(null, args);
+  }
+
+  /* ---------- kartu ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.mm-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.npc') || c.querySelector('.ph'), w = document.createElement('div'); w.className = 'mm-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function wadahKartu() {
+    currentPanel = null; setModal_(panelHeader_('scroll', 'Paman Ocid', (state.city && state.city.Name) || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function selesaiKartu() {
+    segar();
+    try { if (modalTerbuka() && !S5Kartu.aktif() && !currentPanel) closeModal(); } catch (e) { }
+  }
+  function kartu(id, halaman, aksi) {
+    S5Kartu.lupa(id);
+    S5Kartu.buka({ id: id, host: wadahKartu(), tokoh: ocid(), halaman: halaman, tutup: !aksi, aksi: aksi, onTutup: selesaiKartu });
+  }
+  function temui() {
+    kartu('mm-temui', TEMUI, { label: 'Saya cari', fn: function () {
+      call(['temui'], function () { selesaiKartu(); });
+    } });
+  }
+
+  /* ---------- tombol geledah ---------- */
+  function geledah(tempat) {
+    call(['geledah', tempat], function (r) {
+      if (r.hasil === 'kejar') {
+        if (typeof openPendingCombat_ === 'function') openPendingCombat_(r.voyage); else { closeModal(); segar(); }
+        return;
+      }
+      showToast('Tak ada siapa-siapa di sini. Dan gaduhmu sudah terdengar ke seluruh pelabuhan.', 'error');
+      try { if (TEMPAT[tempat] && currentPanel === tempat) openPanel(tempat); } catch (e) { }
+      segar();
+    });
+  }
+  function dekorTempat() {
+    var m = m_(); if (!m || !docked() || !m.kenal || !m.no && m.no !== 0 || m.tangkap || !TEMPAT[currentPanel]) return;
+    var c = document.getElementById('modalContent'); if (!c || c.querySelector('.mm-wrap') || !c.querySelector('.ph')) return;
+    var w = host(); if (!w) return;
+    if (m.kunci) { w.innerHTML = '<div class="mm-box">Kabar geledahanmu masih jadi buah bibir. Tunggu sampai pelabuhan lupa.</div>'; return; }
+    var tempat = currentPanel;
+    w.innerHTML = '<div class="mm-aksi"><button class="btn btn-gold mm-geledah" type="button">Geledah</button></div>';
+    w.querySelector('button').addEventListener('click', function () { this.disabled = true; geledah(tempat); });
+  }
+
+  /* ---------- panel Misi: jurnal petunjuk, Paman Ocid, daftar poin ---------- */
+  function jurnal(m) {
+    var isi;
+    if (m.petunjuk) isi = m.tangkap ? '<p>Mata-mata ini sudah kau tangkap. Tunggu jejak berikutnya.</p>'
+      : m.petunjuk.map(function (t) { return '<p>&ldquo;' + aman(t) + '&rdquo;</p>'; }).join('');
+    else isi = '<p>' + (m.berikut ? 'Belum ada jejak baru. Tunggu kurir Paman Ocid.' : 'Tak ada jejak lagi. Paman Ocid sedang menutup berkasnya.') + '</p>';
+    return '<div class="mm-box"><b>Buru Mata-mata JD</b>' + isi + '</div>';
+  }
+  function papanHtml(m) {
+    var p = m.papan || []; if (!p.length) return '';
+    return '<div class="mm-box"><b>Daftar Pemburu</b><ol class="mm-papan">' + p.map(function (x, i) {
+      return '<li' + (x.aku ? ' class="aku"' : '') + '><span>' + (i + 1) + '. ' + aman(x.n) + '</span><span>' + x.p + ' poin</span></li>';
+    }).join('') + '</ol></div>';
+  }
+  function dekorMisi() {
+    var m = m_(); if (!m || !docked()) return;
+    var gedung = cid() === 'empeer_depeer';
+    if (!m.kenal && !gedung) return;
+    var w = host(); if (!w) return;
+    if (!m.kenal) {
+      w.innerHTML = '<div class="mm-aksi"><button class="btn btn-gold" type="button">Temui Paman Ocid</button></div>';
+      w.querySelector('button').addEventListener('click', temui);
+      return;
+    }
+    w.innerHTML = jurnal(m) + (gedung ? papanHtml(m) : '');
+  }
+  function dekor() {
+    try {
+      if (currentPanel === 'tasks') dekorMisi();
+      else if (currentPanel === 'library' && cid() === 'empeer_depeer' && m_() && !m_().kenal) dekorMisi();
+      else dekorTempat();
+    } catch (e) { console.warn('[MATAMATA]', e); }
+  }
+  wrap_('setModal_', dekor);
+  // panel Misi yang diganti modul lain (mis. Istana Hening) tidak lewat setModal_ dengan currentPanel
+  wrap_('openPanel', function (args) { try { if (args[0] === 'tasks') dekorMisi(); } catch (e) { console.warn('[MATAMATA]', e); } });
+
+  /* ---------- otomatis: menemui Paman Ocid & surat kurir ---------- */
+  var disapa = {}, timer = null;
+  function sibuk() {
+    if (modalTerbuka() || document.querySelector('.qt-cine') || S5Kartu.aktif()) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() {
+    var m = m_(); if (!m || !docked()) return;
+    if (!m.kenal) {
+      if (cid() !== 'empeer_depeer' || sibuk() || disapa[uname()]) return;
+      disapa[uname()] = 1; temui(); return;
+    }
+    if (!m.petunjuk || m.tangkap) return;
+    var k = 'mt_mm_seen:' + uname(), lama = baca(k).split(':');
+    var sudah = lama[0] === String(m.no) ? Number(lama[1]) || 0 : 0;
+    if (m.petunjuk.length <= sudah) return;
+    if (sibuk()) {
+      // sedang membuka yang lain: cukup sekali diberi tahu, kartunya menyusul saat layar kosong
+      var kk = m.no + ':' + m.petunjuk.length;
+      if (disapa[kk] !== 1) { disapa[kk] = 1; showToast('Surat Paman Ocid tiba.', 'info'); }
+      return;
+    }
+    tulis(k, m.no + ':' + m.petunjuk.length);
+    kartu('mm-surat-' + m.no + '-' + m.petunjuk.length,
+      m.petunjuk.slice(sudah).map(function (t) { return '<p>"' + aman(t) + '"</p>'; }));
+  }
+  // muat ulang tepat saat petunjuk/gelombang/kunci berikutnya berubah
+  function jadwalkan() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    var m = m_(); if (!m || !m.kenal || !m.berikut) return;
+    var ms = Number(m.berikut) - Date.now() + 1500;
+    if (ms < 20000 && Number(m.berikut) <= Date.now()) ms = 20000;
+    timer = setTimeout(segar, Math.min(Math.max(ms, 1500), 6 * 3600 * 1000));
+  }
+  wrap_('applyFreshState_', function () { try { jadwalkan(); cek(); } catch (e) { console.warn('[MATAMATA]', e); } });
+  wrap_('closeModal', function () { setTimeout(function () { try { cek(); } catch (e) { } }, 600); });
+
+  return { cek: cek, gosip: GOSIP };
+})();
+</script>
