@@ -68,6 +68,8 @@ async function create(opts = {}) {
   // Murka Jhonpeace dandy (0161): Tony beku, cegatan, dan gosip JD mengikuti tanggal nyata (mulai 20 Des 2026).
   // Dimatikan secara baku supaya tes lain tidak bergantung pada jam/tanggal; tes JD menyalakannya sendiri (JdOn = 1).
   await db.exec("update game.config set value = '0' where key = 'JdOn'").catch(() => { });
+  // Panggilan Ratu Marlya (0213) berjadwal tanggal nyata: dimatikan secara baku, tesnya menyalakan sendiri (MrOn = 1).
+  await db.exec("update game.config set value = '0' where key = 'MrOn'").catch(() => { });
   // [FLAKY-01] Bajak laut & patroli acak dimatikan secara baku; tes yang menguji pelayaran acak
   // memakai create({ bajakAcak: true }). Server membatasi peluang minimal 1% walau config 0, jadi
   // di database TES SAJA batas bawah itu dilepas bila PirateEncounterBaseChance <= 0.

@@ -1,0 +1,261 @@
+<style>
+  /* ================= Mini quest "Panggilan Ratu Marlya" (0213) ================= */
+  .mr-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
+  .mr-box { padding: 12px; border-radius: 12px; font: 400 14px/1.5 Georgia, serif; color: #3a2a18; overflow-wrap: anywhere;
+    background: linear-gradient(180deg, rgba(255,250,238,.9), rgba(244,232,206,.9)); border: 1px solid rgba(90,60,30,.35); }
+  .mr-box > b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
+  .mr-box small { display: block; margin-top: 4px; opacity: .75; }
+  .mr-aksi { display: flex; justify-content: flex-end; margin: var(--ui-gap, 12px) 0; }
+  .mr-wrap .mr-aksi { margin: 0; }
+  .mr-bekal { display: grid; gap: 8px; margin-top: 4px; }
+  .mr-baris { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .mr-baris span em { display: block; font-size: 12px; opacity: .75; font-style: normal; }
+  .mr-baris .btn { min-width: 92px; }
+  .mr-papan { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .mr-papan li { display: flex; justify-content: space-between; gap: 8px; }
+  .mr-papan li.aku { font-weight: 700; }
+</style>
+<script>
+/* =====================================================================
+ * Mini quest "Panggilan Ratu Marlya" (server: 0213-marlya-panggil.sql, api_marlya)
+ *   state.marlya = { selesai, step, gosip, st, poin, kabar, total, target?, nama?, sini?, bekal?, papan? }
+ *   Gosip di semua lapau sampai dijawab -> Marie Regal (panel Misi) -> 9 kabar -> bekal istana.
+ *   Lokasi orang tidak dikirim server: hanya 'sini' untuk pulau tempat pemain merapat.
+ *   Harus di-include SESUDAH semua modul yang membungkus npc_ / rumors_.
+ * ===================================================================== */
+var MARLYA = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  var GOSIP = 'Dengar-dengar, Ratu Marlya memanggil semua pemberani. Katanya: <b>datanglah ke Marie Regal</b>, jangan tunggu besok.';
+  var PANEL = { bankir: 'bank', saudagar: 'market', tukang: 'ship', pustakawan: 'library', gudang: 'cargo' };
+  var JAWAB = [
+    '<p>"Kau datang. Bagus. Sejak Panggung Agung muncul di utara, tidurku tidak tenang. Rantai mereka makin panjang, sorak mereka makin keras."</p>',
+    '<p>"Aku tidak mau menunggu sampai mereka mengetuk pelabuhan kita. Bersiaplah, Kapten. Kita akan menghantam mereka."</p>',
+    '<p>"Pelikanku tak bisa kupanggil pulang. Ia sedang mengawasi dinding itu. Jadi kabar ini harus dibawa manusia, dari mulut ke telinga."</p>'
+  ];
+  var BEKAL1 = '<p>"Sembilan kabar sampai, sembilan pulau bergerak. Sekarang perutnya: armada tidak bisa berperang dengan palka kosong."</p>';
+  var BEKAL2 = '<p>"Bawakan Oli Hitam ke istanaku. Bila kau punya keris, emas, Jack, Jhonny, atau cendana, aku tidak akan menolak."</p>';
+  var TUNTAS = '<p>"Cukup. Palka kita penuh, pelabuhan kita terjaga. Simpan tenagamu, Kapten. Saat genderang berbunyi lagi, aku ingin kau di barisan depan."</p>';
+
+  function m_() {
+    var m = window.state && state.marlya;
+    return m && Date.now() <= Number(m.selesai) ? m : null;
+  }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return String(state.username || ''); } catch (e) { return ''; } }
+  function aman(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function wajah(ap) { try { return MTFace.svg(ap, { bgColors: ['#3a2a18', '#140d08'] }); } catch (e) { return ''; } }
+  function marlya() {
+    var ap = null; try { ap = WW.N().ratu.ap; } catch (e) { ap = MTFace.npc('marlya-moramora', 'pustakawan', 1); }
+    return { nama: 'Ratu Marlya', gelar: 'Ratu Moramora', wajah: wajah(ap) };
+  }
+  function sampaiLabel() {
+    var m = m_(); if (!m) return '';
+    try { return new Date(Number(m.selesai)).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' WIB'; }
+    catch (e) { return ''; }
+  }
+
+  /* ---------- nama di panel kota ---------- */
+  var origNpc = window.npc_;
+  if (typeof origNpc === 'function') {
+    window.npc_ = function (role) {
+      var n = origNpc.apply(this, arguments);
+      try {
+        var m = m_();
+        if (!m || m.step !== 1 || !n) return n;
+        var s = m.sini && m.sini.kota === cid() ? m.sini : null;
+        if (s && s.peran === role) {
+          if (n.name === s.nama) return n;
+          return { name: s.nama, title: n.title, ap: MTFace.npc('marlya|' + s.kota + '|' + role, role, s.fem) };
+        }
+        // nama kembar di tempat lain diganti sementara: tiap nama yang dicari hanya ada di satu tempat
+        if (m.nama && m.nama.indexOf(n.name) >= 0) return Object.assign({}, n, { name: n.ap && n.ap.fem ? 'Bu Murni' : 'Pak Sabar' });
+      } catch (e) { console.warn('[MARLYA]', e); }
+      return n;
+    };
+  }
+
+  /* ---------- gosip lapau ---------- */
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') {
+    window.rumors_ = function () {
+      var out = origRumors.apply(this, arguments) || [];
+      var m = m_();
+      if (m && m.gosip) out.unshift(GOSIP);
+      return out;
+    };
+  }
+
+  /* ---------- server ---------- */
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  var sedang = false;
+  function call(args, ok, fail) {
+    if (sedang) return; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {};
+      if (window.state) state.marlya = r.marlya || null;
+      if (r.keping != null && window.HR && HR.st()) { HR.st().keping = r.keping; try { HR.bumpKeping && HR.bumpKeping(); } catch (e) { } }
+      if (r.dapat && r.dapat.keping) showToast('+' + r.dapat.keping + ' Keping Rantau · +' + r.dapat.poin + ' poin', 'info');
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[MARLYA]', e); }
+    }).withFailureHandler(function (e) {
+      sedang = false;
+      var msg = (e && e.message) || String(e);
+      showToast(msg, 'error');
+      if (fail) fail(msg);
+    }).api_marlya.apply(null, args);
+  }
+
+  /* ---------- modal & kartu ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.mr-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.ph'), w = document.createElement('div'); w.className = 'mr-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  // kartu selalu di jendelanya sendiri: panel kota yang menggambar ulang dirinya tidak boleh menghapus kartu
+  function wadahKartu() {
+    currentPanel = null; setModal_(panelHeader_('scroll', 'Panggilan Ratu Marlya', (state.city && state.city.Name) || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function selesaiKartu() {
+    segar();
+    try {
+      if (!modalTerbuka() || S5Kartu.aktif() || currentPanel) return;
+      var m = m_();
+      if (m && m.step >= 2 && cid() === 'marie_regal') openPanel('tasks'); else closeModal();
+    } catch (e) { }
+  }
+  function kartu(id, tokoh, halaman, petunjuk, aksi) {
+    S5Kartu.lupa(id);
+    S5Kartu.buka({ id: id, host: wadahKartu(), tokoh: tokoh, halaman: halaman, petunjuk: petunjuk, tutup: !aksi, aksi: aksi, onTutup: selesaiKartu });
+  }
+  function namaHal(nama, awal) {
+    return awal
+      ? '<p>"Cari <b>' + aman(nama) + '</b>. Sampaikan: siapkan dirimu. Di mana orangnya? Kapten yang baik tahu cara bertanya."</p>'
+      : '<p>"Kabar sampai? Bagus. Satu dermaga lagi bersiap. Sekarang cari <b>' + aman(nama) + '</b>."</p>';
+  }
+  var PTJ_CARI = 'Tak ada peta. Perhatikan nama orang di tempat-tempat yang kau singgahi.';
+
+  function menghadap() {
+    kartu('mr-jawab', marlya(), JAWAB, null, { label: 'Siap, Ratu', fn: function () {
+      call(['jawab'], function (r) {
+        var m = r.marlya; if (m && m.target) kartu('mr-nama-0', marlya(), [namaHal(m.target, true)], PTJ_CARI); else segar();
+      });
+    } });
+  }
+  function lapor() {
+    call(['lapor'], function (r) {
+      var m = r.marlya; if (!m) return selesaiKartu();
+      if (m.step === 1) kartu('mr-nama-' + m.kabar, marlya(), [namaHal(m.target, false)], PTJ_CARI);
+      else kartu('mr-bekal', marlya(), [BEKAL1, BEKAL2], 'Muat barangnya ke palka, lalu setor di istana. Boleh dicicil.');
+    });
+  }
+  function sampaikan() {
+    var n = npc_(m_().sini.peran);
+    call(['sampaikan'], function (r) {
+      var o = r.orang; if (!o) return segar();
+      var kota = (state.city && state.city.Name) || '';
+      kartu('mr-kabar-' + (r.marlya ? r.marlya.kabar : 0), { nama: o.nama, gelar: String(n.title || '').replace(/&amp;/g, '&') + (kota ? ' · ' + kota : ''), wajah: n.svg || wajah(n.ap) },
+        ['<p>' + aman(o.jawab).replace(/&quot;/g, '"') + '</p>'], 'Kembali ke Ratu Marlya di Marie Regal.');
+    });
+  }
+  function setor(item) {
+    call(['setor', item], function (r) {
+      var s = r.setor || {};
+      if (s.wajib && s.penuh) kartu('mr-tuntas', marlya(), [TUNTAS], 'Barang istimewa masih diterima sampai quest berakhir.');
+      else { try { if (currentPanel === 'tasks') openPanel('tasks'); } catch (e) { } segar(); }
+    });
+  }
+
+  /* ---------- panel Misi: jurnal, tombol istana, bekal, papan ---------- */
+  function jurnal(m) {
+    var t = '';
+    if (m.step === 1) t = m.st === 'cari'
+      ? 'Cari <b>' + aman(m.target) + '</b> dan sampaikan pesan Ratu. Kabar ke-' + (m.kabar + 1) + ' dari ' + m.total + '.'
+      : 'Kabar sampai (' + m.kabar + ' dari ' + m.total + '). Kembali ke Ratu Marlya di Marie Regal.';
+    else if (m.step === 2) t = 'Sembilan kabar sampai. Bawa bekal ke istana Marie Regal.';
+    else if (m.step === 3) t = 'Tuntas. Istana mencatat namamu.';
+    return '<div class="mr-box"><b>Panggilan Ratu Marlya</b>' + t + '<small>Poin ' + m.poin + ' · berakhir ' + sampaiLabel() + '</small></div>';
+  }
+  function bekalHtml(m) {
+    return '<div class="mr-box"><b>Bekal Istana</b><div class="mr-bekal">' + (m.bekal || []).map(function (b) {
+      var sisa = b.butuh - b.sudah, bisa = Math.min(sisa, b.punya);
+      return '<div class="mr-baris"><span>' + aman(b.nama) + ' ' + b.sudah + '/' + b.butuh + '<em>' + (b.wajib ? 'wajib' : 'istimewa') + ' · di palka ' + b.punya + '</em></span>' +
+        '<button type="button" class="btn btn-sm btn-gold" data-item="' + aman(b.item) + '"' + (bisa > 0 ? '' : ' disabled') + '>' + (sisa <= 0 ? 'Penuh' : 'Setor' + (bisa > 0 ? ' ' + bisa : '')) + '</button></div>';
+    }).join('') + '</div></div>';
+  }
+  function papanHtml(m) {
+    var p = m.papan || []; if (!p.length) return '';
+    return '<div class="mr-box"><b>Papan Pemberani</b><ol class="mr-papan">' + p.map(function (x, i) {
+      return '<li' + (x.aku ? ' class="aku"' : '') + '><span>' + (i + 1) + '. ' + aman(x.n) + '</span><span>' + x.p + '</span></li>';
+    }).join('') + '</ol><small>Tiga teratas saat ditutup: +1500 / +1000 / +500 Keping Rantau.</small></div>';
+  }
+  function dekorTugas() {
+    var m = m_(); if (!m || !docked()) return;
+    var istana = cid() === 'marie_regal', html = '', aksi = null;
+    if (m.step >= 1) html += jurnal(m);
+    if (istana) {
+      if (m.gosip) aksi = { label: 'Menghadap Ratu Marlya', fn: menghadap };
+      else if (m.step === 1 && m.st === 'lapor') aksi = { label: 'Lapor ke Ratu Marlya', fn: lapor };
+      if (m.step >= 2) html += bekalHtml(m);
+      html += papanHtml(m);
+    }
+    if (!html && !aksi) return;
+    var w = host(); if (!w) return;
+    w.innerHTML = html;
+    if (aksi) {
+      var d = document.createElement('div'); d.className = 'mr-aksi';
+      d.innerHTML = '<button class="btn btn-gold" type="button">' + aksi.label + '</button>';
+      w.insertBefore(d, w.firstChild);
+      d.querySelector('button').addEventListener('click', function () { d.remove(); aksi.fn(); });
+    }
+    Array.prototype.forEach.call(w.querySelectorAll('button[data-item]'), function (b) {
+      b.addEventListener('click', function () { b.disabled = true; setor(b.getAttribute('data-item')); });
+    });
+  }
+  /* ---------- panel orang yang dicari: tombol menyampaikan ---------- */
+  function dekorOrang() {
+    var m = m_(); if (!m || !docked() || m.step !== 1) return;
+    var s = m.sini; if (!s || !s.target || s.kota !== cid() || currentPanel !== PANEL[s.peran]) return;
+    var c = document.getElementById('modalContent'); if (!c || c.querySelector('.mr-aksi')) return;
+    var npc = c.querySelector('.npc'); if (!npc) return;
+    var d = document.createElement('div'); d.className = 'mr-aksi';
+    d.innerHTML = '<button class="btn btn-gold" type="button">Sampaikan kabar Ratu Marlya</button>';
+    npc.parentNode.insertBefore(d, npc.nextSibling);
+    d.querySelector('button').addEventListener('click', function () { d.remove(); sampaikan(); });
+  }
+  wrap_('setModal_', function () {
+    try { if (currentPanel === 'tasks') dekorTugas(); else dekorOrang(); } catch (e) { console.warn('[MARLYA]', e); }
+  });
+  // di Marie Regal panel Misi diganti Istana Hening (Warwerwor) yang tidak lewat jalur di atas
+  wrap_('openPanel', function (args) {
+    try { if (args[0] === 'tasks' && cid() === 'marie_regal') dekorTugas(); } catch (e) { console.warn('[MARLYA]', e); }
+  });
+
+  /* ---------- otomatis saat merapat di Marie Regal ---------- */
+  var sudah = {};
+  function sibuk() {
+    if (modalTerbuka() || document.querySelector('.qt-cine') || S5Kartu.aktif()) return true;
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() {
+    var m = m_(); if (!m || !docked() || cid() !== 'marie_regal' || sibuk()) return;
+    var mau = m.gosip ? menghadap : (m.step === 1 && m.st === 'lapor' ? lapor : null);
+    if (!mau) return;
+    var k = uname() + ':' + m.step + ':' + m.kabar;
+    if (sudah[k]) return;
+    sudah[k] = 1;
+    mau();
+  }
+  wrap_('applyFreshState_', function () { try { cek(); } catch (e) { console.warn('[MARLYA]', e); } });
+
+  return { cek: cek, gosip: GOSIP };
+})();
+</script>
