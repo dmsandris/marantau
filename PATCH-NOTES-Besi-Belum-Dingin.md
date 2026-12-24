@@ -8,7 +8,7 @@
 - Tempa pengait, tiga batang. Batang yang ditinggal di tengah jalan tetap terhitung.
 - Skor dan waktu sendiri langsung terlihat. Peringkat semua kapten dibuka 17.30.
 - Mutu tertinggi menang; bila sama, yang lebih awal.
-- Hadiah: 1.200 / 800 / 500 Keping Rantau. Tambahan 1.000 untuk mutu tertinggi, dan 1.000 untuk palu tercepat (mutu minimal 70).
+- Hadiah: 2.500 / 1.800 / 1.000 Keping Rantau. Tambahan 1.000 untuk mutu tertinggi, dan 1.000 untuk palu tercepat (mutu minimal 70).
 - Kapten yang belum bisa ke FreeYork: titip 20 Besi di galangan Sunda Empire, sekali, 200 Keping.
 - 25 Des laut benar-benar tenang: bajak laut acak ikut libur bersama perwira JD dan Bayangan Panggung. Bos dan pencegatan quest tidak berubah.
 

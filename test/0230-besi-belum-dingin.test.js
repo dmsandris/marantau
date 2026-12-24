@@ -122,9 +122,9 @@ let benih = 7; const acak = () => (benih = (benih * 48271) % 2147483647) / 21474
   ok(s.cepat.n === 'Kapten B' && s.cepat.t === sempurna.tik, 'palu tercepat');
   await state(A); await state(B);
   const dapat = async (k, U) => await keping(U) - awal[k];
-  ok(await dapat('A', A) === 2200, 'juara 1 + bonus mutu'); ok(await dapat('B', B) === 1800, 'juara 2 + bonus tercepat');
-  ok(await dapat('C', C) === 500 && await dapat('D', D) === 0 && await dapat('GM', GM) === 0, 'juara 3; retak dan GM tidak dibayar');
-  ok((await state(A)).hadiah === 2200 && (await state(E)).hadiah === 0, 'hadiah di kartu hasil');
+  ok(await dapat('A', A) === 3500, 'juara 1 + bonus mutu'); ok(await dapat('B', B) === 2800, 'juara 2 + bonus tercepat');
+  ok(await dapat('C', C) === 1000 && await dapat('D', D) === 0 && await dapat('GM', GM) === 0, 'juara 3; retak dan GM tidak dibayar');
+  ok((await state(A)).hadiah === 3500 && (await state(E)).hadiah === 0, 'hadiah di kartu hasil');
   ok((await one(`select count(*)::int n from game.mp_chat where msg ->> 'n' = 'Tassyaaa'`)).n === 1, 'satu kabar di chat');
   ok(/ditutup/.test(await tolak(A, 'mulai')) && /belum dibuka|ditutup/.test(await tolak(E, 'setor')), 'sesudah tutup ditolak');
   await jadwal(-600, -500, -400, -1);

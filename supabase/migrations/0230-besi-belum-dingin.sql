@@ -17,7 +17,7 @@ insert into game.config(key, value) values
   ('BdGosip', '2026-12-25T05:00:00+07:00'), ('BdMulai', '2026-12-25T10:00:00+07:00'),
   ('BdTutup', '2026-12-25T17:30:00+07:00'), ('BdAkhir', '2026-12-26T00:00:00+07:00'),
   ('BdCoba', '3'), ('BdBesi', '20'), ('BdSetorKeping', '200'),
-  ('BdHadiah', '1200,800,500'), ('BdBonusTinggi', '1000'), ('BdBonusCepat', '1000'), ('BdCepatMin', '70')
+  ('BdHadiah', '2500,1800,1000'), ('BdBonusTinggi', '1000'), ('BdBonusCepat', '1000'), ('BdCepatMin', '70')
 on conflict (key) do nothing;
 
 create table if not exists game.bd_tempa (
