@@ -28,10 +28,11 @@ langkah.forEach((d, i) => {
     }
     ok(!d.sisip === !JSON.stringify([t.babak, t.a]).includes('{x}'), w + 'petunjuk tabung tidak cocok dengan server');
     if (d.mg) ok(t.g && (t.g.jenis === 'dengar' ? 'listen' : t.g.kind) === d.mg[0] && t.g.preset === d.mg[1], w + 'mini game server berbeda');
-    if (d.g) { ok(t.g && t.g.jenis === 'lama' && t.g.kind === d.g, w + 'mini game berbeda'); const o = typeof t.g.opts === 'function' ? t.g.opts('ikan') : t.g.opts; ok(o && (o.title || (o.cfg || o.introCard).title), w + 'opsi mini game');
+    if (d.g) { ok(t.g && t.g.jenis === 'lama' && t.g.kind === d.g, w + 'mini game berbeda'); const o = typeof t.g.opts === 'function' ? t.g.opts('ikan') : t.g.opts; ok(o && (d.g !== 'pantun' || (o.bank.length >= 6 && o.bank.some(q => q.k) && o.bank.every(q => q.s.length === 2 && q.i.length === 2 && q.bad.length === 2 && [q.s, q.i, q.bad].every(b => b.every((x, j) => x.replace(/[^a-z]+$/i, '').toLowerCase().endsWith(q.r[j])))))), w + 'rima sajak'); ok(o && (o.title || (o.cfg || o.introCard).title), w + 'opsi mini game');
       if (o.cfg) { ok(o.cfg.clues.length === 5 && o.sceneSvg.length > 500 && !/undefined|NaN/.test(o.sceneSvg), w + 'adegan olah jejak'); o.cfg.deduce.forEach(q => ok(q.opts.filter(p => p.ok).length === 1 && q.opts.every(p => p.why), w + 'satu jawaban benar')); }
       if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
     if (d.pilih) ok(JSON.stringify(t.pilihan.map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
+    ok(!d.tempur === !t.tempur, w + 'langkah tempur tidak cocok dengan server');
     if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');
   }
   sinema.forEach(c => { ok(cine.includes(`register('${c.kind}'`), w + 'sinematik tidak terdaftar: ' + c.kind); ok(c.slides.length <= 4, w + 'subtitel terlalu banyak'); });
