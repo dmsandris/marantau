@@ -1,6 +1,6 @@
 -- =====================================================================
 -- 0217: quest singkat "Buru Mata-mata JD" (24 Des).
---   Paman Ocid (Kepala Intelijen Mare, Gedung Kubah) -> empat gelombang -> petunjuk tiap 10 menit
+--   Paman Ocid (Kepala Intelijen Mare, Gedung Kubah) -> gelombang berjadwal -> petunjuk tiap 10 menit
 --   -> Geledah (Pasar/Galangan/Perpustakaan/Gudang) -> kejar-kejaran -> hadiah dibayar di akhir.
 --   Cara main sengaja tidak diberitahukan ke pemain. Lokasi diundi server, tidak pernah dikirim ke klien.
 --
@@ -10,7 +10,7 @@
 -- Idempoten.
 -- =====================================================================
 insert into game.config(key, value) values
-  ('MmOn', '1'), ('MmPenguji', '0'), ('MmDibayar', '0'), ('MmMenit', '45'), ('MmKunciMenit', '30'),
+  ('MmOn', '1'), ('MmPenguji', '0'), ('MmDibayar', '0'), ('MmMenit', '45'), ('MmKunciMenit', '15'),
   ('MmGelombang', '2026-12-24T09:00:00+07:00,2026-12-24T11:00:00+07:00,2026-12-24T13:00:00+07:00,2026-12-24T15:00:00+07:00')
 on conflict (key) do nothing;
 
@@ -204,6 +204,24 @@ language sql stable as $$
 $$;
 
 -- Key 'matamata' di getGameState. NULL = tidak berlaku (gosip & tombol ikut hilang di klien).
+-- tambahan 24 Des: jam 18, 20, 22. Hadiah akhir tetap sekali, sesudah gelombang terakhir.
+-- Hanya bila hadiah belum dibayar (kalau sudah, gelombang tambahan tidak akan terbayar).
+update game.config set value = value || ',2026-12-24T18:00:00+07:00,2026-12-24T20:00:00+07:00,2026-12-24T22:00:00+07:00'
+ where key = 'MmGelombang'
+   and value = '2026-12-24T09:00:00+07:00,2026-12-24T11:00:00+07:00,2026-12-24T13:00:00+07:00,2026-12-24T15:00:00+07:00'
+   and coalesce(game.cfg('MmDibayar'), '0') = '0';
+
+-- jeda salah geledah 15 menit (dulu 30)
+update game.config set value = '15' where key = 'MmKunciMenit' and value = '30';
+
+-- akhir kunci salah geledah. Kunci lama (30 menit) ikut diperpendek tanpa mengubah data pemain.
+create or replace function game.mm_kunci(d jsonb) returns timestamptz
+language sql stable as $$
+  select (d ->> 'kunci')::timestamptz - make_interval(mins => greatest(0,
+    coalesce((d ->> 'kunci_menit')::int, 30) - greatest(1, game.cfg_num('MmKunciMenit', 15))::int))
+$$;
+revoke all on function game.mm_kunci(jsonb) from public, anon, authenticated;
+
 create or replace function game.mm_view(p_pid uuid) returns jsonb
 language plpgsql as $$
 declare
@@ -235,12 +253,13 @@ begin
   if v_lv >= 2 then v_hint := v_hint || to_jsonb(o.jelas); end if;
   if v_lv >= 3 then v_hint := v_hint || to_jsonb(game.mm_petunjuk_gedung(g.tempat, 2)); end if;
   v_tangkap := exists(select 1 from game.mm_tangkap t where t.player_id = p_pid and t.no = g.no);
-  v_kunci := coalesce((q.data ->> 'kunci_no')::int, -1) = g.no and coalesce((q.data ->> 'kunci')::timestamptz, now()) > now();
+  v_kunci := coalesce((q.data ->> 'kunci_no')::int, -1) = g.no and coalesce(game.mm_kunci(q.data), now()) > now();
   v_next := case
     when v_lv < 3 then g.mulai + make_interval(mins => (v_lv + 1) * 10)
     else g.mulai + make_interval(mins => greatest(1, game.cfg_num('MmMenit', 45))::int) end;
-  if v_kunci then v_next := least(v_next, (q.data ->> 'kunci')::timestamptz); end if;
+  if v_kunci then v_next := least(v_next, game.mm_kunci(q.data)); end if;
   return v || jsonb_build_object('no', g.no, 'petunjuk', v_hint, 'tangkap', v_tangkap, 'kunci', v_kunci,
+                                 'kunciSisa', case when v_kunci then ceil(extract(epoch from (game.mm_kunci(q.data) - now())))::int end,
                                  'berikut', (extract(epoch from v_next) * 1000)::bigint);
 end $$;
 
@@ -278,7 +297,7 @@ begin
     if exists(select 1 from game.mm_tangkap t where t.player_id = v_pid and t.no = g.no) then
       raise exception 'Mata-mata itu sudah kau tangkap.';
     end if;
-    if coalesce((q.data ->> 'kunci_no')::int, -1) = g.no and coalesce((q.data ->> 'kunci')::timestamptz, now()) > now() then
+    if coalesce((q.data ->> 'kunci_no')::int, -1) = g.no and coalesce(game.mm_kunci(q.data), now()) > now() then
       raise exception 'Kabar geledahanmu masih jadi buah bibir. Tunggu sampai pelabuhan lupa.';
     end if;
     if jsonb_typeof((select pending_encounter from game.player_location where player_id = v_pid)) = 'object' then
@@ -287,7 +306,8 @@ begin
     if v_city is distinct from g.kota or v_tempat <> g.tempat then
       v_salah := coalesce((q.data ->> 'salah')::int, 0) + case when g.no > 0 then 1 else 0 end;
       update game.player_quests set data = q.data || jsonb_build_object('salah', v_salah, 'kunci_no', g.no,
-               'kunci', now() + make_interval(mins => greatest(1, game.cfg_num('MmKunciMenit', 30))::int)), updated_at = now()
+               'kunci_menit', greatest(1, game.cfg_num('MmKunciMenit', 15))::int,
+               'kunci', now() + make_interval(mins => greatest(1, game.cfg_num('MmKunciMenit', 15))::int)), updated_at = now()
        where player_id = v_pid and quest_id = 'matamata';
       return jsonb_build_object('hasil', 'kosong', 'matamata', game.mm_view(v_pid));
     end if;

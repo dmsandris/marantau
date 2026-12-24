@@ -20,3 +20,15 @@
 - Migrasi `0217-buru-matamata.sql` (tabel `mm_gelombang`, `mm_tangkap`; `api_mata`; key state `matamata`).
 - Klien `web/src/BuruMataMata.html`; dua baris di `JavaScript.html` (layar tempur).
 - Tes `test/0217-buru-matamata.test.js`.
+
+## 24 Des 11.20: jeda salah geledah 15 menit
+
+- Salah geledah kini menunggu 15 menit (dulu 30).
+- Ada hitung mundur di Pasar, Galangan, Perpustakaan, Gudang, dan panel Misi. Tombol Geledah muncul lagi sendiri.
+- Kapten yang sedang terkunci ikut dipotong 15 menit. Data pemain tidak diubah.
+
+## 24 Des: gelombang tambahan 18.00, 20.00, 22.00
+
+- Aturan dan hadiah per gelombang sama. Total tujuh gelombang hari ini.
+- Semua hadiah (termasuk Mata Elang, Tercepat, Paling Jeli) dibagikan sekali, sekitar 22.55 WIB.
+- Harus di-merge sebelum 15.45 WIB.
