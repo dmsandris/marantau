@@ -47,11 +47,11 @@ select x.id, 'rupa', x.slot, 'ninja_bulan', x.name, 'agung', x.price, null, x.in
     ('lambung_ninja_bulan', 'lambung', 'Lambung Zirah Bulan', 1300, 'Pernis hitam berlapis bilah zirah bertali merah dan lis perak.', 550),
     ('haluan_bilah_bulan', 'haluan', 'Haluan Bilah Bulan', 1600, 'Bilah sabit perak dengan rumbai merah.', 551),
     ('panji_sashimono_bulan', 'panji', 'Panji Sashimono Bulan', 600, 'Bendera tegak hitam berbingkai merah berlambang bulan sabit.', 552),
-    ('aura_ninja_bulan', 'aura', 'Pelindung Bangau Bulan', 1500, 'Bangau raksasa semi transparan yang tenang memeluk kapalmu dengan sayapnya.', 553),
+    ('aura_ninja_bulan', 'aura', 'Rusuk Penjaga Bulan', 1500, 'Rusuk bilah bulan mengurung kapalmu, dijaga raksasa bertopeng yang tenang dan bersayap.', 553),
     ('lambang_bintang_bulan', 'lambang', 'Lambang Bintang Bulan', 600, 'Bintang lempar perak berputar pelan di dalam cincin merah.', 554),
     ('jejak_bayangan_merah', 'jejak', 'Jejak Bayangan Merah', 700, 'Guratan cepat merah dan perak di belakang kapal.', 555),
     ('meriam_kunai_perak', 'meriam', 'Meriam Kunai Perak', 700, 'Moncong perak yang sesekali melontarkan bilah kunai.', 556),
-    ('datang_asap_ninja', 'kedatangan', 'Langkah Bayangan', 800, 'Kapal merapat dalam letupan asap merah-hitam dan guguran bulu bangau.', 557),
+    ('datang_asap_ninja', 'kedatangan', 'Langkah Bayangan', 800, 'Kapal merapat dalam letupan asap merah-hitam; rusuk pelindung tumbuh dari air.', 557),
     ('penghuni_ninja_bulan', 'penghuni', 'Penjaga Ninja Bulan', 900, 'Ninja berzirah hitam bertali merah, siaga di dek.', 558)
   ) as x(id, slot, name, price, info, sort)
 on conflict (id) do update set slot = excluded.slot, set_id = excluded.set_id, name = excluded.name, rarity = excluded.rarity,
@@ -72,7 +72,7 @@ $$;
 create or replace function game.kd_set_info(p_set text) returns text
 language sql immutable as $$
   select case p_set when 'drakula' then 'Malam Sang Bangsawan: bulan merah di balik kapal dan kawanan kelelawar yang sesekali melintas.'
-    when 'ninja_bulan' then 'Penjagaan Bangau Bulan: lingkar bulan perak di balik kepala bangau dan bulu-bulu yang berguguran.'
+    when 'ninja_bulan' then 'Penjagaan Bulan: lingkar bulan perak di balik kepala sang penjaga dan bulu-bulu yang berguguran.'
     else game.kd_set_info_dr(p_set) end
 $$;
 

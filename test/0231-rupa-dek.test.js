@@ -55,7 +55,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(nb.length === 9 && !nb.some(r => r.slot === 'layar') && new Set(nb.map(r => r.slot)).size === 9, 'sembilan slot tanpa layar');
   ok(nb.reduce((a, r) => a + r.price, 0) === 8700, 'total 8.700');
   ok(nb.every(r => gambar.includes('.' + r.id + ' = ')) && gambar.includes('.penghuni_kelinci_sulap = '), 'ninja dan kelinci punya gambar');
-  ok(['kelinci', 'ninja', 'bangau'].every(n => fs.existsSync(path.join(__dirname, '..', 'web', 'gambar', 'dek', n + '.webp'))), 'berkas gambar ninja ada');
+  ok(['kelinci', 'ninja', 'penjaga', 'sayap', 'rusukb', 'rusukd'].every(n => fs.existsSync(path.join(__dirname, '..', 'web', 'gambar', 'dek', n + '.webp'))), 'berkas gambar ninja ada');
   const tokoNinja = async U => (await U.call('api_kedai', ['daftar'])).kedai.items.filter(x => x.set === 'ninja_bulan' || x.id === 'penghuni_kelinci_sulap');
   ok((await tokoNinja(P)).length === 0 && /Belum dibuka/.test(await beli(P, nb[0].id) || '') && /Belum dibuka/.test(await beli(P, 'penghuni_kelinci_sulap') || ''), 'pemain biasa tidak bisa');
   ok((await tokoNinja(GM)).length === 10, 'penguji melihat ninja dan kelinci');

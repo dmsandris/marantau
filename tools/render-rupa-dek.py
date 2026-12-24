@@ -1,4 +1,4 @@
-# Tokoh dek 3D: Maung, Kelinci Pesulap, Tuan Bangsawan Malam, Penjaga Ninja Bulan, dan pelindung Bangau Bulan.
+# Tokoh dek 3D: Maung, Kelinci Pesulap, Tuan Bangsawan Malam, Penjaga Ninja Bulan, dan pelindung Penjaga Bulan (rusuk bilah, raksasa bertopeng, sayap bangau).
 # Desain orisinal, gaya render naga.
 # Butuh: pip install bpy numpy pillow. Pakai: python3 tools/render-maung.py [nama...]  -> web/gambar/dek/*.webp
 # UJI=1 hanya merender bingkai 0 ke /tmp/md.
@@ -348,68 +348,181 @@ def kelinci():
     if UJI: os.replace(os.path.join(OUT, 'kelinci_00.webp'), os.path.join(OUT, 'kelinci.webp'))
     else: _lembar_asli('kelinci', 12, 4, 90)
 
-# ---------------- Bangau Bulan raksasa (pelindung), menghadap penonton, 8 bingkai ----------------
-def bangau():
+# ---------------- Penjaga Bulan: raksasa bertudung bertopeng porselen + sayap bangau (digambar semi transparan) ----------------
+def _bahan_jaga():
+    M['perak'] = mat('pkJ', (0.55, 0.62, 0.82), 0.65, 0.28, pancar=(0.35, 0.45, 0.85), kuat=0.35, noda=False)
+    M['putih'] = mat('ptJ', (0.82, 0.86, 0.98), 0.1, 0.35, pancar=(0.6, 0.68, 1.0), kuat=0.5, noda=False)
+    M['gelap'] = mat('glJ', (0.014, 0.012, 0.035), 0.5, 0.34, pancar=(0.04, 0.03, 0.12), kuat=0.6, noda=False)
+    M['nila'] = mat('niJ', (0.045, 0.03, 0.11), 0.35, 0.4, pancar=(0.1, 0.05, 0.26), kuat=0.7, noda=False)
+    M['merah'] = mat('mrJ', (0.55, 0.008, 0.035), 0.2, 0.3, pancar=(1.0, 0.03, 0.1), kuat=1.3, noda=False)
+    M['mata'] = mat('mtJ', (1.0, 0.3, 0.35), 0, 0.3, pancar=(1.0, 0.18, 0.25), kuat=4.0)
+    M['topeng'] = mat('tpJ', (0.86, 0.86, 0.92), 0.05, 0.22, pancar=(0.55, 0.6, 0.85), kuat=0.22, noda=False)
+
+def _halo(nama, rgb, lebar, kuat):
+    """Pendar lembut di sekeliling siluet, dipanggang ke dalam gambar (HP tidak perlu memburamkan)."""
+    from PIL import Image, ImageFilter
+    berkas = os.path.join(OUT, nama + '.webp'); im = Image.open(berkas).convert('RGBA')
+    a = im.getchannel('A').filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(lebar)).point(lambda v: min(255, int(v * kuat)))
+    h = Image.new('RGBA', im.size, (*rgb, 0)); h.putalpha(a); h.alpha_composite(im)
+    h.save(berkas, quality=86, method=6)
+
+def _satu(nama, x0, x1, z0, z1, sampel):
+    latar(x0, x1, z0, z1, 3.0, nama + '_00', sampel=sampel)
+    os.replace(os.path.join(OUT, nama + '_00.webp'), os.path.join(OUT, nama + '.webp'))
+
+def penjaga():
+    global P
+    P = dict(tepi=[(0.75, 0.82, 1.0), (1.0, 0.1, 0.2), (0.55, 0.4, 1.0)], tanah=(0.12, 0.03, 0.12))
+    bersih(); _bahan_asli(); random.seed(11); _bahan_jaga()
+    def cincin_(prof, nama, seg=40, dari=0.0, sampai=math.tau, tebal=0.0):
+        rows = []
+        for q in mulus([Vector(p) for p in prof], 6):
+            z, rx, ry, yc = q
+            rows.append([(rx * math.sin(t), yc - ry * math.cos(t), z) for t in [dari + (sampai - dari) * k / seg for k in range(seg + (0 if sampai - dari >= math.tau else 1))]])
+        jala(rows, nama, tutup=sampai - dari >= math.tau, tebal=tebal)
+    # badan: jubah meruncing ke kabut di bawah
+    cincin_([(72, 16, 9, 44), (100, 24, 13, 44), (128, 31, 17, 44), (150, 42, 19, 44), (164, 30, 16, 44), (174, 11, 10, 42)], 'nila')
+    for sd in (-1, 1):                                                # kerah jubah berlapis
+        pipa([(sd * 3, 24, 112), (sd * 9, 23, 142), (sd * 15, 25, 166), (sd * 12, 30, 178)], [1.2, 2.4, 2.8, 0.8], 'perak', 16)
+        pipa([(sd * 7, 23, 112), (sd * 14, 22, 142), (sd * 21, 24, 164)], [0.5, 1.1, 0.6], 'merah', 16)
+    for k in range(3):                                                # bulan sabit di dada
+        z = 148 - k * 13; r = 17 - k * 3
+        pipa([(-r, 24, z + 5), (-r * 0.55, 22, z - 1), (0, 21, z - 3.4), (r * 0.55, 22, z - 1), (r, 24, z + 5)], [0.3, 2.0, 3.0, 2.0, 0.3], 'perak', 16)
+        bola((0, 19, z + 1.5), 2.2, 'merah')
+    # pelindung bahu: tiga bilah sabit bertumpuk
+    for sd in (-1, 1):
+        for k in range(3):
+            z = 170 - k * 10; x1 = 58 + k * 9
+            rows = []
+            for i in range(21):
+                u = i / 20
+                c = Vector((sd * (14 + (x1 - 14) * u), 30 - 4 * math.sin(math.pi * u) - k, z + 7 * math.sin(math.pi * u * 0.85) - 20 * u ** 2.2))
+                w = 12 * math.sin(math.pi * (u * 0.86 + 0.1)) ** 0.6 * (1 - 0.45 * u) + 0.3
+                rows.append([tuple(c + Vector((0, 0, w * 0.55))), tuple(c + Vector((0, -3.2, 0))), tuple(c - Vector((0, 0, w * 0.55)))])
+            jala(rows, 'nila' if k % 2 else 'gelap', tebal=0.8)
+            pipa([r[2] for r in rows[::2]], [0.5] + [1.25] * 9 + [0.2], 'perak', 12)
+            pipa([tuple(Vector(r[1]) + Vector((0, -0.8, -1.5))) for r in rows[::2]], [0.3] + [0.75] * 9 + [0.2], 'merah', 12)
+            bola(tuple(Vector(rows[-1][1]) + Vector((0, -1, 0))), 2.0, 'merah')
+    # leher, tudung, kepala
+    pipa([(0, 42, 168), (0, 38, 188)], [9, 8], 'nila', 8)
+    for z, r, n in ((184, 10.5, 'perak'), (178, 13.5, 'merah'), (172, 17, 'perak')):   # kalung bertingkat menutup leher
+        pipa([(-r, 30, z + 4), (-r * 0.55, 24, z - 1), (0, 22, z - 2.6), (r * 0.55, 24, z - 1), (r, 30, z + 4)], [0.3, 1.2, 1.7, 1.2, 0.3], n, 16)
+    cincin_([(180, 17, 16, 40), (192, 27, 23, 40), (208, 28, 24, 40), (222, 22, 21, 41), (232, 11, 13, 43), (236, 1, 2, 44)], 'nila', 36, math.radians(58), math.radians(302), tebal=1.4)
+    for sd in (-1, 1):                                                # tepi tudung
+        tp = [(sd * 14.5, 31, 180), (sd * 23, 27, 193), (sd * 23.8, 26, 209), (sd * 18.6, 29, 222), (sd * 9, 35, 232), (0, 40, 236)]
+        pipa(tp, [1.0, 1.7, 1.9, 1.7, 1.3, 1.0], 'perak', 18)
+        pipa([(x * 0.9, y - 1.5, z - 1.2) for x, y, z in tp], [0.4, 0.8, 0.9, 0.8, 0.6, 0.4], 'merah', 18)
+    bola((0, 38, 206), 15.5, 'gelap', (1.0, 0.95, 1.15))
+    # topeng porselen: wajah tenang, mata terpejam menyala tipis
+    rows = []
+    for i in range(29):
+        v = -1 + 2 * i / 28; z = 205 + v * 19
+        half = 14.2 * math.sqrt(max(0.0, 1 - v * v)) ** 0.9 * (1.0 if v > 0 else 1 - 0.48 * v * v)
+        rows.append([(half * s_, 22.5 - 8.0 * math.cos(s_ * 1.35) * math.sqrt(max(0.05, 1 - v * v * 0.8)), z) for s_ in [-1 + 2 * k / 24 for k in range(25)]])
+    jala(rows, 'topeng', tebal=0.8)
+    def depan(x, z):                                                  # y permukaan topeng
+        v = max(-0.98, min(0.98, (z - 205) / 19)); half = 14.2 * math.sqrt(1 - v * v) ** 0.9 * (1.0 if v > 0 else 1 - 0.48 * v * v)
+        return 22.5 - 8.0 * math.cos(max(-1, min(1, x / half)) * 1.35) * math.sqrt(max(0.05, 1 - v * v * 0.8)) - 0.9
+    def garis(pts, r, nama): pipa([(x, depan(x, z), z) for x, z in pts], r, nama, 14)
+    for sd in (-1, 1):
+        garis([(sd * 3.0, 207.6), (sd * 6.4, 206.2), (sd * 10.6, 209.4)], [0.35, 1.05, 0.25], 'mata')          # mata
+        garis([(sd * 2.4, 211.4), (sd * 6.4, 212.0), (sd * 11.2, 214.6)], [0.3, 0.55, 0.15], 'gelap')          # alis
+        garis([(sd * 10.8, 204), (sd * 8.4, 198), (sd * 4.6, 193.5)], [0.15, 0.8, 0.15], 'merah')              # guratan pipi
+    garis([(-3.2, 195.4), (0, 194.6), (3.2, 195.4)], [0.15, 0.6, 0.15], 'merah')                               # bibir
+    garis([(0, 216), (0, 209), (0, 200)], [0.9, 0.55, 0.15], 'merah')
+    bola((0, depan(0, 218) - 0.6, 218), 2.3, 'merah')
+    # mahkota bulan sabit
+    pipa([(-19, 20, 245), (-16, 16, 231), (-8, 14, 222.5), (0, 13.5, 220.5), (8, 14, 222.5), (16, 16, 231), (19, 20, 245)], [0.2, 1.7, 3.0, 3.4, 3.0, 1.7, 0.2], 'perak', 18)
+    pipa([(-15, 14, 232), (-7, 12, 224.5), (0, 11.5, 223.2), (7, 12, 224.5), (15, 14, 232)], [0.2, 0.7, 0.8, 0.7, 0.2], 'putih', 18)
+    # rambut perak panjang berkibar
+    for sd in (-1, 1):
+        for i in range(7):
+            x = 13 + i * 1.6
+            pipa([(sd * x * 0.8, 30, 214 - i * 2), (sd * (x + 7 + i), 30, 192 - i * 3), (sd * (x + 5 + i * 3.4), 31, 166 - i * 4), (sd * (x + 17 + i * 4.4), 32, 140 - i * 2)], [1.6, 2.0, 1.3, 0.05], 'putih' if i % 3 == 0 else 'perak', 16)
+    _satu('penjaga', -84, 84, 68, 250, 36)
+    from PIL import Image, ImageChops      # bagian bawah jubah luruh menjadi kabut
+    berkas = os.path.join(OUT, 'penjaga.webp'); im = Image.open(berkas).convert('RGBA')
+    g = Image.new('L', (1, im.height))
+    for y in range(im.height):
+        z = 250 - (y + 0.5) / 3.0
+        t = max(0.0, min(1.0, (z - 76) / 62.0)); g.putpixel((0, y), int(255 * t * t * (3 - 2 * t)))
+    im.putalpha(ImageChops.multiply(im.getchannel('A'), g.resize(im.size))); im.save(berkas, quality=92, method=6)
+    _halo('penjaga', (150, 40, 110), 6, 0.85)
+
+def sayap():
     global P
     P = dict(tepi=[(0.8, 0.88, 1.0), (1.0, 0.12, 0.18), (0.65, 0.75, 1.0)], tanah=(0.1, 0.04, 0.08))
-    for f in range(1 if UJI else 8):
-        bersih(); _bahan_asli(); random.seed(6)
-        M['perak'] = mat('pkB', (0.5, 0.56, 0.7), 0.55, 0.32, pancar=(0.35, 0.45, 0.7), kuat=0.3, noda=False)
-        M['putih'] = mat('ptB', (0.78, 0.8, 0.9), 0.1, 0.55, pancar=(0.55, 0.62, 0.85), kuat=0.28, noda=False)
-        M['gelap'] = mat('glB', (0.018, 0.016, 0.028), 0.45, 0.35, pancar=(0.05, 0.04, 0.09), kuat=0.3, noda=False)
-        M['merah'] = mat('mrB', (0.5, 0.008, 0.03), 0.2, 0.35, pancar=(0.9, 0.02, 0.07), kuat=0.6, noda=False)
-        M['mata'] = mat('mtB', (1.0, 0.35, 0.4), 0, 0.3, pancar=(1.0, 0.25, 0.3), kuat=3.0)
-        fz = f / 8 * math.tau; kep = math.sin(fz)
-        # badan dan leher
-        bola((0, 4, 62), 24, 'putih', (0.9, 0.85, 1.35))
-        pipa([(0, 0, 86), (-7, -4, 104), (-9, -8, 122), (-1, -12, 138), (3, -15, 147)], [11.5, 7.6, 5.6, 5.0, 5.4], 'putih', 20)
-        pipa([(-6.5, -10.5, 108), (-8, -14, 122), (-1.5, -17, 137)], [2.6, 3.0, 2.2], 'gelap', 14)
-        bola((5, -17, 150), 8.4, 'putih', (1.15, 0.95, 0.92))
-        bola((3, -18.5, 156), 5.4, 'merah', (1.25, 0.9, 0.55))        # mahkota merah
-        pipa([(10, -21, 149), (24, -27, 141), (37, -31, 130)], [3.4, 1.9, 0.4], 'perak', 14)
-        for x in (3.0, 11.0):
-            bola((x, -25.0, 151.5), 1.35, 'mata', (1.3, 0.6, 0.6))
-        pipa([(-1, -24.5, 154), (5, -25.5, 153.4), (13, -24, 153)], [0.5, 1.0, 0.3], 'gelap', 8)
-        for i, (dx, pj) in enumerate([(-6, 22), (-3, 27), (-8, 18)]):  # jambul
-            pipa([(0, -13, 155 + i), (dx - 6, -10, 162 + i * 2), (dx - pj * 0.7, -6, 154 + i * 5)], [1.2, 0.9, 0.1], 'perak', 10)
-        # zirah dada bertali merah
-        for k in range(4):
-            z = 78 - k * 11; w = 15.5 - abs(k - 1) * 1.6
-            pipa([(-w, -13, z + 3), (-w * 0.5, -19 - k * 0.3, z - 0.5), (0, -21, z - 3), (w * 0.5, -19 - k * 0.3, z - 0.5), (w, -13, z + 3)], [2.4, 3.4, 3.8, 3.4, 2.4], 'gelap' if k % 2 else 'perak', 14)
-            pipa([(-w, -14, z - 0.6), (0, -23.5, z - 6.8), (w, -14, z - 0.6)], [0.7, 0.9, 0.7], 'merah', 14)
-        kerucut((0, -22, 84), (0, -26, 84), 5.2, 4.6, 'perak', 24); bola((0, -27, 84), 2.6, 'merah')
-        # ekor
-        for i in range(9):
-            a = (i - 4) * 0.19
-            bulu((a * 20, 10, 42), (math.sin(a), 0, -math.cos(a)), 62 - abs(i - 4) * 4, 13, 'gelap' if i % 2 else 'perak', lengkung=a * 0.12)
-        # sayap: mengembang lalu melengkung turun memeluk kapal
-        def tepi(sd, u):
-            kunci = [Vector((14, 6, 82)), Vector((46, 8, 118)), Vector((92, 6, 132)), Vector((132, -4, 108)), Vector((150, -18, 62)), Vector((138, -30, 26))]
-            i = min(len(kunci) - 2, int(u * (len(kunci) - 1))); s = u * (len(kunci) - 1) - i
-            p0, p1, p2, p3 = kunci[max(0, i - 1)], kunci[i], kunci[i + 1], kunci[min(len(kunci) - 1, i + 2)]
-            p = 0.5 * ((2 * p1) + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s)
-            return Vector((p.x * sd, p.y, p.z + kep * 9 * u * u + math.sin(fz - u * 2.2) * 3 * u))
+    bersih(); _bahan_asli(); random.seed(6); _bahan_jaga()
+    kunci = [Vector((14, 6, 82)), Vector((42, 8, 122)), Vector((88, 6, 148)), Vector((134, 0, 150)), Vector((170, -6, 134)), Vector((192, -10, 104))]
+    def tepi(u):
+        i = min(len(kunci) - 2, int(u * (len(kunci) - 1))); s = u * (len(kunci) - 1) - i
+        p0, p1, p2, p3 = kunci[max(0, i - 1)], kunci[i], kunci[i + 1], kunci[min(len(kunci) - 1, i + 2)]
+        return 0.5 * ((2 * p1) + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s)
+    pipa([tuple(tepi(u)) for u in (0, 0.2, 0.4, 0.6, 0.8, 1.0)], [8.5, 7.0, 5.6, 4.2, 2.8, 0.8], 'perak', 18)
+    pipa([tuple(tepi(u) + Vector((0, -7.5, -2))) for u in (0.04, 0.2, 0.4, 0.6, 0.8, 0.96)], [0.8, 1.2, 1.1, 0.9, 0.7, 0.3], 'merah', 18)
+    for i in range(30):                                               # bulu panjang berujung gelap
+        u = (i + 0.5) / 30
+        p = tepi(u)
+        arah = Vector((0.04 + 0.62 * u, 0, -1 + 0.34 * u)).normalized()
+        pj = 20 + 46 * math.sin(min(1.0, u * 0.9 + 0.08) * math.pi * 0.7)
+        bulu(tuple(p + Vector((0, 4, 0))), tuple(arah), pj, 9.5, 'nila', lengkung=-0.12)
+        bulu(tuple(p + Vector((0, 1.6, 0))), tuple(arah), pj * 0.72, 9.0, 'perak', lengkung=-0.12)
+        bulu(tuple(p + Vector((0, -1.0, 0))), tuple(arah), pj * 0.4, 8.6, 'putih', lengkung=-0.12)
+        if i % 3 == 1: bola(tuple(p + arah * (pj * 0.74) + Vector((0, -0.5, 0))), 1.3, 'merah')
+    _satu('sayap', -4, 224, 26, 170, 30)
+    _halo('sayap', (120, 70, 190), 5, 0.7)
+
+# ---------------- Rusuk Bulan: kurungan pelindung dari bilah perak bertali merah (lapis belakang + depan) ----------------
+# Lengkung tiap rusuk ditulis ulang di KedaiRupa.html (nbRusuk) untuk cahaya yang berjalan; ubah di kedua tempat.
+RUSUK = [(112, 84), (94, 108), (73, 124), (51, 126), (29, 112)]      # (tinggi pangkal, lebar)
+def titik_rusuk(sd, h, W, u):
+    th = u * math.pi * 0.86
+    return Vector((sd * (4 + W * max(0.0, math.sin(th)) ** 0.8), 30 * math.cos(th), h + 12 * math.sin(math.pi * min(1.0, u * 1.5)) - 34 * u ** 1.7))
+
+def rusuk():
+    global P
+    P = dict(tepi=[(0.8, 0.9, 1.0), (1.0, 0.1, 0.16), (0.6, 0.72, 1.0)], tanah=(0.1, 0.05, 0.1))
+    for nama, depan in (('rusukb', False), ('rusukd', True)):
+        bersih(); _bahan_asli(); random.seed(3)
+        M['perak'] = mat('pkR', (0.16, 0.002, 0.025), 0.4, 0.28, pancar=(0.5, 0.004, 0.07), kuat=0.75, noda=False)     # bilah energi merah tua
+        M['putih'] = mat('ptR', (0.6, 0.66, 0.85), 0.8, 0.22, pancar=(0.45, 0.55, 0.9), kuat=0.45, noda=False)          # tepi perak tipis
+        M['gelap'] = mat('glR', (0.006, 0.004, 0.012), 0.6, 0.3, pancar=(0.02, 0.0, 0.03), kuat=0.3, noda=False)
+        M['merah'] = mat('mrR', (0.8, 0.01, 0.05), 0.1, 0.3, pancar=(1.0, 0.012, 0.06), kuat=1.5, noda=False)            # urat nyala
+        M['tulang'] = mat('tlR', (0.5, 0.56, 0.78), 0.7, 0.24, pancar=(0.3, 0.36, 0.7), kuat=0.35, noda=False)
         for sd in (-1, 1):
-            pipa([tuple(tepi(sd, u)) for u in (0, 0.2, 0.4, 0.6, 0.8, 1.0)], [8.5, 7.0, 5.6, 4.2, 2.8, 0.8], 'perak', 18)
-            pipa([tuple(tepi(sd, u) + Vector((0, -7.5, -2))) for u in (0.04, 0.2, 0.4, 0.6, 0.8, 0.96)], [0.8, 1.2, 1.1, 0.9, 0.7, 0.3], 'merah', 18)
-            N = 30
-            for i in range(N):                                        # bulu panjang berujung gelap
-                u = (i + 0.5) / N
-                p = tepi(sd, u)
-                arah = Vector((sd * (0.02 + 0.55 * math.sin(u * math.pi * 0.85)) - sd * 0.85 * max(0, u - 0.68) * 2.2, 0, -1 + 0.15 * u)).normalized()
-                pj = 26 + 46 * math.sin(min(1.0, u * 1.15 + 0.1) * math.pi * 0.82)
-                lk = -sd * 0.16 * (1 if arah.x * sd > 0 else -0.3)
-                bulu(tuple(p + Vector((0, 4, 0))), tuple(arah), pj, 9.5, 'gelap', lengkung=lk)
-                bulu(tuple(p + Vector((0, 1.6, 0))), tuple(arah), pj * 0.72, 9.0, 'perak', lengkung=lk)
-                bulu(tuple(p + Vector((0, -1.0, 0))), tuple(arah), pj * 0.4, 8.6, 'putih', lengkung=lk)
-                if i % 3 == 1: bola(tuple(p + arah * (pj * 0.74) + Vector((0, -0.5, 0))), 1.3, 'merah')
-        latar(-196, 196, -46, 186, 3.0, 'bangau_%02d' % f, sampel=28)
-    if UJI: os.replace(os.path.join(OUT, 'bangau_00.webp'), os.path.join(OUT, 'bangau.webp'))
-    else:
-        _lembar_asli('bangau', 8, 4, 90)
-        from PIL import Image      # digambar semi transparan: cukup 55% ukuran render
-        berkas = os.path.join(OUT, 'bangau.webp'); im = Image.open(berkas).convert('RGBA')
-        im.resize((round(im.width * 0.55 / 4) * 4, round(im.height * 0.55 / 2) * 2), Image.LANCZOS).save(berkas, quality=80, method=6)
+            for k, (h, W) in enumerate(RUSUK):
+                us = [i / 60 for i in range(61)]
+                us = [u for u in us if (titik_rusuk(sd, h, W, u).y < 1.0) == depan]
+                if len(us) < 3: continue
+                lebar = lambda u: 8.4 * max(0.0, math.sin(math.pi * (u * 0.9 + 0.08))) ** 0.55 * (1 - 0.35 * u) + 0.35
+                rows = []
+                for u in us:
+                    c = titik_rusuk(sd, h, W, u); d = titik_rusuk(sd, h, W, min(1, u + 0.01)) - titik_rusuk(sd, h, W, max(0, u - 0.01))
+                    n = Vector((-d.z, 0, d.x)).normalized()
+                    if n.z < 0: n = -n                                   # n = sisi atas bilah
+                    w = lebar(u)
+                    rows.append([c + n * w * 0.62, c + Vector((0, -w * 0.32, 0)), c - n * w * 0.5])
+                jala([[tuple(p) for p in r] for r in rows], 'perak', tebal=0.7)
+                pipa([tuple(r[0]) for r in rows[::3]] + [tuple(rows[-1][0])], [0.7 + 0.2 * lebar(u) for u in us[::3]] + [0.3], 'gelap', 10)
+                pipa([tuple(r[2] + Vector((0, -0.6, 0))) for r in rows[::3]] + [tuple(rows[-1][2])], [0.25 + 0.04 * lebar(u) for u in us[::3]] + [0.15], 'putih', 10)
+                pipa([tuple(r[1] + Vector((0, -0.7, 0.2))) for r in rows[::3]] + [tuple(rows[-1][1])], [0.55] * len(us[::3]) + [0.2], 'merah', 10)
+                for i in range(6, len(rows) - 3, 7):                     # ikatan zirah
+                    a, b_, c_ = rows[i]
+                    pipa([tuple(a + Vector((0, -0.8, 0))), tuple(b_ + Vector((0, -1.2, 0))), tuple(c_ + Vector((0, -0.8, 0)))], [0.7, 0.9, 0.7], 'gelap', 8)
+                    bola(tuple(b_ + Vector((0, -2.0, 0))), 0.75, 'putih')
+                if depan:                                                # ujung: manik merah berumbai
+                    t_ = titik_rusuk(sd, h, W, 1.0)
+                    bola(tuple(t_), 2.3, 'tulang'); bola(tuple(t_ + Vector((0, -2.0, 0))), 1.2, 'merah')
+        if not depan:                                                    # tulang belakang: susunan bulan sabit
+            for i in range(9):
+                z = 8 + i * 13.0; r = 8.6 - i * 0.28
+                pipa([(-r, 30, z + 5), (-r * 0.55, 29, z - 0.6), (0, 28, z - 2.6), (r * 0.55, 29, z - 0.6), (r, 30, z + 5)], [0.4, 2.4, 3.1, 2.4, 0.4], 'tulang', 12)
+                bola((0, 26, z + 2.4), 2.3, 'merah'); bola((0, 26.5, z + 7.2), 1.2, 'putih')
+        _satu(nama, -160, 160, -22, 138, 40)
+        from PIL import Image, ImageEnhance      # merah lebih pekat
+        berkas = os.path.join(OUT, nama + '.webp'); im = Image.open(berkas).convert('RGBA'); a = im.getchannel('A')
+        rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.35)).enhance(1.12); rgb.putalpha(a); rgb.save(berkas, quality=92, method=6)
+        _halo(nama, (185, 8, 46), 8, 1.05)
 
 # ---------------- Penjaga Ninja Bulan: zirah hitam bertali merah, syal berkibar, 8 bingkai ----------------
 def ninja():
@@ -493,6 +606,6 @@ def ninja():
     else: _lembar_asli('ninja', 8, 4, 88)
 
 os.makedirs(OUT, exist_ok=True)
-SEMUA = {'maung': maung, 'bangsawan': bangsawan, 'kelinci': kelinci, 'bangau': bangau, 'ninja': ninja}
+SEMUA = {'maung': maung, 'bangsawan': bangsawan, 'kelinci': kelinci, 'penjaga': penjaga, 'sayap': sayap, 'rusuk': rusuk, 'ninja': ninja}
 for n in (sys.argv[1:] or list(SEMUA)):
     SEMUA[n]()
