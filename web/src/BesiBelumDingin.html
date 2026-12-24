@@ -1,0 +1,276 @@
+<style>
+  /* ================= Quest "Besi yang Belum Dingin" (0230) ================= */
+  .bd-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
+  .bd-box { padding: 12px; border-radius: 12px; font: 400 14px/1.5 Georgia, serif; color: #3a2a18; overflow-wrap: anywhere;
+    background: linear-gradient(180deg, rgba(255,250,238,.9), rgba(244,232,206,.9)); border: 1px solid rgba(90,60,30,.35); }
+  .bd-box > b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
+  .bd-box small { display: block; margin-top: 4px; opacity: .75; }
+  .bd-aksi { display: flex; justify-content: flex-end; }
+  .bd-daftar { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .bd-daftar li { display: flex; justify-content: space-between; gap: 8px; }
+  .bd-daftar li span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bd-daftar li.aku { font-weight: 700; }
+</style>
+<script>
+/* =====================================================================
+ * Quest "Besi yang Belum Dingin" (server: 0230-besi-belum-dingin.sql, api_besi)
+ *   state.besi = { fase: tunggu|buka|hasil, gosip, akses, mulai, tutup, akhir, coba, sisa, riwayat[], uji,
+ *                  setor?/butuh?/punya? (di Sunda, belum bisa ke FreeYork), papan?/cepat?/hadiah? (fase hasil) }
+ *   Tempa memakai MTGames4 'tempa' mode catat: skor dihitung ulang server dari catatan ketukan.
+ *   Harus di-include SESUDAH semua modul yang membungkus npc_ / rumors_.
+ * ===================================================================== */
+var BESI = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+
+  var GOSIP = 'Tungku FreeYork menyala sejak subuh, mereka butuh bantuan untuk persiapan perang!';
+  var GOSIP_SUNDA = ' Yang belum tahu jalan ke sana, titipkan besi di galangan Sunda Empire.';
+
+  function m_() {
+    var m = window.state && state.besi;
+    return m && Date.now() < Number(m.akhir) ? m : null;
+  }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return String(state.username || ''); } catch (e) { return ''; } }
+  function aman(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // Tassyaaa memanjangkan vokal; teks di dalam «» dibiarkan supaya jam dan angka tetap jelas
+  function tassy(t) { try { if (window.TS && TS.tassy) return TS.tassy(t); } catch (e) { } return String(t).replace(/[«»]/g, ''); }
+  function wajah(ap) { try { return MTFace.svg(ap, { bgColors: ['#6a3a1a', '#1a0c04'] }); } catch (e) { return ''; } }
+  function tokoh() {
+    var ap = null; try { ap = MTFace.npc('tassyaaa-freeyork-tempa', 'tukang', 1); ap.age = 0.5; ap.outfit = 'apron'; ap.head = 'ikat'; ap.facial = 0; } catch (e) { }
+    return { nama: 'Tassyaaa', gelar: 'Pandai besi FreeYork', wajah: wajah(ap) };
+  }
+  function tukang() {
+    var n = null; try { n = npc_('tukang'); } catch (e) { }
+    return n ? { nama: n.name, gelar: 'Tukang kapal Sunda Empire', wajah: n.svg || wajah(n.ap) } : { nama: 'Tukang kapal', gelar: 'Sunda Empire', wajah: '' };
+  }
+  var memo = {};
+  function baca(k) { try { return localStorage.getItem(k) || memo[k] || ''; } catch (e) { return memo[k] || ''; } }
+  function tulis(k, v) { memo[k] = v; try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { } }
+  // "pukul 10.00" atau "besok pukul 10.00" (jam WIB)
+  function kapan(ms) {
+    var z = 'Asia/Jakarta', hari = function (t) { return new Date(t).toLocaleDateString('en-CA', { timeZone: z }); };
+    return (hari(Number(ms)) > hari(Date.now()) ? 'besok ' : '') + 'pukul ' + new Date(Number(ms)).toLocaleTimeString('id-ID', { timeZone: z, hour: '2-digit', minute: '2-digit' });
+  }
+  function dtk(tik) { return (Number(tik) / 100).toFixed(2).replace('.', ',') + ' dtk'; }
+  function mutu(s) { return s >= 90 ? 'Sempurna' : s >= 70 ? 'Baik' : s >= 50 ? 'Kasar' : 'Retak'; }
+  function buka(m) { return m.uji || (m.fase === 'buka' && Date.now() < Number(m.tutup)); }
+  function bisaTempa(m) { return buka(m) && (m.uji || m.sisa > 0); }
+
+  /* ---------- gosip lapau ---------- */
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') {
+    window.rumors_ = function () {
+      var out = origRumors.apply(this, arguments) || [], m = m_();
+      if (m && m.gosip && Date.now() < Number(m.tutup)) out.unshift(GOSIP + (m.akses ? '' : GOSIP_SUNDA));
+      return out;
+    };
+  }
+
+  /* ---------- server ---------- */
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  var sedang = false;
+  function call(args, ok, gagal) {
+    if (sedang) return false; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {};
+      if (window.state) state.besi = r.besi || null;
+      if (r.keping != null && window.HR && HR.st()) { HR.st().keping = r.keping; try { HR.bumpKeping && HR.bumpKeping(); } catch (e) { } }
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { }
+      try { ok(r); } catch (e) { console.warn('[BESI]', e); }
+    }).withFailureHandler(function (e) {
+      sedang = false;
+      var msg = (e && e.message) || String(e);
+      if (gagal) { gagal(msg); return; }
+      showToast(msg, 'error'); segar();
+    }).api_besi.apply(null, args);
+    return true;
+  }
+
+  /* ---------- kartu ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.bd-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.npc') || c.querySelector('.ph'), w = document.createElement('div'); w.className = 'bd-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function wadahKartu() {
+    currentPanel = null; setModal_(panelHeader_('hammer', 'Tungku FreeYork', (state.city && state.city.Name) || ''));
+    var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; }
+    document.getElementById('modalOverlay').classList.add('open');
+    return host();
+  }
+  function selesaiKartu() {
+    segar();
+    try { if (modalTerbuka() && !S5Kartu.aktif() && !currentPanel) closeModal(); } catch (e) { }
+  }
+  function kartu(id, siapa, halaman, aksi) {
+    S5Kartu.lupa(id);
+    S5Kartu.buka({ id: id, host: wadahKartu(), tokoh: siapa, halaman: halaman, tutup: true, aksi: aksi, onTutup: selesaiKartu });
+  }
+
+  /* ---------- tempa ---------- */
+  var OPTS = {
+    kicker: 'FreeYork &middot; Dok Legenda', title: 'Besi yang Belum Dingin', catat: true, tutupBtn: 'Tinggalkan', cardTitle: 'Mutu pengait', okBtn: 'Serahkan pengait', failBtn: 'Serahkan apa adanya',
+    grades: { sempurna: ['Sempurna', '"…Kakekku akan cemburu."'], baik: ['Baik', '"Bagus. Ini akan tahan di utara."'], kasar: ['Kasar', '"Bisa dipakai. Jangan bangga dulu."'], retak: ['Retak', '"Besi tidak berbohong. Tanganmu terburu-buru."'] }
+  };
+  var main = false;
+  function kunciKirim() { return 'mt_bd_kirim:' + uname(); }
+  function aksiTempa(label) { return { label: label || 'Ambil palu', fn: mulai }; }
+  function mulai() {
+    if (main) return;
+    if (!window.MTGames4 || !MTGames4.TEMPA_INTI) { showToast('Tungkunya belum siap. Muat ulang game, Kapten.', 'error'); return; }
+    main = true;
+    var jalan = call(['mulai'], function (r) {
+      closeModal();
+      var ke = r.hasil.ke;
+      MTGames4.open('tempa', Object.assign({}, OPTS), function (res) {
+        main = false;
+        if (!res || res.cancelled || !res.log) { showToast('Besi yang ditinggal tetap terhitung, Kapten.', 'info'); segar(); return; }
+        tulis(kunciKirim(), JSON.stringify({ ke: ke, log: res.log, n: 0 }));
+        kirim();
+      });
+    }, function (msg) { main = false; showToast(msg, 'error'); segar(); if (modalTerbuka() && !currentPanel) closeModal(); });
+    if (!jalan) main = false;
+  }
+  // catatan disimpan dulu di perangkat: bila jaringan putus, dikirim ulang sendiri
+  function kirim() {
+    var p = null; try { p = JSON.parse(baca(kunciKirim()) || 'null'); } catch (e) { }
+    if (!p || main) return false;
+    return call(['selesai', String(p.ke), p.log], function (r) {
+      tulis(kunciKirim(), ''); kartuMutu(r.hasil);
+    }, function (msg) {
+      p.n = (p.n || 0) + 1;
+      if (p.n >= 6 || /tidak sah|tidak tercatat|sudah ditutup/i.test(msg)) { tulis(kunciKirim(), ''); showToast(msg, 'error'); segar(); return; }
+      tulis(kunciKirim(), JSON.stringify(p));
+      if (p.n === 1) showToast('Catatan tempaan belum terkirim. Dicoba lagi sebentar lagi.', 'error');
+      setTimeout(kirim, 4000);
+    });
+  }
+  function kartuMutu(h) {
+    var m = m_(); if (!h) return segar();
+    var lagi = m && bisaTempa(m);
+    var hal = ['<p>Mutu pengaitmu <b>' + h.skor + '</b> (' + mutu(h.skor) + '), ditempa dalam <b>' + dtk(h.tik) + '</b>.</p>' +
+      '<p>' + tassy(lagi ? (m.uji ? '"Kucatat sebagai latihan."' : '"Kucatat. Batangmu tinggal <b>«' + m.sisa + '»</b>."') : '"Kucatat. Batangmu habis."') + '</p>'];
+    if (!lagi) hal.push('<p>' + tassy('"Siapa yang terbaik, kubuka <b>«' + (m ? kapan(m.tutup) : 'pukul 17.30') + ' WIB»</b>."') + '</p>');
+    kartu('bd-mutu-' + h.ke + '-' + h.tik, tokoh(), hal, lagi ? aksiTempa('Tempa lagi') : null);
+  }
+  function kartuTungku(m) {
+    var hal = baca('mt_bd_temu:' + uname()) || (m.riwayat || []).length ? ['<p>' + tassy('"Kembali juga. Besimu masih ada."') + '</p>'] : [
+      '<p>' + tassy('"Datang juga. Perang butuh pengait, dan tanganku cuma dua."') + '</p>',
+      '<p>' + tassy('"Ini <b>«' + m.coba + '»</b> batang besi. Yang kau tinggal di tungku tetap terhitung."') + '</p>',
+      '<p>' + tassy('"Mutunya kucatat. Yang terbaik kubuka <b>«' + kapan(m.tutup) + ' WIB»</b>."') + '</p>'];
+    tulis('mt_bd_temu:' + uname(), '1');
+    kartu('bd-tungku', tokoh(), hal, aksiTempa());
+  }
+  function kartuTunggu(m) {
+    kartu('bd-tunggu', tokoh(), ['<p>' + tassy('"Tungkunya belum panas. Kembalilah <b>«' + kapan(m.mulai) + ' WIB»</b>."') + '</p>']);
+  }
+
+  /* ---------- hasil ---------- */
+  function daftarHtml(p) {
+    return '<ol class="bd-daftar">' + p.map(function (x) {
+      return '<li' + (x.aku ? ' class="aku"' : '') + '><span>' + x.r + '. ' + aman(x.n) + '</span><span>' + x.s + ' &middot; ' + dtk(x.t) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  function hasilHtml(m) {
+    var p = m.papan || [];
+    return '<div class="bd-box"><b>Catatan tungku</b>' + (p.length ? daftarHtml(p) : 'Tak ada pengait yang layak dicatat.') +
+      (m.cepat ? '<small>Palu tercepat: ' + aman(m.cepat.n) + ', ' + dtk(m.cepat.t) + '</small>' : '') + '</div>';
+  }
+  function kartuHasil(m) {
+    var p = m.papan || [], aku = p.filter(function (x) { return x.aku; })[0];
+    tulis('mt_bd_hasil:' + uname(), '1');
+    var hal = ['<p>' + tassy('"Tungku sudah kupadamkan. Ini catatannya."') + '</p>' + (p.length ? daftarHtml(p.slice(0, 3)) : '<p>Tak ada pengait yang layak dicatat.</p>')];
+    if (m.cepat || aku) hal.push('<p>' + (m.cepat ? 'Palu tercepat: <b>' + aman(m.cepat.n) + '</b>, ' + dtk(m.cepat.t) + '. ' : '') + (aku ? 'Pengaitmu di urutan <b>' + aku.r + '</b>.' : '') + '</p>' +
+      (m.hadiah > 0 ? '<p>' + tassy('"Ambil bagianmu."') + ' <b>+' + Number(m.hadiah).toLocaleString('id-ID') + ' Keping Rantau</b></p>' : ''));
+    kartu('bd-hasil', tokoh(), hal);
+  }
+
+  /* ---------- panel Misi & Galangan FreeYork, Galangan Sunda ---------- */
+  function riwayatHtml(m) {
+    var r = (m.riwayat || []).filter(function (x) { return m.uji || x.ke > 0; });
+    if (!r.length) return '';
+    return '<ol class="bd-daftar">' + r.map(function (x) {
+      return '<li><span>Batang ' + (x.ke || 'uji') + '</span><span>' + (x.skor == null ? 'ditinggal' : x.skor + ' &middot; ' + dtk(x.tik)) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  function tombol(w, label, fn, mati) {
+    var d = document.createElement('div'); d.className = 'bd-aksi';
+    d.innerHTML = '<button class="btn btn-gold" type="button"' + (mati ? ' disabled' : '') + '>' + label + '</button>';
+    w.appendChild(d);
+    d.querySelector('button').addEventListener('click', function () { this.disabled = true; fn(); });
+  }
+  function dekorTungku(m) {
+    var w = host(); if (!w) return;
+    if (m.fase === 'hasil') { w.innerHTML = hasilHtml(m); return; }
+    var isi = !buka(m) ? 'Tungkunya belum panas. Kembalilah ' + kapan(m.mulai) + ' WIB, Kapten.'
+      : m.uji ? 'Tempa uji GM: tidak dihitung, boleh berulang.'
+        : m.sisa > 0 ? 'Batang besi tersisa: <strong>' + m.sisa + '</strong> dari ' + m.coba + '.' : 'Batang besimu habis. Hasil dibuka ' + kapan(m.tutup) + ' WIB.';
+    w.innerHTML = '<div class="bd-box"><b>Besi yang Belum Dingin</b>' + isi + riwayatHtml(m) +
+      '<small>Mutu tertinggi: 1.200 / 800 / 500 Keping Rantau. Mutu teratas dan palu tercepat masing-masing tambahan 1.000.</small></div>';
+    if (bisaTempa(m)) tombol(w, m.uji || !(m.riwayat || []).length ? 'Ambil palu' : 'Tempa lagi', mulai);
+  }
+  function dekorSunda(m) {
+    if (m.akses || m.setor == null || m.fase === 'hasil' || Date.now() >= Number(m.tutup)) return;
+    var w = host(); if (!w) return;
+    var terbuka = m.fase === 'buka';
+    w.innerHTML = '<div class="bd-box"><b>Besi untuk FreeYork</b>' + (m.setor ? 'Besimu sudah dalam perjalanan ke tungku.'
+      : !terbuka ? 'Kapal pengangkut belum merapat. Kembalilah ' + kapan(m.mulai) + ' WIB, Kapten.'
+        : 'Tungku di timur kehabisan bahan. Titipkan <strong>' + m.butuh + ' Besi</strong> di sini.<small>Di palka ' + Number(m.punya) + '</small>') + '</div>';
+    if (terbuka && !m.setor) tombol(w, 'Titipkan ' + m.butuh + ' Besi', setor, Number(m.punya) < m.butuh);
+  }
+  function setor() {
+    var siapa = tukang();
+    call(['setor'], function (r) {
+      kartu('bd-setor', siapa, ['<p>"' + r.hasil.jumlah + ' batang, pas. Malam nanti sudah jadi pengait di FreeYork. Namamu kucatat, Kapten."</p>']);
+      showToast('+' + r.hasil.keping + ' Keping Rantau', 'info');
+    });
+  }
+  function dekor(panel) {
+    var m = m_(); if (!m || !docked()) return;
+    if (cid() === 'freeyork' && (panel === 'tasks' || panel === 'ship' || panel === 'bengkel')) dekorTungku(m);
+    else if (cid() === 'sunda_empire' && panel === 'ship') dekorSunda(m);
+  }
+  wrap_('setModal_', function () { try { dekor(currentPanel); } catch (e) { console.warn('[BESI]', e); } });
+  // panel Misi yang diganti modul lain, dan pintu Bengkel Tassyaaa, tidak lewat jalur di atas
+  wrap_('openPanel', function (args) { try { if (args[0] === 'tasks' || args[0] === 'bengkel') dekor(args[0]); } catch (e) { console.warn('[BESI]', e); } });
+
+  /* ---------- otomatis ---------- */
+  var disapa = {}, timer = null;
+  function sibuk() {
+    if (main || sedang || modalTerbuka() || document.querySelector('.qt-cine, .pr-cine') || S5Kartu.aktif()) return true;
+    try { if (window.MTGames4 && MTGames4.isOpen()) return true; } catch (e) { }
+    try { if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() {
+    var m = m_(); if (!m || !docked()) return;
+    var di = cid() === 'freeyork', u = uname();
+    if (!di) { delete disapa['tunggu' + u]; delete disapa['tungku' + u]; }   // tiap datang lagi, Tassyaaa menyapa lagi
+    if (sibuk()) return;
+    if (baca(kunciKirim())) { kirim(); return; }
+    if (m.fase === 'hasil') {
+      var ikut = (m.riwayat || []).some(function (x) { return x.ke > 0; });
+      if ((ikut || di) && m.papan && !baca('mt_bd_hasil:' + u)) kartuHasil(m);
+      return;
+    }
+    if (!di) return;
+    if (bisaTempa(m)) { if (!disapa['tungku' + u]) { disapa['tungku' + u] = 1; kartuTungku(m); } }
+    else if (!buka(m) && Date.now() < Number(m.mulai) && !disapa['tunggu' + u]) { disapa['tunggu' + u] = 1; kartuTunggu(m); }
+  }
+  // muat ulang tepat saat tungku menyala, ditutup, atau papan hilang
+  function jadwalkan() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    var m = m_(); if (!m) return;
+    var t = [m.mulai, m.tutup, m.akhir].map(Number).filter(function (x) { return x > Date.now(); }).sort(function (a, b) { return a - b; })[0];
+    if (t) timer = setTimeout(segar, Math.min(t - Date.now() + 1500, 6 * 3600 * 1000));
+  }
+  wrap_('applyFreshState_', function () { try { jadwalkan(); cek(); } catch (e) { console.warn('[BESI]', e); } });
+  wrap_('closeModal', function () { setTimeout(function () { try { cek(); } catch (e) { } }, 800); });
+
+  return { cek: cek, gosip: GOSIP };
+})();
+</script>
