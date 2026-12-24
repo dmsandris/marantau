@@ -1,5 +1,5 @@
-// 0231/0232: Maung & Kelinci (2.500), Set Drakula (9 rupa, 9.100), Set Ninja Bulan (8 rupa tanpa layar, 7.800): tertutup sampai dibuka, set lengkap = sakti.
-// Penghuni kedua set dipensiunkan (0232): tidak tampil, tidak bisa dibeli, dilepas dari kapal; kepemilikan tetap tercatat.
+// 0231/0232: Maung & Kelinci (2.500), Set Drakula (9 rupa, 15.000), Set Ninja Bulan (8 rupa tanpa layar, 13.500): tertutup sampai dibuka, set lengkap = sakti.
+// Penghuni kedua set dipensiunkan (0232): tidak tampil, tidak bisa dibeli, dilepas dari kapal; kepemilikan tetap tercatat, keping dikembalikan sekali.
 const fs = require('fs'), path = require('path');
 const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
@@ -13,11 +13,11 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await H.sql(`update game.config set value = 't_gm' where key = 'FiturPenguji'`);
   const GM = await H.user('t_gm'); await GM.call('api_createCharacter', ['Kapten Uji', 'merchant']);
   const P = await H.user('t_p'); await P.call('api_createCharacter', ['Kapten P', 'merchant']);
-  await H.sql(`update game.players set keping = 11600 where player_id in ($1, $2)`, [GM.id, P.id]);
+  await H.sql(`update game.players set keping = 17500 where player_id in ($1, $2)`, [GM.id, P.id]);
 
   const rows = await H.sql(`select id, slot, price from game.kd_items where set_id = 'drakula' and active order by sort`);
   ok(rows.length === 9 && new Set(rows.map(r => r.slot)).size === 9 && !rows.some(r => r.slot === 'penghuni'), 'sembilan slot tanpa penghuni');
-  ok(rows.reduce((a, r) => a + r.price, 0) === 9100, 'total 9.100');
+  ok(rows.reduce((a, r) => a + r.price, 0) === 15000, 'total 15.000');
   const ids = rows.map(r => r.id);
   const gambar = fs.readFileSync(path.join(__dirname, '..', 'web', 'src', 'KedaiRupa.html'), 'utf8');
   ok(ids.every(id => gambar.includes('.' + id + ' = ')), 'tiap barang punya gambar');
@@ -32,7 +32,7 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(/Belum dibuka/.test(await beli(P, ids[0]) || ''), 'pemain biasa tidak bisa membeli');
   ok((await terlihat(GM)).length === 9 && await setTampil(GM), 'penguji melihat 9 barang');
   for (const id of ids) { const e = await beli(GM, id); ok(e === null, 'penguji membeli ' + id + ': ' + e); }
-  ok((await one(`select keping::int k from game.players where player_id = $1`, [GM.id])).k === 2500, 'set tepat 9.100 keping');
+  ok((await one(`select keping::int k from game.players where player_id = $1`, [GM.id])).k === 2500, 'set tepat 15.000 keping');
   const maung = async U => (await U.call('api_kedai', ['daftar'])).kedai.items.find(x => x.id === 'penghuni_maung');
   ok(!(await maung(P)), 'pemain biasa tidak melihat maung');
   ok(/Belum dibuka/.test(await beli(P, 'penghuni_maung') || ''), 'pemain biasa tidak bisa membeli maung');
@@ -51,17 +51,17 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok((await one(`select game.kd_set_name('naga_hitam') n`)).n === 'Set Naga Hitam', 'nama set lama utuh');
 
   // Kelinci Pesulap dan Set Ninja Bulan
-  await H.sql(`update game.players set keping = 10300 where player_id = $1`, [GM.id]);
+  await H.sql(`update game.players set keping = 16000 where player_id = $1`, [GM.id]);
   const nb = await H.sql(`select id, slot, price from game.kd_items where set_id = 'ninja_bulan' and active order by sort`);
   ok(nb.length === 8 && !nb.some(r => r.slot === 'layar' || r.slot === 'penghuni') && new Set(nb.map(r => r.slot)).size === 8, 'delapan slot tanpa layar dan penghuni');
-  ok(nb.reduce((a, r) => a + r.price, 0) === 7800, 'total 7.800');
+  ok(nb.reduce((a, r) => a + r.price, 0) === 13500, 'total 13.500');
   ok(nb.every(r => gambar.includes('.' + r.id + ' = ')) && gambar.includes('.penghuni_kelinci_sulap = '), 'ninja dan kelinci punya gambar');
   ok(['kelinci', 'penjaga', 'sayap', 'rusukb', 'rusukd'].every(n => fs.existsSync(path.join(__dirname, '..', 'web', 'gambar', 'dek', n + '.webp'))), 'berkas gambar ninja ada');
   const tokoNinja = async U => (await U.call('api_kedai', ['daftar'])).kedai.items.filter(x => x.set === 'ninja_bulan' || x.id === 'penghuni_kelinci_sulap');
   ok((await tokoNinja(P)).length === 0 && /Belum dibuka/.test(await beli(P, nb[0].id) || '') && /Belum dibuka/.test(await beli(P, 'penghuni_kelinci_sulap') || ''), 'pemain biasa tidak bisa');
   ok((await tokoNinja(GM)).length === 9, 'penguji melihat ninja dan kelinci');
   for (const id of nb.map(r => r.id).concat('penghuni_kelinci_sulap')) { const e = await beli(GM, id); ok(e === null, 'penguji membeli ' + id + ': ' + e); }
-  ok((await one(`select keping::int k from game.players where player_id = $1`, [GM.id])).k === 0, 'tepat 7.800 + 2.500');
+  ok((await one(`select keping::int k from game.players where player_id = $1`, [GM.id])).k === 0, 'tepat 13.500 + 2.500');
   for (const r of nb.slice(0, 7)) await GM.call('api_kedai', ['pasang', r.id]);
   v = (await one(`select game.kd_visual($1) v`, [GM.id])).v;
   ok(!(v.sakti && v.sakti.includes('ninja_bulan')), 'tujuh belum sakti');
@@ -83,6 +83,17 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
     ok(!(await one(`select game.kd_visual($1) v`, [GM.id])).v.penghuni, id + ' dilepas dari kapal');
     ok((await one(`select count(*)::int n from game.kd_owned where player_id = $1 and item_id = $2`, [GM.id, id])).n === 1, id + ' kepemilikan tetap ada');
   }
+
+  // pengembalian keping: persis yang dibayar, sekali saja walau migrasi diulang tiap deploy
+  const saldo = async () => (await one(`select keping::int k from game.players where player_id = $1`, [GM.id])).k;
+  await H.sql(`update game.players set keping = 3000 where player_id = $1`, [GM.id]);
+  for (const id of lama) await H.sql(`select game.keping_add($1, -900, 'kedai', 'beli ' || $2::text)`, [GM.id, id]);
+  ok(await saldo() === 1200, 'sudah membayar dua penghuni');
+  await run('0232-set-drakula-mewah.sql');
+  ok(await saldo() === 3000, 'dikembalikan 1.800');
+  await run('0232-set-drakula-mewah.sql');
+  ok(await saldo() === 3000, 'tidak dikembalikan dua kali');
+  await H.sql(`update game.players set keping = 16000 where player_id = $1`, [P.id]);
 
   await H.sql(`update game.config set value = '1' where key in ('RupaMaungOpen', 'RupaDrakulaOpen', 'RupaKelinciOpen', 'RupaNinjaOpen')`);
   ok((await maung(P)) && (await terlihat(P)).length === 9 && await setTampil(P), 'sesudah dibuka semua melihat');

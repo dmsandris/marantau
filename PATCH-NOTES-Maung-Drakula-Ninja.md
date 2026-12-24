@@ -6,8 +6,8 @@ Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lew
 |---|---|---|
 | Maung Biru (penghuni): harimau biru mondar-mandir di dek, beraura biru | 2.500 | `RupaMaungOpen` |
 | Kelinci Pesulap (penghuni): topi sulap, dasi, berjalan sambil melempar bunga | 2.500 | `RupaKelinciOpen` |
-| Set Drakula "Sang Count", 9 rupa termasuk layar | 9.100 | `RupaDrakulaOpen` |
-| Set Ninja Bulan, 8 rupa tanpa layar | 7.800 | `RupaNinjaOpen` |
+| Set Drakula "Sang Count", 9 rupa termasuk layar | 15.000 | `RupaDrakulaOpen` |
+| Set Ninja Bulan, 8 rupa tanpa layar | 13.500 | `RupaNinjaOpen` |
 
 ## Set Drakula (dirombak di 0232): obsidian, emas, beludru merah
 - Layar Beludru Count, Lambung Istana Obsidian (jendela gotik menyala dan menara buritan), Haluan Naga Emas, Panji Bangsawan, Aura Kandil Bangsawan, Lambang Mahkota Malam, Jejak Mawar Malam, Meriam Emas Hitam.
@@ -19,6 +19,6 @@ Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lew
 - Set lengkap: "Penjagaan Bulan". Kedatangan: letupan asap, rusuk tumbuh dari air, sang penjaga menampakkan diri.
 
 ## Penghuni set dipensiunkan (0232)
-- Tuan Bangsawan Malam dan Penjaga Ninja Bulan tidak dijual lagi dan dilepas dari kapal serta lemari. Catatan kepemilikan tidak dihapus, keping tidak dikembalikan otomatis.
+- Tuan Bangsawan Malam dan Penjaga Ninja Bulan tidak dijual lagi dan dilepas dari kapal serta lemari. Catatan kepemilikan tidak dihapus. Keping yang sudah dibayar dikembalikan otomatis, sekali saja (abuy: 1.800).
 
 Semua desain orisinal. Gambar 3D: `tools/render-rupa-dek.py` (`web/gambar/dek/`) dan `tools/render-drakula.py` (`web/gambar/drakula/`), baru diunduh bila dipakai.
