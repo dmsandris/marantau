@@ -1,4 +1,4 @@
-# Patch notes: Maung, Kelinci Pesulap, Set Drakula, Set Ninja Bulan (0231)
+# Patch notes: Maung, Kelinci Pesulap, Set Drakula, Set Ninja Bulan (0231, 0232)
 
 Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lewat config.
 
@@ -6,11 +6,19 @@ Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lew
 |---|---|---|
 | Maung Biru (penghuni): harimau biru mondar-mandir di dek, beraura biru | 2.500 | `RupaMaungOpen` |
 | Kelinci Pesulap (penghuni): topi sulap, dasi, berjalan sambil melempar bunga | 2.500 | `RupaKelinciOpen` |
-| Set Drakula, 10 rupa termasuk layar | 10.000 | `RupaDrakulaOpen` |
-| Set Ninja Bulan, 9 rupa tanpa layar | 8.700 | `RupaNinjaOpen` |
+| Set Drakula "Sang Count", 9 rupa termasuk layar | 15.000 | `RupaDrakulaOpen` |
+| Set Ninja Bulan, 8 rupa tanpa layar | 13.500 | `RupaNinjaOpen` |
 
-- Set Drakula: hitam, perak, merah tua; kawanan kelelawar mengitari kapal. Kedatangan: laut menggelap, kelelawar berpusar, dentuman asap hitam, lalu kapal muncul.
-- Set Ninja Bulan: hitam, merah, perak; lambung zirah; aura **Rusuk Penjaga Bulan**: rusuk bilah merah-hitam mengurung kapal, di belakangnya raksasa bertopeng yang tenang dan bersayap (semi transparan). Layar yang dipakai pemain tetap.
-- Kedatangan Ninja Bulan: letupan asap, lalu rusuk tumbuh dari air dan sang penjaga menampakkan diri.
-- Kesaktian set lengkap: "Malam Sang Bangsawan" dan "Penjagaan Bulan".
-- Semua desain orisinal. Tokoh 3D dibuat lewat `tools/render-rupa-dek.py`, gambarnya di `web/gambar/dek/` dan baru diunduh bila dipakai.
+## Set Drakula (dirombak di 0232): obsidian, emas, beludru merah
+- Layar Beludru Count, Lambung Istana Obsidian (jendela gotik menyala dan menara buritan), Haluan Naga Emas, Panji Bangsawan, Aura Kandil Bangsawan, Lambang Mahkota Malam, Jejak Mawar Malam, Meriam Emas Hitam.
+- **Set lengkap** (kesaktian "Malam Sang Bangsawan"): istana gotik menjulang di belakang kapal, bulan darah raksasa, kilat, kelelawar dari menara, kelopak mawar.
+- **Kedatangan "Panggilan Sang Count" (6 detik)**: malam turun, bulan darah terbit, istana bangkit dari laut, kilat, ribuan kelelawar berpusar, dentuman, kapal muncul dengan jubah sayap raksasa dan hujan mawar. Kapal dipanggil di tempat (tidak meluncur dari tepi layar). Di kapal sendiri seluruh langit menggelap; untuk kapal pemain lain hanya sekitar kapalnya.
+
+## Set Ninja Bulan
+- Hitam, merah, perak; lambung zirah; aura **Rusuk Penjaga Bulan**: rusuk bilah merah-hitam mengurung kapal, dijaga raksasa bertopeng yang tenang dan bersayap. Layar pemain tetap.
+- Set lengkap: "Penjagaan Bulan". Kedatangan: letupan asap, rusuk tumbuh dari air, sang penjaga menampakkan diri.
+
+## Penghuni set dipensiunkan (0232)
+- Tuan Bangsawan Malam dan Penjaga Ninja Bulan tidak dijual lagi dan dilepas dari kapal serta lemari. Catatan kepemilikan tidak dihapus. Keping yang sudah dibayar dikembalikan otomatis, sekali saja (abuy: 1.800).
+
+Semua desain orisinal. Gambar 3D: `tools/render-rupa-dek.py` (`web/gambar/dek/`) dan `tools/render-drakula.py` (`web/gambar/drakula/`), baru diunduh bila dipakai.
