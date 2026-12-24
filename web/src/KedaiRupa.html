@@ -4835,6 +4835,116 @@
   }
   SAKTI_U.naga_hitam = function (ctx, o, g) { if (!o.reflect) nhTerbang(ctx, o, g); };
 
+  /* =====================================================================
+   * Bentuk Kapal "Pari Besi" (migrasi 0223): kapal selam berbentuk ikan pari, desain orisinal.
+   * Badan 3D di web/gambar/pari/badan.webp (dibuat tools/render-pari.py), diunduh hanya bila ada
+   * kapal yang memakainya. Selama gambar belum siap, digambar siluet sederhana.
+   * ===================================================================== */
+  var PR_GBR = null, PR_TINT = {};
+  var PR_X = -94, PR_Y = -110, PR_W = 180, PR_H = 128;   // kotak gambar dalam satuan kapal
+  function prGbr() {
+    if (!PR_GBR) { if (typeof Image === 'undefined') return null; PR_GBR = new Image(); PR_GBR.src = (window.MT_GAMBAR || 'gambar/') + 'pari/badan.webp'; }
+    return PR_GBR.complete && PR_GBR.naturalWidth ? PR_GBR : null;
+  }
+  // gambar diwarnai cahaya waktu, bagian di bawah garis air dipudarkan seperti terendam
+  function prTint(g) {
+    var im = prGbr(); if (!im) return null;
+    var k = tintKey(g), cv = PR_TINT[k];
+    if (!cv) {
+      cv = PR_TINT[k] = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      var c = cv.getContext('2d'), ppu = cv.height / PR_H;
+      c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.3; c.fillStyle = g.L('#ffffff'); c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-in'; c.globalAlpha = 1; c.drawImage(im, 0, 0);
+      var air = c.createLinearGradient(0, (-3 - PR_Y) * ppu, 0, (15 - PR_Y) * ppu);
+      air.addColorStop(0, 'rgba(0,0,0,1)'); air.addColorStop(0.45, 'rgba(0,0,0,.72)'); air.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = air; c.fillRect(0, 0, cv.width, cv.height);
+    }
+    return cv;
+  }
+  function prSiluet(ctx, L) {
+    ctx.fillStyle = L('#1c5468');
+    ctx.beginPath(); ctx.ellipse(0, -13, 66, 22, 0, 0, 6.3); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-16, -32); ctx.lineTo(-12, -56); ctx.lineTo(11, -56); ctx.lineTo(18, -32); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(31, -15); ctx.lineTo(-52, 12); ctx.lineTo(-13, -18); ctx.fill();
+    ctx.strokeStyle = L('#c9a450'); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-8, -56); ctx.lineTo(-8, -103); ctx.moveTo(6, -56); ctx.lineTo(6, -89); ctx.lineTo(13, -89); ctx.stroke();
+  }
+  function prBaling(ctx, t, gerak, L) {   // bilah di dalam cincin buritan
+    ctx.save(); ctx.translate(-60.5, 1);
+    var a0 = t * (3 + 9 * gerak);
+    ctx.fillStyle = L('#d9b45a', 0.92);
+    for (var i = 0; i < 3; i++) {
+      var a = a0 + i * 2.094;
+      ctx.save(); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(4.2, 0, 4, 1.9, 0.35, 0, 6.3); ctx.fill(); ctx.restore();
+    }
+    ctx.fillStyle = L('#6a4a18'); ctx.beginPath(); ctx.arc(0, 0, 1.9, 0, 6.3); ctx.fill();
+    ctx.restore();
+  }
+  function prGelembung(ctx, t, n, gerak) {   // gelembung dari baling-baling, hanyut ke belakang
+    ctx.lineWidth = 0.45;
+    for (var i = 0; i < n; i++) {
+      var ph = (t * (0.22 + 0.2 * seeded(i + 5)) * (0.6 + gerak) + seeded(i + 9)) % 1;
+      var x = -63 - ph * (26 + 22 * gerak) + Math.sin(t * 3 + i) * 1.6, y = 4 + (seeded(i + 17) - 0.5) * 8 - ph * 6;
+      var r = 0.8 + 1.9 * seeded(i + 29) * (0.5 + ph), a = Math.sin(ph * Math.PI) * 0.8;
+      ctx.strokeStyle = 'rgba(215,245,255,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,' + (a * 0.9).toFixed(3) + ')'; ctx.fillRect(x - r * 0.45, y - r * 0.55, r * 0.4, r * 0.4);
+    }
+  }
+  function prSorot(ctx, x, y, sudut, panjang, a) {   // berkas lampu sorot
+    ctx.save(); ctx.translate(x, y); ctx.rotate(sudut);
+    var gr = ctx.createLinearGradient(0, 0, panjang, 0);
+    gr.addColorStop(0, 'rgba(255,236,180,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,236,180,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(0, -1.5); ctx.lineTo(panjang, -panjang * 0.2); ctx.lineTo(panjang, panjang * 0.2); ctx.lineTo(0, 1.5); ctx.fill();
+    ctx.restore();
+  }
+  BENTUK.bentuk_pari = function (ctx, o, g) {
+    var t = g.t, L = g.L, night = Math.max(0, o.lanterns || 0), gerak = moving(o), lit = 0.25 + 0.75 * night;
+    var M = [{ x: -8, top: -104 }, { x: 6, top: -90 }];
+    var cv = prTint(g);
+    if (cv) ctx.drawImage(cv, PR_X, PR_Y, PR_W, PR_H); else prSiluet(ctx, L);
+    // bendera kecil di tiang antena
+    ctx.fillStyle = g.flag && g.flag.charAt(0) === '#' ? L(g.flag) : L('#d8a83a');
+    var kb = Math.sin(t * 3.2) * 1.8;
+    ctx.beginPath(); ctx.moveTo(-8.6, -101); ctx.quadraticCurveTo(-17, -103 + kb, -27, -98 + kb * 0.6); ctx.quadraticCurveTo(-18, -96 + kb, -8.6, -93); ctx.fill();
+    // lambang layar (bila dipakai) di lencana anjungan
+    if (o.kd && o.kd.layar) sailMini(ctx, g, o, -4, -43.6, 0.36);
+    prBaling(ctx, t, gerak, L);
+    if (!o.reflect) {
+      prGelembung(ctx, t, NP(20), gerak);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var napas = 0.5 + 0.5 * Math.sin(t * 2);
+      glowDot(ctx, 40, -24, 17, '255,180,90', 0.22 + 0.3 * night);          // kubah kemudi
+      glowDot(ctx, 8.2, -44.3, 7, '255,190,100', 0.3 + 0.45 * night);       // jendela anjungan
+      glowDot(ctx, -8, -103.3, 7, '255,200,120', (0.3 + 0.5 * night) * (0.6 + 0.4 * Math.sin(t * 4)));
+      glowDot(ctx, 13.7, -88.8, 6, '90,220,255', 0.45 + 0.4 * napas);       // lensa periskop
+      glowDot(ctx, 79.3, -9, 10, '255,225,160', 0.35 + 0.55 * lit);         // lampu sirip
+      glowDot(ctx, 79.3, -16.7, 7, '255,225,160', 0.25 + 0.4 * lit);
+      for (var i = 0; i < NP(7); i++) glowDot(ctx, -48 + i * 17, -10 - (i % 2) * 2, 7, '70,220,255', 0.1 + 0.16 * Math.max(0, Math.sin(t * 2.4 - i * 0.8)));
+      if (night > 0.05) { var sa = Math.sin(t * 0.5) * 0.09; prSorot(ctx, 80, -9, 0.16 + sa, 110, 0.34 * night); prSorot(ctx, 79, -17, -0.06 + sa, 80, 0.2 * night); }
+      ctx.restore();
+      // buih di sekeliling lambung pada garis air
+      ctx.strokeStyle = 'rgba(235,250,255,.5)'; ctx.lineWidth = 0.9;
+      for (var b = 0; b < NP(9); b++) {
+        var bx = -52 + b * 14 + Math.sin(t * 1.7 + b * 2) * 3, by = 4 + Math.sin(t * 2.3 + b) * 1.2;
+        ctx.beginPath(); ctx.moveTo(bx - 4, by); ctx.quadraticCurveTo(bx, by - 1.8, bx + 4, by); ctx.stroke();
+      }
+    }
+    return { M: M, deckY: -34, deckPt: lineDeck(-44, -31.3, 40, -31.3), ports: 5 };
+  };
+  var muatSebelumPari = H.muat;
+  H.muat = function (kd, cb) {
+    var tunggu = 0, turun = function () { if (--tunggu === 0 && cb) cb(); };
+    var siapLama = muatSebelumPari(kd, turun); if (!siapLama) tunggu++;
+    var pakai = false, k;
+    for (k in kd || {}) if ([].concat(kd[k]).indexOf('bentuk_pari') >= 0) pakai = true;
+    if (!pakai || typeof Image === 'undefined') return siapLama;
+    prGbr();
+    if (PR_GBR.complete) return siapLama;
+    tunggu++;
+    PR_GBR.addEventListener('load', turun, { once: true }); PR_GBR.addEventListener('error', turun, { once: true });
+    return false;
+  };
+
   // daftar rupa yang sudah punya gambar (Kedai menandai rupa lain "segera hadir")
   window.MTKD_RUPA = { bentuk: Object.keys(BENTUK), lambung: Object.keys(HULL), jejak: Object.keys(JEJAK), meriam: Object.keys(MERIAM), kedatangan: Object.keys(DATANG), sakti: Object.keys(SAKTI), layar: Object.keys(SAIL), panji: Object.keys(PANJI), haluan: Object.keys(HALUAN), penghuni: Object.keys(PENGHUNI), aura: Object.keys(AURA), lambang: Object.keys(LAMBANG) };
   /* bola lava untuk Meriam Letusan (adegan tempur) */
