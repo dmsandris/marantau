@@ -14,3 +14,7 @@
 **Tes:** `test/0227-penghuni-naga-langit.test.js` (baru), `test/0035_kisah_set.test.js` (hitungan penghuni mengecualikan naga langit).
 
 **Sesudah merge:** tunggu ± 35 menit sampai deploy database selesai sebelum merge PR lain.
+
+## Dibuka untuk semua (migrasi 0230)
+
+Atas permintaan pemilik (24 Des), keenam naga terbuka untuk semua pemain. Gerbang hanya disetel sekali; kalau GM menutupnya lagi (`RupaNagaLangitOpen = 0`), deploy berikutnya tidak membukanya kembali.
