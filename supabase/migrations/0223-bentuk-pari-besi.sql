@@ -7,7 +7,7 @@ insert into game.config(key, value) values ('RupaPariBesiOpen', '1') on conflict
 
 insert into game.kd_items(id, rak, slot, set_id, name, rarity, price, price_admin, info, tokoh, req, exclusive, active, sort)
 values ('bentuk_pari', 'rupa', 'bentuk', null, 'Pari Besi', 'legenda', 12000, null,
-        'Edisi khusus: kapal selam kuning berbentuk ikan pari. Menyelam saat berlayar, muncul dan mengapung saat merapat.', null,
+        'Edisi khusus: kapal selam kuning berbentuk ikan pari, berlayar besar, berlampu sorot, dijaga beruang kutub. Menyelam saat berlayar, mengapung saat merapat.', null,
         '{"uji":"RupaPariBesiOpen","hint":"Belum dibuka di Kedai."}'::jsonb, false, true, 353)
 on conflict (id) do update set
   rak = excluded.rak, slot = excluded.slot, set_id = excluded.set_id, name = excluded.name, rarity = excluded.rarity,
