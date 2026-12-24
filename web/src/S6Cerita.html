@@ -5,21 +5,23 @@
   .btn.s6-cta { background: linear-gradient(180deg, #f0cf72, #b98a2e); color: #1a1208; border-color: #8a6420; font-weight: 700; }
   .s6-cat { width: 100%; min-height: 108px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(214,176,92,.4); background: rgba(0,0,0,.28); color: #f3e6c4; font: 16px/1.5 Georgia, serif; resize: vertical; box-sizing: border-box; }
   .s6-cat:focus-visible { outline: 2px solid #ffe09a; outline-offset: 1px; }
-  .s6-benda { display: flex; align-items: center; gap: 12px; } .s6-benda svg { width: 44px; height: 44px; flex: none; }
+  .s6-benda { display: flex; align-items: center; gap: 12px; } .s6-benda + .s6-benda { margin-top: 12px; } .s6-benda svg { width: 44px; height: 44px; flex: none; }
   .s6-ket { font-size: 13px; opacity: .8; min-height: 1.4em; }
 </style>
 <script>
 /* =====================================================================
  * S6Cerita - alur Saga 6 di klien. Server: 0233 (state.s5.s6 dan api_s6).
  *   Tiap langkah: babak = [[tokoh, [halaman]], ...] sebelum aksi, satu pembicara per kartu; b = tombol aksi;
+ *     aPilih = halaman pembuka babak a menurut pilihan; ambang = { bab } bila langkah ini membuka bab baru; panel = tempat tokohnya (openPanel);
  *     g = mini game { jenis: 'dengar'|'s6'|'lama', ... } atau pilihan [{ k, l }]; post = sinematik;
  *     a = babak sesudah berhasil; next = petunjuk; lanjut = langkah berikutnya di tempat yang sama, langsung disambung.
  *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif).
+ *   Bab berikutnya ada di berkas S6Bab<n>.html dan mendaftar lewat S6Cerita.tambah({ bab, langkah, tokoh, cegat, benda, retak... }).
  *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
  * ===================================================================== */
 var S6Cerita = (function () {
   'use strict';
-  var A = window.S5M && S5M.alat, tiba = '', terakhir = null;
+  var A = window.S5M && S5M.alat, tiba = '', terakhir = null, SIS = {}, CEGAT = {}, BENDA = [];
   function s5() { return (window.state && state.s5) || null; }
   function st() { var s = s5(), v = s && s.s6; if (v && v !== terakhir) { terakhir = v; v._at = Date.now(); } return v || null; }
   function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
@@ -29,7 +31,7 @@ var S6Cerita = (function () {
   function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
   function fmt(n) { return typeof formatGold === 'function' ? formatGold(n) : String(n); }
   function jeda() { var v = st(); return v ? Math.max(0, (v.jeda || 0) - (Date.now() - v._at) / 1000) : 0; }
-  function aktif() { var v = st(); return v && v.d && seb() && docked() && v.d.c === cid() ? v.d.n : 0; }
+  function aktif() { var v = st(); return v && v.d && T[v.d.n] && seb() && docked() && v.d.c === cid() ? v.d.n : 0; }
 
   function call(args, ok, fail) {
     google.script.run.withSuccessHandler(function (r) {
@@ -41,7 +43,7 @@ var S6Cerita = (function () {
 
   /* ---------- tokoh ---------- */
   function ap(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
-  var NN = null;
+  var NN = null, TK = {};
   function tokoh(k) {
     NN = NN || {
       syrmida: ['Nona Syrmida', 'Penyihir Menara Rune', ['#3a3a6a', '#0a0a18'], ap('nona-syrmida-penyihir', 'saudagar', 1, { age: 0.6, head: 'none', outfit: 'mantel' })],
@@ -52,8 +54,8 @@ var S6Cerita = (function () {
       bragitha: ['Bragitha', 'Penjaga Menara Gerbang · Himinbujang', ['#6a4a1a', '#120c04'], MTFace.npc('as-pustaka-s5_p1', 'saudagar', 1)],
       tupai: ['Ratatoskarno', 'Pembawa pesan · Akar Yggdrasil', null, null]
     };
-    var n = NN[k]; if (!n) return null;
-    return { nama: n[0], gelar: n[1], wajah: n[3] ? MTFace.svg(n[3], { bgColors: n[2] }) : '<svg viewBox="-34 -44 76 78"><rect x="-34" y="-44" width="76" height="78" fill="#24382c"/>' + String((window.MTS6 && MTS6.TUPAI) || '').replace(' id="tp"', '') + '</svg>' };
+    var n = NN[k]; if (!n && TK[k]) n = NN[k] = TK[k](ap); if (!n) return null;
+    return { nama: n[0], gelar: n[1], wajah: typeof n[3] === 'string' ? n[3] : n[3] ? MTFace.svg(n[3], { bgColors: n[2] }) : '<svg viewBox="-34 -44 76 78"><rect x="-34" y="-44" width="76" height="78" fill="#24382c"/>' + String((window.MTS6 && MTS6.TUPAI) || '').replace(' id="tp"', '') + '</svg>' };
   }
 
   /* ---------- bab ---------- */
@@ -61,7 +63,7 @@ var S6Cerita = (function () {
 
   /* ---------- langkah ---------- */
   var T = {
-    1: { judul: 'Lampu yang Berkedip', siapa: 'Nona Syrmida', tempat: 'Menara Rune',
+    1: { ambang: 1, judul: 'Lampu yang Berkedip', siapa: 'Nona Syrmida', tempat: 'Menara Rune',
       babak: [['syrmida', ['<p><i>Seluruh lampu menara berkedip serempak, seperti dada yang tersengal. Nona Syrmida tidak menoleh.</i></p><p>"Kau datang sebelum kupanggil. Berarti kau merasakannya juga."</p>']]],
       b: 'Tanya soal lampu', post: { kind: 's6_lampu', intro: 2200, slides: ['Menara yang tak pernah gelap itu meredup.', 'Lalu ia menyala lagi, satu lantai demi satu lantai.'] },
       a: [['syrmida', ['<p><i>Di mejanya, kompas tua milik muridnya berdetak.</i></p><p>"Dulu kuminta kau mengabariku bila benda ini berdetak lagi. Ternyata ia yang mengabariku."</p>',
@@ -100,7 +102,7 @@ var S6Cerita = (function () {
       a: [['trimund', ['<p><i>Kerah-kerah dilepaskan. Ketiganya duduk, tiba-tiba sadar.</i></p><p>"Kalau semuanya benar, Kapten, berarti yang di luar sana bukan cuma satu."</p>',
         '<p>"Tanya penyair di menara atas. Ia menulis semua yang lewat. Bahkan yang belum lewat."</p>']]],
       next: 'Naik ke Menara Gerbang, temui Bragitha.', lanjut: true },
-    6: { judul: 'Bait yang Selalu Lima', siapa: 'Bragitha', tempat: 'Pustaka Menara Gerbang',
+    6: { ik: 'scroll', judul: 'Bait yang Selalu Lima', siapa: 'Bragitha', tempat: 'Pustaka Menara Gerbang',
       babak: [['bragitha', ['<p><i>Di atap, penunjuk angin berbentuk {x} berputar tak tentu arah. Di dalam, lembar-lembar sajak beterbangan ditiup angin yang tidak seharusnya ada.</i></p>',
         '<p>"Tangkap yang itu, Kapten! Bukan, yang itu tagihan madu. Yang satunya!"</p>']]],
       b: 'Susun sajak', g: { jenis: 'lama', kind: 'tercecer', opts: { sekali: true, title: 'Surat Tercecer &middot; Sajak Bragitha', sub: 'Pustaka Menara Gerbang, Himinbujang', kicker: 'Susun baitnya',
@@ -134,9 +136,9 @@ var S6Cerita = (function () {
   }
   function jalankan(n, ulang) {
     var d = T[n], v = st(); if (!d || !v) return;
-    if (d === T[1] && !sudah('bab1')) { tandai('bab1'); var b = BAB[1]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
-    var akhir = {}, j = jeda();
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r); }, function (m) { kembali(n, m); }); } }; });
+    if (d.ambang && !sudah('bab' + d.ambang)) { tandai('bab' + d.ambang); var b = BAB[d.ambang]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
+    var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { kembali(n); }, true); }); } };
     // sesudah gagal atau batal: cukup halaman terakhir, dialognya tidak diulang dari awal
@@ -155,12 +157,13 @@ var S6Cerita = (function () {
       else MTS6.main({ jenis: g.kind, ctx: 'quest', preset: g.preset, step: n, kicker: g.kicker, title: g.title, teks: g.teks }, cb);
       return;
     }
-    var o = {}, k; for (k in g.opts) o[k] = g.opts[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
+    var src = typeof g.opts === 'function' ? g.opts(SIS[n]) : g.opts, o = {}, k; for (k in src) o[k] = src[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
     A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n); else if (!r || r.cancelled) kembali(n); else gagal(n); });
   }
   function maju(n) { call(['maju', n, 'ok'], function (r) { selesai(n, r); }, function (m) { kembali(n, m); }); }
-  function selesai(n, r) {
-    var d = T[n]; A.au('success');
+  function selesai(n, r, pilih) {
+    var d = T[n], x = SIS[n]; A.au('success');
+    if (d.aPilih && d.aPilih[pilih]) { d = Object.assign({}, d); d.a = [[d.a[0][0], d.aPilih[pilih].concat(d.a[0][1])]].concat(d.a.slice(1)); }
     function hadiah(list) { if (!(r && r.gold > 0)) return list; list = JSON.parse(JSON.stringify(list)); var p = list[list.length - 1][1]; p[p.length - 1] += '<div class="s5m-hadiah">+' + fmt(r.gold) + ' gold</div>'; return list; }
     function penutup() {
       var nd = T[n + 1], v = st(), ak = { petunjuk: d.next, onTutup: segarkan };
@@ -168,8 +171,8 @@ var S6Cerita = (function () {
       return ak;
     }
     function sesudah() {
-      if (!d.sesudah) { babak('s6-a' + n, hadiah(d.a), null, penutup(), n); return; }
-      babak('s6-a' + n, d.a, null, { aksi: { label: 'Lanjut', fn: function () { A.cine(d.sesudah, function () { babak('s6-z' + n, hadiah(d.z), null, penutup(), n); }); } }, tutup: false }, n);
+      if (!d.sesudah) { babak('s6-a' + n, hadiah(d.a), x, penutup(), n); return; }
+      babak('s6-a' + n, d.a, x, { aksi: { label: 'Lanjut', fn: function () { A.cine(d.sesudah, function () { babak('s6-z' + n, hadiah(d.z), x, penutup(), n); }); } }, tutup: false }, n);
     }
     if (d.post) A.cine(d.post, sesudah); else sesudah();
   }
@@ -182,12 +185,14 @@ var S6Cerita = (function () {
 
   /* ---------- Jejak: petunjuk, benda, catatan, kenangan ---------- */
   var KOMPAS = '<svg viewBox="-24 -24 48 48" aria-hidden="true"><circle r="22" fill="#a5752c" stroke="#f2d488" stroke-width="2"/><circle r="17" fill="#e6d3a2"/><path d="M0-13L4 0H-4Z" fill="#c8402a"/><path d="M0 13L4 0H-4Z" fill="#5a6474"/><circle r="2.4" fill="#f2d488"/></svg>';
+  BENDA.push(['kompas', KOMPAS, 'Kompas Murid', 'Berhenti di empat arah, lalu bergetar sekali lagi.']);
   function jejak() {
     var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Empat penjuru'); currentPanel = 's5s6'; if (!w) return;
-    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].post, T[n] && T[n].sesudah].forEach(function (c) { if (c) ada.push([n, c]); });
+    var bawa = BENDA.filter(function (b) { return v.data && v.data['item_' + b[0]]; }).map(function (b) { return '<div class="s6-benda">' + b[1] + '<span><b>' + b[2] + '</b><br>' + b[3] + '</span></div>'; }).join('');
+    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].forEach(function (c) { if (c) ada.push([n, c]); });
     var el = document.createElement('div');
     el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(d.next || '') + '</p>' + (v.d ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
-      (v.data && v.data.item_kompas ? '<div class="s5s-box"><h4>Yang kaubawa</h4><div class="s6-benda">' + KOMPAS + '<span><b>Kompas Murid</b><br>Berhenti di empat arah, lalu bergetar sekali lagi.</span></div></div>' : '') +
+      (bawa ? '<div class="s5s-box"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') +
       '<div class="s5s-box"><h4>Catatan Kapten</h4><textarea class="s6-cat" maxlength="2000" aria-label="Catatan Kapten" placeholder="Tulis apa pun yang ingin kauingat."></textarea><div class="s6-ket" aria-live="polite"></div><button type="button" class="s5-tb">Simpan catatan</button></div>' +
       (ada.length ? '<div class="s5s-box"><h4>Kenangan</h4><div class="acts" style="display:flex;flex-wrap:wrap;gap:12px">' + ada.map(function (x, i) { return '<button type="button" class="s5-tb" data-k="' + i + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + '</div></div>' : '');
     w.appendChild(el); var ta = el.querySelector('textarea'), kt = el.querySelector('.s6-ket'), sv = el.querySelector('.s6-ket + button'); ta.value = v.catatan || '';
@@ -199,14 +204,14 @@ var S6Cerita = (function () {
   if (typeof wrap_ === 'function') wrap_('renderScene', function () {
     try {
       var g = document.getElementById('travelRow'), v = st(); if (!g || !v || !seb() || !docked()) return;
-      var n = aktif(), h = ''; if (v.step > 0) h = '<button class="btn glass" data-s6="jejak">' + ic('compass') + 'Jejak</button>'; if (n) h += '<button class="btn s6-cta" data-s6="kisah">' + ic(n === 6 ? 'scroll' : 'users') + esc(T[n].siapa) + '</button>';
+      var n = aktif(), h = ''; if (v.step > 0) h = '<button class="btn glass" data-s6="jejak">' + ic('compass') + 'Jejak</button>'; if (n) h += '<button class="btn s6-cta" data-s6="kisah">' + ic(T[n].ik || 'users') + esc(T[n].siapa) + '</button>';
       if (h) g.insertAdjacentHTML('afterbegin', '<div class="s6-baris">' + h + '</div>');
     } catch (e) { console.warn('[S6] scene', e); }
   });
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s6]'); if (!b) return; if (b.getAttribute('data-s6') === 'jejak') jejak(); else if (aktif()) jalankan(aktif()); });
   // panel tempat tokohnya berada juga membuka kisah
-  var PANEL = { 1: 'balai', 2: 'balai', 3: 'balai', 4: 'dermaga', 5: 'aula', 6: 'library', 7: 'titik' };
-  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && PANEL[n] === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
+  var PANEL = { 1: 'balai', 2: 'balai', 3: 'balai', 4: 'dermaga', 5: 'aula', 6: 'library', 7: 'titik' };   // langkah bab lain: T[n].panel
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && (T[n].panel || PANEL[n]) === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
   setInterval(function () {   // tiba di kota langkah aktif: kartunya muncul sendiri, sekali
     try {
       var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
@@ -215,6 +220,11 @@ var S6Cerita = (function () {
     } catch (e) { }
   }, 900);
 
-  return { T: T, jalankan: jalankan, jejak: jejak, kedip: function () { var v = st(); return !!(v && v.step === 0); } };
+  function tambah(o) {
+    var k; for (k in (o.bab || {})) BAB[k] = o.bab[k]; for (k in (o.langkah || {})) T[k] = o.langkah[k]; for (k in (o.tokoh || {})) TK[k] = o.tokoh[k];
+    for (k in (o.cegat || {})) CEGAT[600 + (+k)] = o.cegat[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); });
+  }
+
+  return { T: T, jalankan: jalankan, jejak: jejak, tambah: tambah, tokoh: tokoh, cegat: function (n) { return CEGAT[n] || null; }, langkah: function () { var v = st(); return v ? v.step : -1; }, kedip: function () { var v = st(); return !!(v && v.step === 0); } };
 })();
 </script>
