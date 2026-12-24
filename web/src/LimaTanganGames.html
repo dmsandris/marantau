@@ -114,6 +114,37 @@ var MTGames4 = (function () {
   function heatName(h) { return h > 1 ? 'putih' : h >= 0.72 ? 'kuning jerami' : h >= 0.5 ? 'oranye' : h >= 0.3 ? 'merah' : 'merah tua'; }
   var COUNT = ['Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan'];
   var TASSY_TAU = { hot: 'Kau memasak besi, bukan menempanya!', cold: 'Dingin! Besi dingin itu keras kepala, seperti Tedsky.', streak: 'Nah. Tanganmu mulai mendengar.', start: 'Pas. Warna jerami. Sekarang dengarkan aku menghitung.', quench: 'Celup! Tunggu warnanya, jangan tunggu keberanianmu.' };
+  // Inti tempa berlangkah tetap (1 tik = 10 ms, bilangan bulat) untuk tempaan berhadiah: opts.catat = true.
+  // Aturan HARUS sama dengan game.bd_hitung (0230). Klien mengirim catatan [tik, kode], server menghitung ulang.
+  var TEMPA_INTI = {
+    MAKS: 12000,
+    baru: function () { return { t: 0, ph: 1, h: 1800, n: 0, tep: 0, dek: 0, burns: 0, cold: 0, bakar: false, sw: 0, kt: -999, ct: 0, q: null, usai: false }; },
+    langkah: function (s, bell) {
+      if (s.usai) return;
+      s.t++;
+      if (s.ph <= 2) {
+        s.h = Math.min(10600, Math.max(0, s.h + (bell ? 50 : -6)));
+        if (s.h > 10000 && !s.bakar) { s.bakar = true; s.burns++; }
+        if (s.h < 9700) s.bakar = false;
+        if (s.ph === 2) s.sw++;
+      } else { s.ct++; if (s.ct > 63) { s.h -= 20; if (s.h < 2000) { s.q = 0; s.usai = true; } } }
+      if (s.t >= this.MAKS && !s.usai) { s.q = s.q || 0; s.usai = true; }
+    },
+    // null = ketukan tidak berlaku (terlalu rapat atau besi belum siap)
+    ketuk: function (s) {
+      if (s.usai) return null;
+      if (s.ph === 1) { if (s.h < 7200 || s.h > 10000) return null; s.ph = 2; s.sw = 0; return 'mulai'; }
+      if (s.t - s.kt < 30) return null;
+      s.kt = s.t;
+      if (s.ph === 3) { s.q = s.h >= 6000 && s.h <= 7800 ? 20 : s.h >= 5200 && s.h <= 8600 ? 10 : 0; s.usai = true; return 'celup'; }
+      var pos = Math.round(Math.abs(Math.sin(2 * Math.PI * (s.sw % 145) / 145)) * 10000), w = 1400 + Math.floor(2600 * Math.min(5500, Math.max(0, s.h - 3000)) / 5500), r = 'meleset';
+      if (s.h < 3000) { s.cold++; r = 'dingin'; } else if (pos * 10 <= w * 4) { s.tep++; r = 'tepat'; } else if (pos <= w) { s.dek++; r = 'dekat'; }
+      s.n++; s.h = Math.max(0, s.h - 1100);
+      if (s.n >= 8) { s.ph = 3; s.h = Math.max(s.h, 10000); s.ct = 0; }
+      return r;
+    },
+    skor: function (s) { return Math.min(100, Math.max(0, s.tep * 8 + s.dek * 5 + (s.q || 0) - s.burns * 10 - s.cold * 5 + (s.burns || s.cold ? 0 : 16))); }
+  };
   function playTempa(opts, cb) {
     var S = shell(opts.kicker || 'FreeYork &middot; Dok Legenda', opts.title || 'Tempa Pengait');
     S.cb = cb;
@@ -121,6 +152,8 @@ var MTGames4 = (function () {
     var VOICE = opts.voice || null, NS = Math.max(3, Math.min(8, opts.strikes || 8)), ZK = opts.zoneK || 1, PT = 64 / NS, PN = 40 / NS;
     var TAU = VOICE ? Object.assign({}, TASSY_TAU, VOICE) : TASSY_TAU;
     function vo(t) { return VOICE ? t : tassy(t); }
+    var CT = opts.catat ? TEMPA_INTI.baru() : null, LOG = [], sisaDt = 0, jalan = false;
+    if (opts.tutupBtn) S.root.querySelector('.tsg-x').textContent = opts.tutupBtn;
     var AUTO = !!opts.__autoplay, W = 900, H = 460;
     S.body.innerHTML = '<div class="ltg-hud"><span>Tahap <b class="tp-ph">1</b> / 3 &middot; <span class="tp-name">Panaskan</span></span><span>Ketukan <b class="tp-n">0</b> / ' + NS + '</span><span>Skor <b class="tp-sc">0</b></span></div>';
     var C = stageCanvas(S, W, H), ctx = C.ctx;
@@ -132,7 +165,11 @@ var MTGames4 = (function () {
     var G = { ph: 1, h: 0.18, bell: false, t: 0, n: 0, strikes: [], burns: 0, burning: false, cold: 0, streak: 0, quenchT: 0, qpts: null, score: 0, t0: Date.now(), last: 0, sparks: [], flash: 0, lift: 0, swingT: 0, autoT: 0, done: false };
     var PERIOD = 1.45;
     var bBtn = pad.querySelector('[data-b]'), sBtn = pad.querySelector('[data-s]');
-    function setBell(on) { G.bell = on; bBtn.classList.toggle('on', on); }
+    function setBell(on) {
+      if (CT && !CT.usai && !G.done && on !== G.bell) { if (on) jalan = true; if (jalan) LOG.push([CT.t, on ? 1 : 0]); }
+      G.bell = on; bBtn.classList.toggle('on', on);
+    }
+    function samakan() { G.ph = CT.ph; G.h = CT.h / 10000; G.n = CT.n; G.cold = CT.cold; G.swingT = CT.sw / 100; G.lift = Math.min(1, CT.ct / 63); }
     S.on(bBtn, 'pointerdown', function (e) { e.preventDefault(); setBell(true); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { S.on(bBtn, ev, function () { setBell(false); }); });
     S.on(sBtn, 'pointerdown', function (e) { e.preventDefault(); act(); });
@@ -155,31 +192,40 @@ var MTGames4 = (function () {
     function spark(n, x, y) { for (var i = 0; i < n; i++) G.sparks.push({ x: x, y: y, vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 380, l: 0.4 + Math.random() * 0.5, a: 0 }); }
     function act() {
       if (G.done) return;
+      if (CT) { ketukCatat(); return; }
       if (G.ph === 1) { if (G.h >= 0.72 && G.h <= 1) startForge(); else say(G.h > 1 ? vo('"' + TAU.hot + '"') : 'Besinya belum <b>kuning jerami</b> (sekarang ' + heatName(G.h) + '). Tahan ububan.'); return; }
       if (G.ph === 2) { strike(); return; }
       if (G.ph === 3 && G.qpts == null) { quench(); }
     }
+    function ketukCatat() {
+      var p = markerPos(), e = CT.t === 0 ? null : TEMPA_INTI.ketuk(CT);
+      if (!e) { if (CT.ph === 1) say(G.h > 1 ? vo('"' + TAU.hot + '"') : 'Besinya belum <b>kuning jerami</b> (sekarang ' + heatName(G.h) + '). Tahan ububan.'); return; }
+      LOG.push([CT.t, 2]);
+      if (e === 'mulai') { samakan(); startForge(); return; }
+      if (e === 'celup') { G.h = CT.h / 10000; quench(CT.q); return; }
+      strike(p, e); samakan(); hud();
+    }
     function startForge() { G.ph = 2; G.swingT = 0; au('page'); say(vo('"' + TAU.start + '"')); hud(); }
-    function strike() {
-      var p = markerPos(), w = zoneW(), pts = 0, cold = G.h < 0.3;
+    function strike(cp, ce) {
+      var p = CT ? cp : markerPos(), w = zoneW(), pts = 0, cold = CT ? ce === 'dingin' : G.h < 0.3;
       au('dig'); G.flash = 1; spark(cold ? 4 : 22, 470, 268);
       if (cold) { G.cold++; G.streak = 0; say(vo('"' + TAU.cold + '"'), 'bad'); }
-      else if (Math.abs(p) <= w * 0.4) { pts = PT; G.streak++; say(G.streak >= 3 ? vo('"' + TAU.streak + '"') : '<b>Tepat!</b> Besi mengalah di bawah palu.', 'good'); }
-      else if (Math.abs(p) <= w) { pts = PN; G.streak = 0; say('Dekat. Palunya sedikit ' + (p > 0 ? 'terlambat' : 'terlalu cepat') + '.'); }
+      else if (CT ? ce === 'tepat' : Math.abs(p) <= w * 0.4) { pts = PT; G.streak++; say(G.streak >= 3 ? vo('"' + TAU.streak + '"') : '<b>Tepat!</b> Besi mengalah di bawah palu.', 'good'); }
+      else if (CT ? ce === 'dekat' : Math.abs(p) <= w) { pts = PN; G.streak = 0; say('Dekat. Palunya sedikit ' + (p > 0 ? 'terlambat' : 'terlalu cepat') + '.'); }
       else { G.streak = 0; say('Meleset. Palu memantul dari landasan.', 'bad'); }
       G.strikes.push(pts); G.n++; G.h = Math.max(0, G.h - 0.11);
       if (G.n >= NS) { G.ph = 3; G.lift = 0; G.h = Math.max(G.h, 1.0); G.quenchT = 0; say(vo('"' + TAU.quench + '"') + ' Ketuk sekali saat warnanya <b>oranye-kuning</b>.'); }
       hud();
     }
-    function quench() {
-      var h = G.h, pts = (h >= 0.6 && h <= 0.78) ? 20 : (h >= 0.52 && h <= 0.86) ? 10 : 0;
+    function quench(cq) {
+      var h = G.h, pts = CT ? cq : (h >= 0.6 && h <= 0.78) ? 20 : (h >= 0.52 && h <= 0.86) ? 10 : 0;
       G.qpts = pts; au(pts >= 20 ? 'coin' : 'splash'); spark(30, 770, 330);
       say(pts >= 20 ? '<b>Ssssh!</b> Uap putih menyembur. Warnanya pas.' : pts ? 'Uap menyembur. Hampir pas.' : (h > 0.86 ? 'Terlalu cepat: besinya akan getas.' : 'Terlalu lambat: besinya lunak.'), pts >= 20 ? 'good' : pts ? '' : 'bad');
       setTimeout(finish, 1300); hud();
     }
     function finish() {
       if (G.done) return; G.done = true;
-      var clean = G.burns === 0 && G.cold === 0, sc = clamp(Math.round(total() + (clean ? 16 : 0)), 0, 100);
+      var clean = G.burns === 0 && G.cold === 0, sc = CT ? TEMPA_INTI.skor(CT) : clamp(Math.round(total() + (clean ? 16 : 0)), 0, 100);
       var grade = sc >= 90 ? 'sempurna' : sc >= 70 ? 'baik' : sc >= 50 ? 'kasar' : 'retak';
       var tep = G.strikes.filter(function (x) { return x === PT; }).length, dek = G.strikes.filter(function (x) { return x === PN; }).length;
       var GL = (opts.grades || { sempurna: ['Sempurna', '"…Kakekku akan cemburu."'], baik: ['Baik', '"Bagus. Rantainya akan menangis."'], kasar: ['Kasar', '"Ini akan bekerja. Tapi rantai Tedsky akan tertawa dulu sebelum patah."'], retak: ['Retak', '"Besi tidak berbohong. Tanganmu terburu-buru."'] })[grade];
@@ -187,8 +233,8 @@ var MTGames4 = (function () {
       pad.remove(); keys.remove();
       S.body.insertAdjacentHTML('beforeend', '<div class="ltg-card"><div class="s">' + (opts.cardTitle || 'Mutu pengait') + '</div><div class="g">' + GL[0] + '</div><div class="q">' + vo(GL[1]) + '</div>' +
         '<div class="rows"><div><span>Ketukan tepat / dekat</span><b>' + tep + ' / ' + dek + '</b></div><div><span>Celup</span><b>' + (G.qpts || 0) + ' / 20</b></div>' +
-        '<div><span>Kerapian</span><b>' + (clean ? '+16' : (G.burns ? 'terbakar ' + G.burns + '× ' : '') + (G.cold ? 'besi dingin ' + G.cold + '×' : '')) + '</b></div><div><span>Skor</span><b>' + sc + ' / 100</b></div></div></div>');
-      finishBtn(S, grade === 'retak' ? (opts.failBtn || 'Pengait patah di bak air') : (opts.okBtn || 'Angkat pengait'), { win: grade !== 'retak', grade: grade, score: sc, duration: Date.now() - G.t0, kind: 'tempa' });
+        '<div><span>Kerapian</span><b>' + (clean ? '+16' : (G.burns ? 'terbakar ' + G.burns + '× ' : '') + (G.cold ? 'besi dingin ' + G.cold + '×' : '')) + '</b></div>' + (CT ? '<div><span>Waktu</span><b>' + (CT.t / 100).toFixed(2).replace('.', ',') + ' dtk</b></div>' : '') + '<div><span>Skor</span><b>' + sc + ' / 100</b></div></div></div>');
+      finishBtn(S, grade === 'retak' ? (opts.failBtn || 'Pengait patah di bak air') : (opts.okBtn || 'Angkat pengait'), { win: grade !== 'retak', grade: grade, score: sc, duration: Date.now() - G.t0, kind: 'tempa', log: CT ? LOG : undefined, tik: CT ? CT.t : undefined });
     }
     function update(dt) {
       G.t += dt;
@@ -198,7 +244,8 @@ var MTGames4 = (function () {
         else if (G.ph === 3 && G.qpts == null && G.h <= 0.72) act();
         if (G.ph === 1 && G.h >= 0.8) act();
       }
-      if (G.ph <= 2) {
+      if (CT) langkahCatat(dt);
+      else if (G.ph <= 2) {
         if (G.bell) G.h += 0.5 * dt; else G.h -= 0.06 * dt;
         G.h = clamp(G.h, 0, 1.06);
         if (G.h > 1.0 && !G.burning) { G.burning = true; G.burns++; au('error'); say(tassy('"' + TASSY_TAU.hot + '"') + ' (-10)', 'bad'); hud(); }
@@ -211,6 +258,14 @@ var MTGames4 = (function () {
       G.flash = Math.max(0, G.flash - dt * 4);
       G.sparks.forEach(function (s) { s.a += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 900 * dt; });
       G.sparks = G.sparks.filter(function (s) { return s.a < s.l; });
+    }
+    function langkahCatat(dt) {
+      if (!jalan || G.done || CT.usai) return;
+      sisaDt += dt;
+      while (sisaDt >= 0.01 && !CT.usai) { sisaDt -= 0.01; TEMPA_INTI.langkah(CT, G.bell); }
+      if (CT.burns > G.burns) { G.burns = CT.burns; au('error'); say(vo('"' + TAU.hot + '"') + ' (-10)', 'bad'); hud(); }
+      samakan();
+      if (CT.usai && G.qpts == null) { G.qpts = CT.q || 0; say('Besinya sudah dingin di udara. Tidak dicelup.', 'bad'); setTimeout(finish, 900); }
     }
     function draw() {
       var t = G.t;
@@ -266,7 +321,7 @@ var MTGames4 = (function () {
         ctx.save(); ctx.fillStyle = heatCol(G.h); ctx.translate(bx + 200, by + 9); ctx.beginPath(); ctx.arc(0, 0, 26, 0.2, Math.PI - 0.2); ctx.lineTo(-30, 2); ctx.lineTo(-24, -8); ctx.arc(0, 0, 18, Math.PI - 0.2, 0.2, true); ctx.lineTo(24, -8); ctx.lineTo(30, 2); ctx.closePath(); ctx.fill(); ctx.restore();
       }
     }
-    function loop(ts) { if (S.done) return; var dt = G.last ? Math.min(0.05, (ts - G.last) / 1000) : 0.016; G.last = ts; update(dt); draw(); S.raf = requestAnimationFrame(loop); }
+    function loop(ts) { if (S.done) return; var dt = G.last ? Math.min(CT ? 0.25 : 0.05, (ts - G.last) / 1000) : 0.016; G.last = ts; update(dt); draw(); S.raf = requestAnimationFrame(loop); }
     hud(); S.raf = requestAnimationFrame(loop);
   }
 
@@ -743,6 +798,6 @@ var MTGames4 = (function () {
     catch (e) { console.warn('[MTGames4]', kind, e); if (cur) cur.close(true); if (cb) cb({ cancelled: true, error: String(e) }); }
   }
   function isOpen() { return !!cur; }
-  return { open: open, isOpen: isOpen, heatCol: heatCol };
+  return { open: open, isOpen: isOpen, heatCol: heatCol, TEMPA_INTI: TEMPA_INTI };
 })();
 </script>

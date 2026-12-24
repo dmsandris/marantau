@@ -74,6 +74,8 @@ async function create(opts = {}) {
   await db.exec("update game.config set value = '0' where key = 'MmOn'").catch(() => { });
   // Perintah Darurat (0218): sama, tesnya menyalakan sendiri (PdOn = 1).
   await db.exec("update game.config set value = '0' where key = 'PdOn'").catch(() => { });
+  // Besi yang Belum Dingin (0230): sama, tesnya menyalakan sendiri (BdOn = 1).
+  await db.exec("update game.config set value = '0' where key = 'BdOn'").catch(() => { });
   // [FLAKY-01] Bajak laut & patroli acak dimatikan secara baku; tes yang menguji pelayaran acak
   // memakai create({ bajakAcak: true }). Server membatasi peluang minimal 1% walau config 0, jadi
   // di database TES SAJA batas bawah itu dilepas bila PirateEncounterBaseChance <= 0.
