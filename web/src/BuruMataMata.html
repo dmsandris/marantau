@@ -5,6 +5,8 @@
     background: linear-gradient(180deg, rgba(255,250,238,.9), rgba(244,232,206,.9)); border: 1px solid rgba(90,60,30,.35); }
   .mm-box > b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #5a3a14; margin-bottom: 4px; }
   .mm-box p { margin: 4px 0 0; }
+  .mm-box p.mm-tunda { margin-top: 8px; }
+  .mm-mundur { font-variant-numeric: tabular-nums; font-size: 18px; }
   .mm-aksi { display: flex; justify-content: flex-end; }
   .mm-papan { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
   .mm-papan li { display: flex; justify-content: space-between; gap: 8px; }
@@ -119,6 +121,28 @@ var MATAMATA = (function () {
     kartu('mm-tunggu-' + t, ['<p>"Dokumennya masih di jalan, Kapten. Kembalilah <b>' + kapan(t) + ' WIB</b>, saat itu ada yang bisa kuberikan."</p>']);
   }
 
+  /* ---------- hitung mundur sesudah salah geledah ---------- */
+  // sisa detik dari server, jadi tidak bergantung pada jam HP
+  function habisKunci(m) {
+    if (!m || !m.kunci) return 0;
+    if (!m._habis) m._habis = Date.now() + Number(m.kunciSisa || 0) * 1000;
+    return m._habis;
+  }
+  function mmss(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), d = s % 60;
+    return Math.floor(s / 60) + ':' + (d < 10 ? '0' : '') + d;
+  }
+  function hitungMundur(m) {
+    return '<p class="mm-tunda">Geledah lagi dalam <b class="mm-mundur">' + mmss(habisKunci(m) - Date.now()) + '</b></p>';
+  }
+  setInterval(function () {
+    var els = document.querySelectorAll('.mm-mundur'); if (!els.length) return;
+    var m = m_(); if (!m || !m.kunci) return;
+    var sisa = habisKunci(m) - Date.now();
+    if (sisa > 0) { Array.prototype.forEach.call(els, function (e) { e.textContent = mmss(sisa); }); return; }
+    m.kunci = false; dekor(); segar();   // jeda habis: tombol Geledah muncul lagi
+  }, 1000);
+
   /* ---------- tombol geledah ---------- */
   function geledah(tempat) {
     call(['geledah', tempat], function (r) {
@@ -135,7 +159,7 @@ var MATAMATA = (function () {
     var m = m_(); if (!m || !docked() || !m.kenal || !m.no && m.no !== 0 || m.tangkap || !TEMPAT[currentPanel]) return;
     var c = document.getElementById('modalContent'); if (!c || c.querySelector('.mm-wrap') || !c.querySelector('.ph')) return;
     var w = host(); if (!w) return;
-    if (m.kunci) { w.innerHTML = '<div class="mm-box">Kabar geledahanmu masih jadi buah bibir. Tunggu sampai pelabuhan lupa.</div>'; return; }
+    if (m.kunci) { w.innerHTML = '<div class="mm-box">Kabar geledahanmu masih jadi buah bibir. Tunggu sampai pelabuhan lupa.' + hitungMundur(m) + '</div>'; return; }
     var tempat = currentPanel;
     w.innerHTML = '<div class="mm-aksi"><button class="btn btn-gold mm-geledah" type="button">Geledah</button></div>';
     w.querySelector('button').addEventListener('click', function () { this.disabled = true; geledah(tempat); });
@@ -147,6 +171,7 @@ var MATAMATA = (function () {
     if (m.petunjuk) isi = m.tangkap ? '<p>Mata-mata ini sudah kau tangkap.' + (kembali || ' Tunggu jejak berikutnya.') + '</p>'
       : m.petunjuk.map(function (t) { return '<p>&ldquo;' + aman(t) + '&rdquo;</p>'; }).join('');
     else isi = '<p>' + (kembali ? 'Dokumennya masih di jalan.' + kembali : m.berikut ? 'Belum ada jejak baru. Tunggu kurir Paman Ocid.' : 'Tak ada jejak lagi. Paman Ocid sedang menutup berkasnya.') + '</p>';
+    if (m.kunci && !m.tangkap) isi += hitungMundur(m);
     return '<div class="mm-box"><b>Buru Mata-mata JD</b>' + isi + '</div>';
   }
   function papanHtml(m) {

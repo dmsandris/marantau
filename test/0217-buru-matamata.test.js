@@ -6,6 +6,8 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const mig = path.join(__dirname, '..', 'supabase', 'migrations', '0217-buru-matamata.sql');
   await H.db.exec(fs.readFileSync(mig, 'utf8'));   // idempoten
   const one = async (q, p) => (await H.sql(q, p || []))[0];
+  const jam = (await one(`select value v from game.config where key = 'MmGelombang'`)).v.split(',').map(w => w.slice(11, 16));
+  ok(jam.join(' ') === '09:00 11:00 13:00 15:00 18:00 20:00 22:00', 'tujuh gelombang hari ini');
   const cfg = (k, v) => H.sql(`insert into game.config(key, value) values ($1, $2) on conflict (key) do update set value = excluded.value`, [k, v]);
   // jadwal relatif terhadap jam server: menit lalu (negatif = nanti) untuk tiap gelombang
   const jadwal = async (...menitLalu) => {
@@ -80,6 +82,14 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await pergi(P, g.kota);
   let r = await api(P, 'geledah', salahTempat(g.tempat));
   ok(r.hasil === 'kosong' && r.matamata.kunci === true, 'salah geledah mengunci');
+  ok(r.matamata.kunciSisa > 14 * 60 && r.matamata.kunciSisa <= 15 * 60, 'jeda 15 menit dengan hitung mundur');
+  // kunci lama 30 menit (tanpa kunci_menit) ikut jadi 15 menit
+  await H.sql(`update game.player_quests set data = (data - 'kunci_menit') || jsonb_build_object('kunci', now() + interval '25 minutes') where player_id = $1 and quest_id = 'matamata'`, [P.id]);
+  s = await state(P);
+  ok(s.kunciSisa > 9 * 60 && s.kunciSisa <= 10 * 60, 'kunci lama diperpendek');
+  await H.sql(`update game.player_quests set data = (data - 'kunci_menit') || jsonb_build_object('kunci', now() + interval '14 minutes') where player_id = $1 and quest_id = 'matamata'`, [P.id]);
+  ok((await state(P)).kunci === false, 'kunci lama yang sudah lewat 15 menit terbuka');
+  await H.sql(`update game.player_quests set data = data || jsonb_build_object('kunci_menit', 15, 'kunci', now() + interval '10 minutes') where player_id = $1 and quest_id = 'matamata'`, [P.id]);
   ok(/buah bibir/.test(await tolak(P, 'geledah', g.tempat) || ''), 'terkunci, walau tempatnya benar');
   const salah = async U => Number((await one(`select coalesce((data ->> 'salah')::int, 0) n from game.player_quests where player_id = $1 and quest_id = 'matamata'`, [U.id])).n);
   ok(await salah(P) === 1, 'salah tercatat');
