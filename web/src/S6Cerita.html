@@ -21,7 +21,7 @@
  * ===================================================================== */
 var S6Cerita = (function () {
   'use strict';
-  var A = window.S5M && S5M.alat, tiba = '', terakhir = null, SIS = {}, CEGAT = {}, BENDA = [];
+  var A = window.S5M && S5M.alat, tiba = '', terakhir = null, terbuka = '', SIS = {}, CEGAT = {}, BENDA = [];
   function s5() { return (window.state && state.s5) || null; }
   function st() { var s = s5(), v = s && s.s6; if (v && v !== terakhir) { terakhir = v; v._at = Date.now(); } return v || null; }
   function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
@@ -124,7 +124,7 @@ var S6Cerita = (function () {
   /* ---------- kartu ---------- */
   function isi(h, x) { return h.map(function (t) { return t.replace(/\{x\}/g, esc(x || 'kecil')); }); }
   function wadah(n) { return A.modalTerbuka() ? A.host() : buka(n); }
-  function buka(n) { var d = T[n] || {}, w = A.bukaModal('scroll', d.tempat || 'Jejak', (state.city || {}).Name || ''); currentPanel = 's5s6'; return w; }
+  function buka(n) { var d = T[n] || {}, w = A.bukaModal('scroll', d.tempat || 'Jejak', d.tempat === (state.city || {}).Name ? d.judul : (state.city || {}).Name || ''); currentPanel = 's5s6'; return w; }
   // deret babak; kartu terakhir memakai opsi `akhir`
   function babak(id, list, x, akhir, n) {
     var i = 0; (function maju() {
@@ -135,10 +135,10 @@ var S6Cerita = (function () {
     })();
   }
   function jalankan(n, ulang) {
-    var d = T[n], v = st(); if (!d || !v) return;
+    var d = T[n], v = st(); if (!d || !v) return; terbuka = cid() + n;
     if (d.ambang && !sudah('bab' + d.ambang)) { tandai('bab' + d.ambang); var b = BAB[d.ambang]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (d.g && p.k === d.benar) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { kembali(n); }, true); }); } };
     // sesudah gagal atau batal: cukup halaman terakhir, dialognya tidak diulang dari awal
@@ -147,7 +147,7 @@ var S6Cerita = (function () {
   }
   function kembali(n, pesan) { if (pesan) toast(pesan, 'info'); jalankan(n, true); }
   function gagal(n) { call(['gagal', n], function () { toast('Belum berhasil. Istirahat dulu, Kapten.', 'info'); kembali(n); }, function (m) { kembali(n, m); }); }
-  function aksi(n) {
+  function aksi(n, jawab) {   // jawab: pilihan yang ikut dikirim sesudah mini game (langkah pilih + g)
     var d = T[n], g = d.g;
     function segar(r) { call(['status'], function () { kembali(n, r && r.win === false && !r.cancelled ? 'Belum berhasil. Istirahat dulu, Kapten.' : null); }, function () { kembali(n); }); }
     if (!g) return maju(n);
@@ -158,9 +158,9 @@ var S6Cerita = (function () {
       return;
     }
     var src = typeof g.opts === 'function' ? g.opts(SIS[n]) : g.opts, o = {}, k; for (k in src) o[k] = src[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
-    A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n); else if (!r || r.cancelled) kembali(n); else gagal(n); });
+    A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n, jawab); else if (!r || r.cancelled) kembali(n); else gagal(n); });
   }
-  function maju(n) { call(['maju', n, 'ok'], function (r) { selesai(n, r); }, function (m) { kembali(n, m); }); }
+  function maju(n, jawab) { call(['maju', n, jawab || 'ok'], function (r) { selesai(n, r); }, function (m) { kembali(n, m); }); }
   function selesai(n, r, pilih) {
     var d = T[n], x = SIS[n]; A.au('success');
     if (d.aPilih && d.aPilih[pilih]) { d = Object.assign({}, d); d.a = [[d.a[0][0], d.aPilih[pilih].concat(d.a[0][1])]].concat(d.a.slice(1)); }
@@ -209,9 +209,9 @@ var S6Cerita = (function () {
     } catch (e) { console.warn('[S6] scene', e); }
   });
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s6]'); if (!b) return; if (b.getAttribute('data-s6') === 'jejak') jejak(); else if (aktif()) jalankan(aktif()); });
-  // panel tempat tokohnya berada juga membuka kisah
+  // panel tempat tokohnya berada juga membuka kisah, sekali saja: sesudah kartunya pernah terbuka, panel itu berfungsi seperti biasa (tombol tokoh tetap ada)
   var PANEL = { 1: 'balai', 2: 'balai', 3: 'balai', 4: 'dermaga', 5: 'aula', 6: 'library', 7: 'titik' };   // langkah bab lain: T[n].panel
-  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && (T[n].panel || PANEL[n]) === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && terbuka !== cid() + n && (T[n].panel || PANEL[n]) === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
   setInterval(function () {   // tiba di kota langkah aktif: kartunya muncul sendiri, sekali
     try {
       var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
