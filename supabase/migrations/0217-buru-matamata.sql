@@ -218,6 +218,8 @@ begin
   if v_city = 'empeer_depeer' then v := v || jsonb_build_object('papan', game.mm_papan(p_pid)); end if;
   g := game.mm_sesi(p_pid);
   select min(t.mulai) into v_next from game.mm_waktu() t where t.mulai > now();
+  -- jam gelombang berikutnya: Paman Ocid menyuruh kapten kembali pada jam itu
+  if v_next is not null then v := v || jsonb_build_object('lanjut', (extract(epoch from v_next) * 1000)::bigint); end if;
   if q.player_id is null then
     return v;
   end if;

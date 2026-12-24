@@ -165,6 +165,8 @@ begin
     end if;
   end if;
   select min(t.mulai) into v_next from game.pd_waktu() t where t.mulai > now();
+  -- jam pesanan berikutnya: Ratu Marlya menyuruh kapten kembali pada jam itu
+  if v_istana and v_next is not null then v := v || jsonb_build_object('lanjut', (extract(epoch from v_next) * 1000)::bigint); end if;
   if v_istana or v_habis is not null then
     v := v || jsonb_build_object('berikut', (extract(epoch from
            case when v_istana then least(coalesce(v_next, v_habis), coalesce(v_habis, v_next)) else v_habis end) * 1000)::bigint);

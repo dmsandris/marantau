@@ -37,6 +37,10 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   await pergi(P, 'marie_regal');
   let s = await state(P);
   ok(s && !s.pesanan && Array.isArray(s.daftar), 'sebelum jadwal: gosip saja, belum ada pesanan');
+  ok(s.lanjut > Date.now(), 'di istana diberi tahu jam kembali');
+  await pergi(P, 'sunda_empire');
+  ok(!(await state(P)).lanjut, 'jam kembali hanya di istana');
+  await pergi(P, 'marie_regal');
 
   // pesanan uji GM: tidak terlihat pemain, tidak dibayar
   await pergi(GM, 'marie_regal');
