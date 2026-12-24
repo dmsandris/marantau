@@ -1,0 +1,220 @@
+<style>
+  /* ================= Saga 6: pintu cerita, jejak, catatan ================= */
+  #travelRow .s6-baris { display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 2px; }
+  .s6-baris .btn { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+  .btn.s6-cta { background: linear-gradient(180deg, #f0cf72, #b98a2e); color: #1a1208; border-color: #8a6420; font-weight: 700; }
+  .s6-cat { width: 100%; min-height: 108px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(214,176,92,.4); background: rgba(0,0,0,.28); color: #f3e6c4; font: 16px/1.5 Georgia, serif; resize: vertical; box-sizing: border-box; }
+  .s6-cat:focus-visible { outline: 2px solid #ffe09a; outline-offset: 1px; }
+  .s6-benda { display: flex; align-items: center; gap: 12px; } .s6-benda svg { width: 44px; height: 44px; flex: none; }
+  .s6-ket { font-size: 13px; opacity: .8; min-height: 1.4em; }
+</style>
+<script>
+/* =====================================================================
+ * S6Cerita - alur Saga 6 di klien. Server: 0233 (state.s5.s6 dan api_s6).
+ *   Tiap langkah: babak = [[tokoh, [halaman]], ...] sebelum aksi, satu pembicara per kartu; b = tombol aksi;
+ *     g = mini game { jenis: 'dengar'|'s6'|'lama', ... } atau pilihan [{ k, l }]; post = sinematik;
+ *     a = babak sesudah berhasil; next = petunjuk; lanjut = langkah berikutnya di tempat yang sama, langsung disambung.
+ *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif).
+ *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
+ * ===================================================================== */
+var S6Cerita = (function () {
+  'use strict';
+  var A = window.S5M && S5M.alat, tiba = '', terakhir = null;
+  function s5() { return (window.state && state.s5) || null; }
+  function st() { var s = s5(), v = s && s.s6; if (v && v !== terakhir) { terakhir = v; v._at = Date.now(); } return v || null; }
+  function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function seb() { var s = s5(); return !!(s && s.dunia === 'seberang'); }
+  function docked() { return !(state && state.voyage && state.voyage.inTransit); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
+  function fmt(n) { return typeof formatGold === 'function' ? formatGold(n) : String(n); }
+  function jeda() { var v = st(); return v ? Math.max(0, (v.jeda || 0) - (Date.now() - v._at) / 1000) : 0; }
+  function aktif() { var v = st(); return v && v.d && seb() && docked() && v.d.c === cid() ? v.d.n : 0; }
+
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) {
+      r = r || {}; if (r.s6 && s5()) s5().s6 = r.s6;
+      if (r.newGold != null && typeof patchGold_ === 'function') { try { patchGold_(r.newGold); if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+      try { ok(r); } catch (e) { console.warn('[S6]', e); }
+    }).withFailureHandler(function (e) { var m = (e && e.message) || String(e); if (fail) fail(m); else toast(m, 'error'); }).api_s6.apply(null, args);
+  }
+
+  /* ---------- tokoh ---------- */
+  function ap(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem); for (var k in (over || {})) a[k] = over[k]; return a; }
+  var NN = null;
+  function tokoh(k) {
+    NN = NN || {
+      syrmida: ['Nona Syrmida', 'Penyihir Menara Rune', ['#3a3a6a', '#0a0a18'], ap('nona-syrmida-penyihir', 'saudagar', 1, { age: 0.6, head: 'none', outfit: 'mantel' })],
+      heimdall: ['Heimdall', 'Penjaga titian · Himinbujang', ['#6a4a1a', '#120c04'], ap('heimdall-penjaga-titian', 'kapten', 0, { age: 0.82, facial: 3, hair: 4, head: 'none', outfit: 'mantel', eyes: 2 })],
+      ekomund: ['Ekomund', 'Penjaga garis luar · Himinbujang', ['#5a3a1a', '#140a04'], ap('ekomund-garis-luar', 'lapau', 0, { age: 0.5, facial: 2, head: 'ikat' })],
+      dwimund: ['Dwimund', 'Penjaga garis luar · Himinbujang', ['#3a4a3a', '#0a120a'], ap('dwimund-garis-luar', 'tukang', 0, { age: 0.36, facial: 1, head: 'none' })],
+      trimund: ['Trimund', 'Penjaga garis luar · Himinbujang', ['#4a2a2a', '#140808'], ap('trimund-garis-luar', 'lapau', 0, { age: 0.72, facial: 4, head: 'ikat' })],
+      bragitha: ['Bragitha', 'Penjaga Menara Gerbang · Himinbujang', ['#6a4a1a', '#120c04'], MTFace.npc('as-pustaka-s5_p1', 'saudagar', 1)],
+      tupai: ['Ratatoskarno', 'Pembawa pesan · Akar Yggdrasil', null, null]
+    };
+    var n = NN[k]; if (!n) return null;
+    return { nama: n[0], gelar: n[1], wajah: n[3] ? MTFace.svg(n[3], { bgColors: n[2] }) : '<svg viewBox="-34 -44 76 78"><rect x="-34" y="-44" width="76" height="78" fill="#24382c"/>' + String((window.MTS6 && MTS6.TUPAI) || '').replace(' id="tp"', '') + '</svg>' };
+  }
+
+  /* ---------- bab ---------- */
+  var BAB = { 1: { no: 21, romawi: 'I', judul: 'Kompas yang Berdetak', saga: 'SAGA KEENAM', seberang: true, epi: 'Yang diam terlalu lama tidak selalu tidur.', batin: 'Gunung di rumah akhirnya tenang. Tapi sejak malam itu, laut di sini tidak pernah benar-benar hening.' } };
+
+  /* ---------- langkah ---------- */
+  var T = {
+    1: { judul: 'Lampu yang Berkedip', siapa: 'Nona Syrmida', tempat: 'Menara Rune',
+      babak: [['syrmida', ['<p><i>Seluruh lampu menara berkedip serempak, seperti dada yang tersengal. Nona Syrmida tidak menoleh.</i></p><p>"Kau datang sebelum kupanggil. Berarti kau merasakannya juga."</p>']]],
+      b: 'Tanya soal lampu', post: { kind: 's6_lampu', intro: 2200, slides: ['Menara yang tak pernah gelap itu meredup.', 'Lalu ia menyala lagi, satu lantai demi satu lantai.'] },
+      a: [['syrmida', ['<p><i>Di mejanya, kompas tua milik muridnya berdetak.</i></p><p>"Dulu kuminta kau mengabariku bila benda ini berdetak lagi. Ternyata ia yang mengabariku."</p>',
+        '<p>"Mulainya malam itu, Kapten. Malam jantung itu kau bawa menyeberang."</p>']]],
+      next: 'Tempelkan telingamu ke meja batu Nona Syrmida.', lanjut: true },
+    2: { judul: 'Bukan Denyut', siapa: 'Nona Syrmida', tempat: 'Menara Rune',
+      babak: [['syrmida', ['<p>"Tempelkan telingamu ke meja ini. Lalu katakan aku tidak gila."</p>',
+        '<p>"Dua ratus tahun aku hanya mendengar satu denyut dari laut. Sekarang denyut itu tidak ada. Yang menggantikannya makin keras setiap malam."</p>']]],
+      b: 'Dengarkan meja batu', g: { jenis: 'dengar', preset: 'panggilan', kicker: 'Menara Rune &middot; Glamorheim', title: 'Dengar Tanah &middot; Di bawah meja batu' },
+      a: [['syrmida', ['<p><i>Bunyinya patah-patah. Terlalu panjang untuk denyut, terlalu teratur untuk angin. Kau menyebutnya lebih dulu: seseorang minta tolong.</i></p>',
+        '<p><i>Ia mengangguk pelan.</i></p><p>"Dari siapa? Kalau aku tahu, tak akan kunyalakan semua lampu ini."</p>']]],
+      next: 'Kompas di meja Nona Syrmida masih berdetak.', lanjut: true },
+    3: { judul: 'Jarum yang Tak Mau Diam', siapa: 'Nona Syrmida', tempat: 'Menara Rune',
+      babak: [['syrmida', ['<p><i>Ia mendorong kompas itu ke arahmu dengan satu jari, seolah benda itu bisa menggigit.</i></p><p>"Lihat jarumnya. Jangan berkedip."</p>']]],
+      b: 'Ambil kompas', post: { kind: 's6_kompas', intro: 5600, slides: ['Utara. Timur. Selatan. Barat. Lalu, sekali lagi, ke arah yang tidak ada.'] },
+      a: [['syrmida', ['<p>"Alat tua," <i>katanya cepat.</i> "Abaikan yang terakhir."</p><p><i>Ia meletakkan kompas itu di telapakmu seperti menitipkan seorang anak.</i></p><div class="s5m-hadiah">Kompas Murid</div>',
+        '<p>"Kalau dunia ini memanggil, yang pertama mendengar pasti yang bertanduk."</p>']]],
+      next: 'Temui sang penjaga di dermaganya.' },
+    4: { judul: 'Tanduk yang Berbunyi Sendiri', siapa: 'Heimdall', tempat: 'Dermaga',
+      babak: [['heimdall', ['<p><i>Tanduk di pinggang Heimdall bergetar tanpa ditiup.</i></p><p>"Nada yang kau kembalikan tidak mau diam, Kapten. Setiap malam ia menjawab sesuatu."</p>',
+        '<p><i>Ibu jarinya mengusap gambar {x} yang tergores di pangkal tanduk itu.</i></p><p>"Mataku sudah jernih. Tapi di empat tepi dunia, aku hanya melihat kabut yang bergerak."</p>',
+        '<p>"Aku melihat sesuatu berdiri. Kukira hanya meregang. Yang tidur lama biasanya begitu."</p>']]],
+      b: 'Salin getarnya', g: { jenis: 'lama', kind: 'sandi', opts: { panels: ['MASIH ADA', 'YANG MENUNGGU', 'DI TEPI DUNIA'], known: 'AN', rune: true, lives: 3, kicker: 'Dermaga &middot; Himinbujang', title: 'Sandi Tanduk &middot; Getar Malam',
+        intro: 'Setiap getar tanduk satu rune. <b>Ketuk rune yang belum terbaca</b>, lalu pilih hurufnya. Huruf yang benar terbaca di semua tempat.' } },
+      a: [['heimdall', ['<p><i>Kalimat itu terbaca utuh. Heimdall memandangi tepi laut lama sekali.</i></p><p>"Masih ada yang menunggu. Siapa, Kapten? Semua yang kutunggu sudah kau antar pulang."</p>',
+        '<p>"Tiga penjagaku ada di garis luar semalam. Mereka sudah mabuk, tapi mereka melihat."</p>']]],
+      next: 'Tiga penjaga garis luar sedang minum di Aula Madu.', lanjut: true },
+    5: { judul: 'Tiga Saksi di Aula Madu', siapa: 'Tiga penjaga', tempat: 'Aula Madu',
+      babak: [['ekomund', ['<p>"Fajar terbit dua kali, Kapten! Dua kali! Aku belum minum setetes pun. Yah. Setetes."</p>']],
+        ['dwimund', ['<p>"Ia mengigau. Yang benar itu anginnya. Aku dengar sendiri angin itu menangis, dari barat, seperti anak kehilangan ibunya."</p>']],
+        ['trimund', ['<p>"Dua-duanya mabuk. Laut yang turun! Setinggi lenganku, lalu naik lagi, seperti ada yang menarik napas di bawah sana."</p>',
+          '<p>"Dan tanduk bos itu! Tiap malam bergetar! Kusuruh ia menutup gambar {x} di pangkalnya, siapa tahu diam. Aku malah dilempar cangkir."</p>',
+          '<p><i>Ketiganya sudah berdiri dan saling mencengkeram kerah.</i></p><p>"Nah, Kapten. Siapa di antara kami yang jujur?"</p>']]],
+      pilihan: [{ k: 'satu', l: 'Ekomund. Fajar memang terbit dua kali.' }, { k: 'dua', l: 'Dwimund. Angin memang menangis.' }, { k: 'tiga', l: 'Trimund. Laut memang turun dan naik.' }, { k: 'semua', l: 'Ketiganya. Kalian melihat hal yang sama dari tempat berbeda.' }],
+      salah: 'Mereka langsung berkelahi. Tunggu sampai reda.',
+      a: [['trimund', ['<p><i>Kerah-kerah dilepaskan. Ketiganya duduk, tiba-tiba sadar.</i></p><p>"Kalau semuanya benar, Kapten, berarti yang di luar sana bukan cuma satu."</p>',
+        '<p>"Tanya penyair di menara atas. Ia menulis semua yang lewat. Bahkan yang belum lewat."</p>']]],
+      next: 'Naik ke Menara Gerbang, temui Bragitha.', lanjut: true },
+    6: { judul: 'Bait yang Selalu Lima', siapa: 'Bragitha', tempat: 'Pustaka Menara Gerbang',
+      babak: [['bragitha', ['<p><i>Di atap, penunjuk angin berbentuk {x} berputar tak tentu arah. Di dalam, lembar-lembar sajak beterbangan ditiup angin yang tidak seharusnya ada.</i></p>',
+        '<p>"Tangkap yang itu, Kapten! Bukan, yang itu tagihan madu. Yang satunya!"</p>']]],
+      b: 'Susun sajak', g: { jenis: 'lama', kind: 'tercecer', opts: { sekali: true, title: 'Surat Tercecer &middot; Sajak Bragitha', sub: 'Pustaka Menara Gerbang, Himinbujang', kicker: 'Susun baitnya',
+        intro: 'Ketuk lembar <b>berurutan</b> sampai baitnya nyambung. Salah urutan, anginnya menerbangkan semuanya lagi.',
+        sobek: ['Ada suara di timur, di barat, di selatan, di utara,', 'yang memanggil itu bukan musuh,', 'yang dipanggil tak lagi di jalan,', 'maka padamkan obor dan turunkan tombakmu,', 'sebab di rumah pun ada yang belum menangis.'] } },
+      a: [['bragitha', ['<p><i>Ia membaca bait itu dua kali, lalu menghitung dengan jari.</i></p><p>"Aneh. Tanganku menulis empat baris. Selalu ada yang kelima."</p>',
+        '<p>"Ada yang tahu semua kabar di dunia ini. Kecil, berbulu, dan tak bisa menyimpan rahasia. Ia tinggal di pohon."</p>']]],
+      next: 'Cari si pembawa pesan di pohon dunia.' },
+    7: { judul: 'Tupai yang Tahu Segalanya', siapa: 'Ratatoskarno', tempat: 'Akar Yggdrasil',
+      babak: [['tupai', ['<p>"Empat! Empat yang bangun! Bukan aku yang bilang. Yah, aku yang bilang!"</p><p><i>Ia bicara secepat ia berlari.</i></p>',
+        '<p>"Mau dengar? Dengar! Tapi ulangi persis, persis, jangan ditambah! Yang boleh menambah cuma aku!"</p>']]],
+      b: 'Dengarkan si tupai', g: { jenis: 's6', kind: 'tupai', preset: 'deret', kicker: 'Akar Yggdrasil', title: 'Bisik Tupai' },
+      a: [['tupai', ['<p><i>Tupai itu membeku di tengah dahan. Dari bawah, tak terdengar apa-apa.</i></p><p>"Naganya berhenti mengunyah," <i>bisiknya.</i> "Ia tak pernah berhenti mengunyah."</p>']]],
+      sesudah: { kind: 's6_retak', intro: 2400, slides: ['Pohon itu retak.', 'Cahaya emas merambat naik, seperti urat yang terbangun.', 'Lalu sesuatu melintas di atasmu. Lama sekali sampai bayangannya habis.'] },
+      z: [['tupai', ['<p><i>Suaranya datang dari jauh, dari balik dahan yang paling tinggi.</i></p><p>"Tanya yang menimbang! Yang menimbang pasti tahu dunia mulai miring!"</p>']]],
+      next: 'Tanya sang penimbang gunung.' }
+  };
+
+  /* ---------- kartu ---------- */
+  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x\}/g, esc(x || 'kecil')); }); }
+  function wadah(n) { return A.modalTerbuka() ? A.host() : buka(n); }
+  function buka(n) { var d = T[n] || {}, w = A.bukaModal('scroll', d.tempat || 'Jejak', (state.city || {}).Name || ''); currentPanel = 's5s6'; return w; }
+  // deret babak; kartu terakhir memakai opsi `akhir`
+  function babak(id, list, x, akhir, n) {
+    var i = 0; (function maju() {
+      var b = list[i], ujung = i === list.length - 1, w = wadah(n); if (!w) return;
+      var o = { id: id + '-' + i, host: w, tema: 'seberang', tokoh: tokoh(b[0]), halaman: isi(b[1], x), tutup: true };
+      if (ujung) for (var k in akhir) o[k] = akhir[k]; else o.aksi = { label: 'Lanjut', fn: function () { i++; maju(); } };
+      S5Kartu.buka(o);
+    })();
+  }
+  function jalankan(n, ulang) {
+    var d = T[n], v = st(); if (!d || !v) return;
+    if (d === T[1] && !sudah('bab1')) { tandai('bab1'); var b = BAB[1]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
+    var akhir = {}, j = jeda();
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r); }, function (m) { kembali(n, m); }); } }; });
+    else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
+    if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { kembali(n); }, true); }); } };
+    // sesudah gagal atau batal: cukup halaman terakhir, dialognya tidak diulang dari awal
+    var list = d.babak; if (ulang || j > 0) { var z = list[list.length - 1]; list = [[z[0], z[1].slice(-1)]]; }
+    babak('s6-' + n + (list === d.babak ? '' : 'u'), list, v.sisip, akhir, n);
+  }
+  function kembali(n, pesan) { if (pesan) toast(pesan, 'info'); jalankan(n, true); }
+  function gagal(n) { call(['gagal', n], function () { toast('Belum berhasil. Istirahat dulu, Kapten.', 'info'); kembali(n); }, function (m) { kembali(n, m); }); }
+  function aksi(n) {
+    var d = T[n], g = d.g;
+    function segar(r) { call(['status'], function () { kembali(n, r && r.win === false && !r.cancelled ? 'Belum berhasil. Istirahat dulu, Kapten.' : null); }, function () { kembali(n); }); }
+    if (!g) return maju(n);
+    if (g.jenis === 'dengar' || g.jenis === 's6') {
+      A.close(); A.setSibuk(true); var cb = function (r) { A.setSibuk(false); if (r && r.win) maju(n); else segar(r); };
+      if (g.jenis === 'dengar') MTGames9.main({ ctx: 'quest', preset: g.preset, step: n, kicker: g.kicker, title: g.title }, cb);
+      else MTS6.main({ jenis: g.kind, ctx: 'quest', preset: g.preset, step: n, kicker: g.kicker, title: g.title, teks: g.teks }, cb);
+      return;
+    }
+    var o = {}, k; for (k in g.opts) o[k] = g.opts[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
+    A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n); else if (!r || r.cancelled) kembali(n); else gagal(n); });
+  }
+  function maju(n) { call(['maju', n, 'ok'], function (r) { selesai(n, r); }, function (m) { kembali(n, m); }); }
+  function selesai(n, r) {
+    var d = T[n]; A.au('success');
+    function hadiah(list) { if (!(r && r.gold > 0)) return list; list = JSON.parse(JSON.stringify(list)); var p = list[list.length - 1][1]; p[p.length - 1] += '<div class="s5m-hadiah">+' + fmt(r.gold) + ' gold</div>'; return list; }
+    function penutup() {
+      var nd = T[n + 1], v = st(), ak = { petunjuk: d.next, onTutup: segarkan };
+      if (d.lanjut && nd && v && v.d && v.d.c === cid()) ak.aksi = { label: 'Lanjut', fn: function () { jalankan(n + 1); } };
+      return ak;
+    }
+    function sesudah() {
+      if (!d.sesudah) { babak('s6-a' + n, hadiah(d.a), null, penutup(), n); return; }
+      babak('s6-a' + n, d.a, null, { aksi: { label: 'Lanjut', fn: function () { A.cine(d.sesudah, function () { babak('s6-z' + n, hadiah(d.z), null, penutup(), n); }); } }, tutup: false }, n);
+    }
+    if (d.post) A.cine(d.post, sesudah); else sesudah();
+  }
+  function segarkan() { try { loadState(); } catch (e) { } }
+
+  /* ---------- sekali per kapten (ikut Buku Adegan) ---------- */
+  function kunci(k) { var u = 'x'; try { u = (window.MTNet && MTNet.user && MTNet.user()) || state.username || 'x'; } catch (e) { } return 'mt_seen_s6x_' + k + ':' + u; }
+  function sudah(k) { try { return localStorage.getItem(kunci(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(kunci(k), '1'); } catch (e) { } }
+
+  /* ---------- Jejak: petunjuk, benda, catatan, kenangan ---------- */
+  var KOMPAS = '<svg viewBox="-24 -24 48 48" aria-hidden="true"><circle r="22" fill="#a5752c" stroke="#f2d488" stroke-width="2"/><circle r="17" fill="#e6d3a2"/><path d="M0-13L4 0H-4Z" fill="#c8402a"/><path d="M0 13L4 0H-4Z" fill="#5a6474"/><circle r="2.4" fill="#f2d488"/></svg>';
+  function jejak() {
+    var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Empat penjuru'); currentPanel = 's5s6'; if (!w) return;
+    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].post, T[n] && T[n].sesudah].forEach(function (c) { if (c) ada.push([n, c]); });
+    var el = document.createElement('div');
+    el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(d.next || '') + '</p>' + (v.d ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
+      (v.data && v.data.item_kompas ? '<div class="s5s-box"><h4>Yang kaubawa</h4><div class="s6-benda">' + KOMPAS + '<span><b>Kompas Murid</b><br>Berhenti di empat arah, lalu bergetar sekali lagi.</span></div></div>' : '') +
+      '<div class="s5s-box"><h4>Catatan Kapten</h4><textarea class="s6-cat" maxlength="2000" aria-label="Catatan Kapten" placeholder="Tulis apa pun yang ingin kauingat."></textarea><div class="s6-ket" aria-live="polite"></div><button type="button" class="s5-tb">Simpan catatan</button></div>' +
+      (ada.length ? '<div class="s5s-box"><h4>Kenangan</h4><div class="acts" style="display:flex;flex-wrap:wrap;gap:12px">' + ada.map(function (x, i) { return '<button type="button" class="s5-tb" data-k="' + i + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + '</div></div>' : '');
+    w.appendChild(el); var ta = el.querySelector('textarea'), kt = el.querySelector('.s6-ket'), sv = el.querySelector('.s6-ket + button'); ta.value = v.catatan || '';
+    sv.onclick = function () { sv.disabled = true; kt.textContent = 'Menyimpan…'; call(['catatan', ta.value], function () { v.catatan = ta.value; kt.textContent = 'Tersimpan.'; sv.disabled = false; }, function (m) { kt.textContent = m; sv.disabled = false; }); };
+    el.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) A.cine(Object.assign({}, ada[+b.getAttribute('data-k')][1], { sekali: false }), function () { }); });
+  }
+
+  /* ---------- pintu cerita di kota ---------- */
+  if (typeof wrap_ === 'function') wrap_('renderScene', function () {
+    try {
+      var g = document.getElementById('travelRow'), v = st(); if (!g || !v || !seb() || !docked()) return;
+      var n = aktif(), h = ''; if (v.step > 0) h = '<button class="btn glass" data-s6="jejak">' + ic('compass') + 'Jejak</button>'; if (n) h += '<button class="btn s6-cta" data-s6="kisah">' + ic(n === 6 ? 'scroll' : 'users') + esc(T[n].siapa) + '</button>';
+      if (h) g.insertAdjacentHTML('afterbegin', '<div class="s6-baris">' + h + '</div>');
+    } catch (e) { console.warn('[S6] scene', e); }
+  });
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s6]'); if (!b) return; if (b.getAttribute('data-s6') === 'jejak') jejak(); else if (aktif()) jalankan(aktif()); });
+  // panel tempat tokohnya berada juga membuka kisah
+  var PANEL = { 1: 'balai', 2: 'balai', 3: 'balai', 4: 'dermaga', 5: 'aula', 6: 'library', 7: 'titik' };
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && PANEL[n] === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
+  setInterval(function () {   // tiba di kota langkah aktif: kartunya muncul sendiri, sekali
+    try {
+      var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
+      var n = aktif(); if (!n) { tiba = ''; return; } if (n === 1 || tiba === cid() + n) return; if (A.sibuk() || A.modalTerbuka() || document.querySelector('.qt-cine, .pr-cine, .s5s-cegat, .s6m, .s6t')) return;
+      tiba = cid() + n; setTimeout(function () { if (aktif() === n && !A.modalTerbuka() && !A.sibuk()) jalankan(n); }, 1200);
+    } catch (e) { }
+  }, 900);
+
+  return { T: T, jalankan: jalankan, jejak: jejak, kedip: function () { var v = st(); return !!(v && v.step === 0); } };
+})();
+</script>
