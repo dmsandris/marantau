@@ -1,0 +1,16 @@
+# Penghuni Naga Langit (migrasi 0227)
+
+**Apa:** 6 penghuni baru di Kedai Rantau, 2.500 keping per ekor. Semuanya terbang di langit, bukan di dek atau dermaga.
+
+- Naga Eropa Hitam, Biru, Merah: mengepak, sesekali menyembur api merah / plasma biru (Hitam bergantian).
+- Shenlong Merah Biru Emas, Hitam Emas, Perak Biru: badan panjang melilit dan meliuk, mengejar mutiara.
+
+**Gerbang:** `RupaNagaLangitOpen = 0` — hanya akun penguji GM. Buka untuk semua dengan mengubahnya ke `1` (Ubahan GM tidak tertimpa migrasi).
+
+**Tampilan:** di pelabuhan naga naik ke langit di atas kota; saat berlayar terbang di atas kapal. Pemakai Pari Besi tetap membawa beruangnya.
+
+**Berkas:** gambar di `web/gambar/naga/` (dibuat `tools/render-naga-langit.py`), diunduh hanya bila ada kapal yang membawa naganya (± 0,2–0,7 MB per naga). Tab Penghuni di Kedai memuat keenamnya.
+
+**Tes:** `test/0227-penghuni-naga-langit.test.js` (baru), `test/0035_kisah_set.test.js` (hitungan penghuni mengecualikan naga langit).
+
+**Sesudah merge:** tunggu ± 35 menit sampai deploy database selesai sebelum merge PR lain.

@@ -2214,7 +2214,8 @@
       var tetap = kd.penghuni === 'penghuni_kucing' || kd.penghuni === 'penghuni_anjing';
       var op = o;
       if (tetap && g.dek && o.dockPt) { op = {}; for (var kk in o) op[kk] = o[kk]; op.dockPt = [o.dockPt[0] - g.dek[0] * (o.sizeK || 1), o.dockPt[1] - g.dek[1] * (o.sizeK || 1)]; }   // titik dermaga tetap di tempatnya
-      ikut(function () { geser(tetap ? g.dek : null, function () { PENGHUNI[kd.penghuni](ctx, op, g); }); });
+      if (/^penghuni_naga_/.test(kd.penghuni)) PENGHUNI[kd.penghuni](ctx, op, g);   // di langit: tidak ikut dek atau menyelam
+      else ikut(function () { geser(tetap ? g.dek : null, function () { PENGHUNI[kd.penghuni](ctx, op, g); }); });
     }
   };
   /* =====================================================================
@@ -5054,7 +5055,7 @@
     var k = prKedalaman(o), dy = k * PR_SELAM, naik = o.selamNaik || (o.arrive != null && o.arrive < 1);
     var wl = function (x) { return 3 + Math.sin(x * 0.09 + t * 2.1) * 1.1 + Math.sin(x * 0.23 - t * 3) * 0.5; };
     var diam = o.docked && o.selam == null;   // merapat: baling-baling berhenti, tanpa gelembung
-    var penghuniLain = !!(o.kd && o.kd.penghuni);   // penghuni yang dibeli pemain menggantikan beruang di dek
+    var penghuniLain = !!(o.kd && o.kd.penghuni && !/^penghuni_naga_/.test(o.kd.penghuni));   // penghuni dek yang dibeli menggantikan beruang; naga langit tidak (terbang)
     function diamkan(nama, x, y, w, h, f) { texDraw(ctx, 'pari_' + nama + '|' + kunci, x, y, w, h, function (c) { f(c, L); }); }
     // bagian yang selalu di atas air: digambar sekali
     ctx.save(); ctx.translate(0, dy);
@@ -5106,6 +5107,76 @@
   };
 
   // daftar rupa yang sudah punya gambar (Kedai menandai rupa lain "segera hadir")
+  /* =====================================================================
+   * Penghuni Naga Langit (migrasi 0227): 6 naga yang TERBANG di langit di atas kapal, tidak duduk di dek
+   * atau dermaga. Desain orisinal, model 3D beranimasi (tools/render-naga.py dan render-naga-langit.py),
+   * gaya yang sama dengan naga Set Naga Hitam. Naga Eropa mengepak dan sesekali menyembur api merah /
+   * plasma biru; Shenlong bertubuh panjang melilit, mengejar mutiara. Lembarnya diunduh hanya
+   * bila ada kapal yang membawa naganya.
+   * ===================================================================== */
+  var NL = {   // sembur: jenis napas bergantian
+    penghuni_naga_hitam: { lembar: 'eropa_hitam', sembur: ['api', 'plasma'] },
+    penghuni_naga_biru: { lembar: 'eropa_biru', sembur: ['plasma'] },
+    penghuni_naga_merah: { lembar: 'eropa_merah', sembur: ['api'] },
+    penghuni_naga_merah_emas: { lembar: 'timur_merah', panjang: true, cahaya: '255,190,90' },
+    penghuni_naga_hitam_emas: { lembar: 'timur_hitam', panjang: true, cahaya: '255,200,70' },
+    penghuni_naga_perak_biru: { lembar: 'timur_perak', panjang: true, cahaya: '120,215,255' }
+  };
+  var NL_API = { api: { lembar: 'napas_merah', inti: '255,215,130', luar: '255,95,20' }, plasma: { lembar: 'napas', inti: NH_SIAN, luar: NH_BIRU } };
+  var NL_SIKLUS = 6.4;
+  function nlSembur(ctx, x, y, t, kuat, jenis) {
+    var j = NL_API[jenis], im = nhGbr(j.lembar); if (!im || kuat <= 0.02) return;
+    var op = ctx.globalCompositeOperation, al = ctx.globalAlpha, p = 128 * (0.45 + 0.55 * kuat), lebar = 66, sudut = 0.2 + Math.sin(t * 2.2) * 0.07;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(sudut);
+    abBingkai(ctx, im, Math.floor(t * 20) % 16, 4, 4, -p * 0.02, -lebar / 2, p, lebar);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * 0.4 * kuat;
+    abBingkai(ctx, im, (Math.floor(t * 20) + 5) % 16, 4, 4, 0, -lebar * 0.36, p * 0.82, lebar * 0.72);
+    ctx.restore(); ctx.globalCompositeOperation = op; ctx.globalAlpha = al;
+    abCahaya(ctx, x, y, lebar * 0.42, j.inti, 0.9 * kuat);
+    abCahaya(ctx, x + Math.cos(sudut) * p * 0.45, y + Math.sin(sudut) * p * 0.45, lebar * 0.9, j.luar, 0.45 * kuat);
+  }
+  function nlTerbang(id, ctx, o, g) {
+    var d = NL[id], im = nhGbr(d.lembar); if (!im) return;
+    var fase = seeded(String((o.kd && o.kd.pid) || o.pid || '').length + id.length) * 6.28, t = g.t + fase;
+    var atas = -140, i; for (i = 0; i < (g.M || []).length; i++) if (g.M[i].top < atas) atas = g.M[i].top;
+    var cy = Math.min(-182, atas - 38);
+    // Di pelabuhan puncak tiang masih di depan bangunan kota: naik ke langit (sekitar 29% tinggi layar), turun mulus saat kapal berangkat.
+    var diam = 1 - Math.max(0, Math.min(1, o.moving || 0)), m = diam && ctx.getTransform ? ctx.getTransform() : null;
+    if (m && m.d > 0) { var langit = (ctx.canvas.height * 0.29 - m.f) / m.d; if (langit < cy) cy += (langit - cy) * diam; }
+    if (d.panjang) {   // bingkai 394x122 satuan model, 12 bingkai (2 kolom); melayang memutar pelan
+      var s = 0.72, f = Math.floor(t * 8) % 12;
+      var cx = Math.sin(t * 0.28) * 18 - 92 * diam;   // di pelabuhan kapal merapat di tepi kanan: naga panjang bergeser ke kiri
+      cy += Math.cos(t * 0.28) * 7;
+      var x0 = cx - 203 * s, y0 = cy - 58 * s;
+      abBingkai(ctx, im, f, 2, 6, x0, y0, 394 * s, 122 * s);
+      abCahaya(ctx, x0 + 377 * s, y0 + 57 * s, 17, d.cahaya, 0.5 + 0.2 * Math.sin(t * 3));   // mutiara
+      return;
+    }
+    var k = 0.82, b = Math.floor(t * 7.5) % 8, x = -46 + Math.sin(t * 0.3) * 14;
+    cy += Math.sin(t * 0.55) * 7 + Math.sin((b + 0.5) / 8 * 6.2832) * 3;
+    abBingkai(ctx, im, b, 4, 2, x - 110 * k, cy - 95 * k, 202 * k, 152 * k);
+    var kuat = nhSembur(t, NL_SIKLUS, 2.1);
+    if (kuat > 0) nlSembur(ctx, x + 84.8 * k, cy - 12.7 * k, t, kuat, d.sembur[Math.floor(t / NL_SIKLUS) % d.sembur.length]);
+  }
+  Object.keys(NL).forEach(function (id) { PENGHUNI[id] = function (ctx, o, g) { nlTerbang(id, ctx, o, g); }; });
+  var muatSebelumLangit = H.muat;
+  H.muat = function (kd, cb) {
+    var tunggu = 0, turun = function () { if (--tunggu === 0 && cb) cb(); };
+    var siapLama = muatSebelumLangit(kd, turun); if (!siapLama) tunggu++;
+    if (typeof Image === 'undefined') return siapLama;
+    var perlu = [];
+    [].concat((kd && kd.penghuni) || []).forEach(function (id) {
+      var d = NL[id]; if (!d) return;
+      perlu.push(d.lembar); (d.sembur || []).forEach(function (j) { perlu.push(NL_API[j].lembar); });
+    });
+    var sisa = perlu.filter(function (n) { nhGbr(n); return NH_GBR[n] && !NH_GBR[n].complete; });
+    if (!sisa.length) return siapLama;
+    tunggu++;
+    var n = sisa.length, satu = function () { if (--n === 0) turun(); };
+    sisa.forEach(function (nm) { NH_GBR[nm].addEventListener('load', satu, { once: true }); NH_GBR[nm].addEventListener('error', satu, { once: true }); });
+    return false;
+  };
+
   window.MTKD_RUPA = { bentuk: Object.keys(BENTUK), lambung: Object.keys(HULL), jejak: Object.keys(JEJAK), meriam: Object.keys(MERIAM), kedatangan: Object.keys(DATANG), sakti: Object.keys(SAKTI), layar: Object.keys(SAIL), panji: Object.keys(PANJI), haluan: Object.keys(HALUAN), penghuni: Object.keys(PENGHUNI), aura: Object.keys(AURA), lambang: Object.keys(LAMBANG) };
   /* bola lava untuk Meriam Letusan (adegan tempur) */
   window.MTKD_FX = {
