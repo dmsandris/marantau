@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const LAMA = '2020-10-01 10:00+07', NANTI = '2021-01-05 10:00+07';
 
   let p = await hitung(B.id);
-  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 24, 'belum apa-apa: ' + JSON.stringify(p));
+  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 26, 'belum apa-apa: ' + JSON.stringify(p));
 
   await quest(A.id, 'gala', LAMA, LAMA);
   await quest(A.id, 'tigasilang', LAMA, NANTI);       // tamat sesudah cutoff: masih dijalani
@@ -69,5 +69,31 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await H.sql(`insert into game.rekap_lama(player_id, quest) values ($1, 'hari_baru'), ($1, 'maaf_jt')`, [C.id]);
   await H.db.exec(sql215);
   assert(Number((await hitung(C.id)).samping) === 4, 'dua quest server lama ikut dihitung');
+
+  // 0225: Saga 5 tamat terbaca dari data (done_at tidak pernah diisi); quest singkat 24 Des ikut dihitung
+  const sql225 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0225-rekap-saga5-dan-mini-quest.sql'), 'utf8');
+  await cfg('RekapSideIds', 'peregrin,sv1'); await cfg('RekapSideTotal', '24');
+  await H.db.exec(sql225); await H.db.exec(sql225);
+  assert((await q1(`select value from game.config where key = 'RekapSideIds'`)).value === 'peregrin,sv1,matamata,perintah_darurat', 'dua quest ditambahkan sekali');
+  assert((await q1(`select value from game.config where key = 'RekapSideTotal'`)).value === '26', 'pembagi 26');
+  const E = await mk('kap_t', 'Kapten T'), F = await mk('kap_u', 'Kapten U'), G = await mk('kap_v', 'Kapten V');
+  const s5 = (id, data) => H.sql(`insert into game.player_quests(player_id, quest_id, step, data, started_at) values ($1, 's5', 70, $2::jsonb, $3)`, [id, JSON.stringify(data), LAMA]);
+  await s5(E.id, { tamat: true, s70: Date.parse('2020-11-01T00:00:00Z') });
+  await s5(F.id, { tamat: true, s70: Date.parse('2021-01-05T00:00:00Z') });
+  await s5(G.id, {});
+  const u = (await hitung(E.id)).utama;
+  assert(u.saga === 5 && u.sub === 'Jantung Bjorneo' && u.tamat === true, 'Saga 5 tamat: ' + JSON.stringify(u));
+  assert((await hitung(F.id)).utama.tamat === false, 'tamat sesudah cutoff: masih dijalani');
+  assert((await hitung(G.id)).utama.tamat === false, 'belum tamat: masih dijalani');
+
+  await quest(E.id, 'matamata', LAMA, null);
+  const pesanan = (no, mulai) => H.sql(`insert into game.pd_pesanan(no, barang, jumlah, tujuan, mulai) values ($1, 'x', 1, 'x', $2)`, [no, mulai]);
+  const dengar = (id, no) => H.sql('insert into game.pd_tahu(player_id, no) values ($1, $2)', [id, no]);
+  await H.sql('delete from game.pd_pesanan');
+  await pesanan(0, LAMA); await pesanan(1, LAMA); await pesanan(2, LAMA); await pesanan(3, NANTI);
+  await dengar(E.id, 1); await dengar(E.id, 2); await dengar(F.id, 0); await dengar(G.id, 3);
+  assert(Number((await hitung(E.id)).samping) === 2, 'mata-mata + perintah darurat (sekali walau dua pesanan)');
+  assert(Number((await hitung(F.id)).samping) === 0, 'pesanan uji tidak dihitung');
+  assert(Number((await hitung(G.id)).samping) === 0, 'pesanan sesudah cutoff tidak dihitung');
   console.log('REKAP POSISI TESTS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });
