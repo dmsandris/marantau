@@ -20,7 +20,7 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   await H.sql(`select game.cfg_set('S6aOpen', '1')`);
   await tolak(B.call('api_s6', ['status']), 'S5 belum tamat');
   await tamat(B, 1); await tolak(B.call('api_s6', ['status']), 'belum tiga hari');
-  let v = await st(P); ok(v.step === 0 && v.d.n === 1 && v.ada === 7, 'mulai di langkah 1');
+  let v = await st(P); ok(v.step === 0 && v.d.n === 1 && v.ada >= 7, 'mulai di langkah 1');
   ok((await H.sql(`select game.s5_view($1) v`, [P.id]))[0].v.s6.step === 0, 'ikut terkirim di state s5');
 
   // 1-3 di Glamorheim
@@ -71,8 +71,8 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   await P.call('api_mg_finish', [r.session_id, { ulang: r.params.ronde.map(n => r.params.seq.slice(0, n)) }]);
   const g0 = Number((await H.sql(`select gold from game.players where player_id = $1`, [P.id]))[0].gold);
   v = await P.call('api_s6', ['maju', 7, 'ok']); ok(v.gold === 750000 && Number(v.newGold) === g0 + 750000, 'hadiah bab 1');
-  await tolak(P.call('api_s6', ['maju', 7, 'ok']), 'hadiah dua kali'); v = await st(P); ok(v.step === 7 && v.d === null, 'bersambung');
-  await tolak(P.call('api_s6', ['maju', 8, 'ok']), 'melewati akhir');
+  await tolak(P.call('api_s6', ['maju', 7, 'ok']), 'hadiah dua kali'); v = await st(P); ok(v.step === 7, 'bab 1 selesai');
+  await tolak(P.call('api_s6', ['maju', 8, 'ok']), 'langkah berikutnya bukan di kota ini');
 
   // alat GM
   await tolak(P.call('api_s6', ['gm_langkah', 1]), 'pemain memakai alat GM');

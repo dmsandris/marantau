@@ -1,0 +1,40 @@
+// Naskah S6 di klien harus cocok dengan tabel langkah server: tiap langkah ada, jenis mini game sama, petunjuk tersisip, panjang kartu sesuai standar, sinematik terdaftar.
+const fs = require('fs'), path = require('path'), vm = require('vm'), akar = path.join(__dirname, '..');
+const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
+const baca = f => fs.readFileSync(path.join(akar, 'web/src', f + '.html'), 'utf8');
+const sql = fs.readdirSync(path.join(akar, 'supabase/migrations')).sort().filter(f => /\.sql$/.test(f)).map(f => fs.readFileSync(path.join(akar, 'supabase/migrations', f), 'utf8')).filter(t => /function game\.s6_steps\(\)/.test(t)).pop();
+const langkah = JSON.parse(sql.match(/function game\.s6_steps\(\)[\s\S]*?select '(\[[\s\S]*?\])'::jsonb/)[1]);
+
+const kosong = () => '<svg></svg>', el = { addEventListener() {}, classList: { contains: () => true } };
+const ctx = { console, setInterval() {}, setTimeout() {}, Date, Math, JSON, Object, localStorage: { getItem: () => null, setItem() {} }, document: Object.assign({ getElementById: () => null, querySelector: () => null }, el),
+  MTFace: { npc: () => ({}), svg: kosong }, S5M: { alat: {} }, MTS6: { TUPAI: '' }, S5Rupa: {} };
+ctx.window = ctx; vm.createContext(ctx);
+const berkas = ['S6Cerita'].concat(fs.readdirSync(path.join(akar, 'web/src')).filter(f => /^S6Bab\d+\.html$/.test(f)).sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5))).map(f => f.replace('.html', '')));
+for (const f of berkas) for (const m of baca(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(m[1], ctx, { filename: f });
+const indeks = baca('Index'); for (const f of berkas) ok(indeks.includes(`include('${f}')`), f + ' belum dimuat di Index');
+const cine = fs.readdirSync(path.join(akar, 'web/src')).filter(f => /^CinemaS/.test(f)).map(f => fs.readFileSync(path.join(akar, 'web/src', f), 'utf8')).join('\n');
+const S = ctx.S6Cerita, T = S.T, polos = h => h.replace(/<div class="s5m-hadiah">[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').replace(/\{x\}/g, 'matahari').replace(/&\w+;/g, '.');
+
+langkah.forEach((d, i) => {
+  const n = d.n, t = T[n], w = 'langkah ' + n + ': '; ok(n === i + 1, w + 'nomor berurutan'); ok(t && t.judul && t.next, w + 'naskah atau petunjuk hilang');
+  const sinema = [t.post, t.sesudah, t.kenang].filter(Boolean);
+  if (d.laut) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
+  else {
+    ok(t.siapa && t.tempat && t.babak && t.a, w + 'babak hilang');
+    const semua = [].concat(t.babak, t.a, t.z || [], t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
+    for (const b of semua) {
+      ok(S.tokoh(b[0]), w + 'tokoh tidak dikenal: ' + b[0]); ok(b[1].length <= 4, w + 'lebih dari empat halaman');
+      for (const h of b[1]) ok(polos(h).length <= 220, w + polos(h).length + ' karakter: ' + polos(h).slice(0, 60));
+    }
+    ok(!d.sisip === !JSON.stringify([t.babak, t.a]).includes('{x}'), w + 'petunjuk tabung tidak cocok dengan server');
+    if (d.mg) ok(t.g && (t.g.jenis === 'dengar' ? 'listen' : t.g.kind) === d.mg[0] && t.g.preset === d.mg[1], w + 'mini game server berbeda');
+    if (d.g) { ok(t.g && t.g.jenis === 'lama' && t.g.kind === d.g, w + 'mini game berbeda'); const o = typeof t.g.opts === 'function' ? t.g.opts('ikan') : t.g.opts; ok(o && (o.title || o.cfg.title), w + 'opsi mini game');
+      if (o.cfg) { ok(o.cfg.clues.length === 5 && o.sceneSvg.length > 500 && !/undefined|NaN/.test(o.sceneSvg), w + 'adegan olah jejak'); o.cfg.deduce.forEach(q => ok(q.opts.filter(p => p.ok).length === 1 && q.opts.every(p => p.why), w + 'satu jawaban benar')); }
+      if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
+    if (d.pilih) ok(JSON.stringify(t.pilihan.map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
+    if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');
+  }
+  sinema.forEach(c => { ok(cine.includes(`register('${c.kind}'`), w + 'sinematik tidak terdaftar: ' + c.kind); ok(c.slides.length <= 4, w + 'subtitel terlalu banyak'); });
+});
+console.log('OK s6-naskah (' + langkah.length + ' langkah)');
+process.exit(0);
