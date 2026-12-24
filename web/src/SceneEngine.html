@@ -607,8 +607,8 @@ var MTShip = (function () {
     if (o.kd && o.kd.bentuk && KDH.bentuk) {
       var bf = null; try { bf = KDH.bentuk(ctx, o, { t: t, L: L, s: s, dir: dir, hull: hull, trim: trim, sail: sail, flag: flag }); } catch (e) { bf = null; }
       if (bf) {
-        BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY };
-        if (KDH.after) { try { KDH.after(ctx, o, { M: bf.M, t: t, L: L, deckY: bf.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bf.deckPt, ports: bf.ports, bentuk: true }); } catch (e) { } }
+        BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY, dy: bf.dy || 0 };
+        if (KDH.after) { try { KDH.after(ctx, o, { M: bf.M, t: t, L: L, deckY: bf.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bf.deckPt, ports: bf.ports, dy: bf.dy || 0, bentuk: true }); } catch (e) { } }
         ctx.restore();
         return;
       }
@@ -2245,13 +2245,13 @@ var MTShip = (function () {
     if (o.kd && o.kd.bentuk && KDH.bentuk) {
       // Tide v97: rupa di BELAKANG lambung (KDH.under); M/deckY Bentuk diketahui sejak frame ke-2 (BF_CACHE)
       var bc0 = BF_CACHE[o.kd.bentuk];
-      if (bc0 && bc0.M && KDH.under && !o.reflect) { try { KDH.under(ctx, o, { M: bc0.M, t: t, L: L, deckY: bc0.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bc0.deckPt, ports: bc0.ports, bentuk: true }); } catch (e) { } }
+      if (bc0 && bc0.M && KDH.under && !o.reflect) { try { KDH.under(ctx, o, { M: bc0.M, t: t, L: L, deckY: bc0.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bc0.deckPt, ports: bc0.ports, dy: bc0.dy || 0, bentuk: true }); } catch (e) { } }
       var bf = null; try { bf = KDH.bentuk(ctx, o, { t: t, L: L, s: s, dir: dir, hull: hull, trim: trim, sail: sail, flag: flag }); } catch (e) { bf = null; }
       if (bf) {
-        BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY };
+        BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY, dy: bf.dy || 0 };
         lastWake = null;
-        if (KDH.after) { try { KDH.after(ctx, o, { M: bf.M, t: t, L: L, deckY: bf.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bf.deckPt, ports: bf.ports, bentuk: true }); } catch (e) { } }
-        if (o.wl && o.wl.full && !o.reflect) paintPanglimaBentuk(ctx, o, L, bf, t, flag);
+        if (KDH.after) { try { KDH.after(ctx, o, { M: bf.M, t: t, L: L, deckY: bf.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bf.deckPt, ports: bf.ports, dy: bf.dy || 0, bentuk: true }); } catch (e) { } }
+        if (o.wl && o.wl.full && !o.reflect) { ctx.save(); ctx.translate(0, bf.dy || 0); paintPanglimaBentuk(ctx, o, L, bf, t, flag); ctx.restore(); }
         ctx.restore();
         return;
       }
@@ -2377,7 +2377,7 @@ var MTShip = (function () {
     var bf = o.kd && o.kd.bentuk && KDH.bentuk ? BF_CACHE[o.kd.bentuk] : null;
     if (bf && bf.deckPt) {
       var nb = bf.ports || 5;
-      for (i = 0; i < nb; i++) { dp = bf.deckPt(nb > 1 ? 0.14 + i * (0.69 / (nb - 1)) : 0.5); out.push({ x: dp[0] + 0.1, y: dp[1] + 10, kind: 'port' }); }
+      for (i = 0; i < nb; i++) { dp = bf.deckPt(nb > 1 ? 0.14 + i * (0.69 / (nb - 1)) : 0.5); out.push({ x: dp[0] + 0.1, y: dp[1] + 10 + (bf.dy || 0), kind: 'port' }); }
       return out;
     }
     if (o.pearl) {
@@ -2403,6 +2403,7 @@ var MTShip = (function () {
    */
   function extent(o) {
     o = o || {};
+    if (o.kd && o.kd.bentuk === 'bentuk_pari' && KDH.bentuk) return { aft: 90, fore: 82, up: 158, down: 12 };   // Pari Besi: ekor panjang, haluan pendek, tiang tinggi
     if (o.pearl || (o.kd && o.kd.bentuk && KDH.bentuk)) return { aft: 72, fore: 100, up: 152, down: 12 };
     var G = geom(o), S = G.S, top = 0, i;
     for (i = 0; i < G.M.length; i++) top = Math.min(top, G.M[i].top);
@@ -3101,6 +3102,12 @@ var MTScene = (function () {
   /** Skala terbesar yang membuat kapal tertinggi (+ Sayap Garuda) muat antara garis air dan bawah HUD. */
   function fitScale(inst, waterY) { return Math.max(inst.H * 0.0016, (waterY - hudPad(inst)) / FIT_UP); }
   /** Panjang buritan & haluan kapal pemain dalam piksel per 1 skala (sudah dikali sizeK). */
+  // Pari Besi: pantulan di air harus sedalam kapalnya (pantulan tidak membawa info gerak sendiri)
+  function samaSelam(ro, so) {
+    var H = MTShip.kdHooks;
+    if (so.kd && so.kd.bentuk === 'bentuk_pari' && H.pariKedalaman) ro.selam = H.pariKedalaman(so);
+  }
+
   function ownShipExt(inst) {
     var v = inst.ship && inst.ship.visual;
     if (inst._extV === v && inst._ext) return inst._ext;
@@ -3145,7 +3152,8 @@ var MTScene = (function () {
       // tepi kanan dermaga + celah air + panjang buritan sebenarnya. Kapal tidak pernah digeser ke atas dermaga.
       var e = ownShipExt(inst), pr = Math.max(pq[1][0], pq[2][0]), gap = Math.max(narrowP ? 6 : 8, S * (narrowP ? 0.3 : 0.35));
       var room = W - (narrowP ? 8 : 12) - pr - gap;
-      if (room > 0) sc = Math.max(narrowP ? portBaseScale(inst) * 0.78 : 0, Math.min(sc, room / (e.aft + e.fore)));   // haluan tidak keluar layar: kapal mengecil
+      var vk = inst.ship && inst.ship.visual && inst.ship.visual.kd, kecil = vk && vk.bentuk === 'bentuk_pari' ? 0.7 : 0.78;   // ekor Pari Besi panjang: boleh sedikit lebih kecil
+      if (room > 0) sc = Math.max(narrowP ? portBaseScale(inst) * kecil : 0, Math.min(sc, room / (e.aft + e.fore)));   // haluan tidak keluar layar: kapal mengecil
       shx = pr + gap + e.aft * sc;
       return { x: shx, y: shy, s: sc, moor: shx - e.aft * 0.8 * sc };
     }
@@ -4170,7 +4178,7 @@ var MTScene = (function () {
     so.moving = departing ? moveK : (furlK < 1 ? 1 - furlK : 0); so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing;
     if (pdg && pdg[2]) so.dockPt = [(pdg[2][0] + 2 - shx) / sc, (pdg[2][1] - 2 - shy - bob) / sc];
     ctx.save(); ctx.globalAlpha = 0.22;
-    var ro = shipOpts(inst, p, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll;
+    var ro = shipOpts(inst, p, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll; samaSelam(ro, so);
     MTShip.draw(ctx, shx, shy + bob + 5 * sc, sc, ro); ctx.restore();
     MTShip.draw(ctx, shx, shy + bob, sc, so);
     MTShip.foam(ctx, shx, shy + bob, sc, 1, t, departing ? moveK : (furlK < 1 ? 1 - furlK : 0), 0.6);
@@ -4296,7 +4304,7 @@ var MTScene = (function () {
     var bob = Math.sin(t * 1.3) * H * 0.004, roll = Math.sin(t * 0.9) * 0.025 + moveK * 0.02;
     var pp = { lit: lit, lights: 1 }, so = shipOpts(inst, pp, t, 1); so.furl = furlK; so.roll = roll;
     so.moving = departing ? moveK : 0.15; so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing;
-    ctx.save(); ctx.globalAlpha = 0.2; var ro = shipOpts(inst, pp, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll; MTShip.draw(ctx, shx, shy + bob + 5 * sc, sc, ro); ctx.restore();
+    ctx.save(); ctx.globalAlpha = 0.2; var ro = shipOpts(inst, pp, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll; samaSelam(ro, so); MTShip.draw(ctx, shx, shy + bob + 5 * sc, sc, ro); ctx.restore();
     MTShip.draw(ctx, shx, shy + bob, sc, so);
     MTShip.foam(ctx, shx, shy + bob, sc, 1, t, departing ? moveK : 0.15, 0.6);
     M.light(ctx, shx + 30 * sc, shy - 40 * sc, 60 * sc, '255,190,110', 0.25);
@@ -5101,7 +5109,7 @@ var MTScene = (function () {
     var bob = Math.sin(t * 1.4) * H * 0.006, roll = Math.sin(t * 1.1) * 0.035 + (inst.encounter ? Math.sin(t * 2.3) * 0.02 : 0);
     var so = shipOpts(inst, p, t, 1); so.furl = 0; so.roll = roll; so.moving = 1;
     ctx.save(); ctx.globalAlpha = 0.16;
-    var ro = shipOpts(inst, p, t, 1); ro.reflect = true; ro.roll = -roll;
+    var ro = shipOpts(inst, p, t, 1); ro.reflect = true; ro.roll = -roll; samaSelam(ro, so);
     MTShip.draw(ctx, sx, sy + bob + 6 * sc, sc, ro); ctx.restore();
     MTShip.draw(ctx, sx, sy + bob, sc, so);
     MTShip.foam(ctx, sx, sy + bob, sc, 1, t, 1, 1);
