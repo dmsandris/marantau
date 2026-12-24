@@ -32,6 +32,8 @@ const penuh = {
   duel: { n: 3, menang: 1, kalah: 1, seri: 1, emasMenang: 1000, emasKalah: 300, taruhanTerbesar: 1000, dadu: { n: 1, menang: 1 }, lambung: { n: 1, menang: 0 }, kapal: { n: 1, menang: 0 } },
   pancing: { spesies: 2, tangkapan: 7, terberat: { ikan: 'Tongkol', kg: 3.2 }, termahal: { ikan: 'Kakap', emas: 150 } },
   posisi: { utama: { saga: 4, sub: 'Mahkota <i>', tamat: false }, samping: 6, sampingTotal: 34 },
+  pulau: { n: 2, daftar: [{ kota: 'Sunda', gelar: 'Anak Nagari' }, { kota: 'Bjorneo', gelar: 'Kenalan' }] },
+  kawan: { serbuan: 4, kapten: 2, daftar: [{ nama: 'Kapten <i>Y</i>', n: 3 }] },
   pacu: [{ jarakMm: 1000000, finMs: 50000, kelas: 'a', topMm: 80 }],
   aktivitas: { jamAktif: 120, jamFavorit: 21 }
 };
@@ -42,7 +44,7 @@ const global = {
 const o = { data: penuh, global, tahun: 2026, tutup: '15 Januari 2027', sejak: '29 September 2026', kelilingMil: 100, cutoff: '2026-12-30T17:00:00.000Z' };
 const ids = (x) => Array.from(Isi.susun(x), (h) => h.id);    // Array.from: hasil dari konteks vm lain
 const semua = ids(o);
-assert.deepStrictEqual(semua, ['sampul', 'pelayaran', 'dermaga', 'jejak', 'galangan', 'dagang', 'barang', 'tempur', 'duel', 'pancing', 'saga1', 'pacu', 'jam', 'peringkat', 'hof', 'surat'], 'urutan 16 halaman: ' + semua);
+assert.deepStrictEqual(semua, ['sampul', 'pelayaran', 'dermaga', 'jejak', 'galangan', 'dagang', 'barang', 'tempur', 'duel', 'pancing', 'saga1', 'pulau', 'kawan', 'pacu', 'jam', 'peringkat', 'hof', 'surat'], 'urutan 18 halaman: ' + semua);
 const teks = Isi.susun(o).map((h) => h.html).join('\n');
 assert.ok(!teks.includes('Kapten <b>A</b>'), 'nama pemain tidak dipasang sebagai HTML');
 assert.ok(teks.includes('Kapten &lt;b&gt;A&lt;/b&gt;'), 'nama tampil sebagai teks');
@@ -60,6 +62,11 @@ assert.ok(teks.includes('Mahkota &lt;i&gt;'), 'label posisi di-escape');
 const posisi = (p) => Isi.susun({ data: { profil: { nama: 'A' }, posisi: p }, tutup: 'x' }).find((h) => h.id === 'saga1');
 assert.ok(posisi({ utama: { saga: 1, sub: 'Quest 2', tamat: true }, samping: 0, sampingTotal: 34 }).html.includes('Quest 2 · tamat'), 'posisi tamat');
 assert.ok(posisi({ utama: null, samping: 2, sampingTotal: 34 }).html.includes('Kisah utama belum dimulai'), 'hanya sidequest');
+assert.ok(teks.includes('Pulau yang Menghormatimu') && teks.includes('Anak Nagari') && teks.includes('pulau memberimu gelar'), 'halaman gelar pulau');
+assert.ok(teks.includes('2 kapten</b> pernah bertempur di sisimu') && teks.includes('1. Kapten &lt;i&gt;Y&lt;/i&gt;'), 'halaman kawan, nama kawan di-escape');
+const bagian = (data, id) => Isi.susun({ data: Object.assign({ profil: { nama: 'A' } }, data), tutup: 'x' }).find((h) => h.id === id);
+assert.ok(!bagian({ pulau: { n: 0, daftar: [] } }, 'pulau') && !bagian({ kawan: { serbuan: 0 } }, 'kawan'), 'tanpa gelar atau serbuan: halaman disembunyikan');
+assert.ok(bagian({ kawan: { serbuan: 1, kapten: 0, daftar: [] } }, 'kawan').html.includes('seorang diri'), 'serbuan sendirian');
 // putar otomatis: 7 detik, berhenti di Kartu Kapten dan halaman terakhir; ketuk kiri kembali, kanan lanjut
 assert.strictEqual(Isi.DETIK, 7);
 assert.ok(Isi.otomatis('sampul', 0, 5) && Isi.otomatis('hof', 3, 5), 'halaman biasa berpindah sendiri');
