@@ -1,0 +1,50 @@
+<style>
+  /* ================= Panel GM: Saga 6 (SATU bagian untuk semua alat Saga 6) ================= */
+  #mtGmPanel .s6g-sub { margin: 14px 0 6px; font-weight: 700; font-size: 14px; }
+  #mtGmPanel .s6g-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 14px; border-top: 1px solid rgba(107,74,28,.22); }
+  #mtGmPanel .s6g-row small { display: block; font-size: 12.5px; color: var(--parch-muted, #7b6445); }
+  #mtGmPanel .s6g-row .mtp-acts { margin: 6px 0; flex: none; }
+</style>
+<script>
+(function () {
+  'use strict';
+  var D = null, INTIP = false, NAMA = { timur: 'Timur', barat: 'Barat', selatan: 'Selatan', utara: 'Utara' };
+  function $(id) { return document.getElementById(id); }
+  function rpc(args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r.api_s6.apply(r, args); }); }
+  function msg(t, err) { var m = $('s6gMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function act(args, done) { msg('Memproses…'); return rpc(args).then(function (x) { D = x.gm; paint(); msg(done || ''); }, function (e) { msg(e.message, true); }); }
+  function paint() {
+    if (!D || !$('s6gBody')) return;
+    var a = D.gerbang.a === '1', b = D.gerbang.b === '1', h, L = window.MTTabung ? MTTabung.LAMBANG : [];
+    $('s6gSum').textContent = b ? 'Bab 1-10 buka' : a ? 'Bab 1-3 buka' : 'Tertutup'; $('s6gSum').classList.toggle('on', a || b);
+    function gb(k, on, t) { return '<div class="s6g-row"><span>' + t + '<small>' + (on ? 'Terbuka untuk semua kapten' : 'Tertutup, hanya penguji') + '</small></span><div class="mtp-acts"><button type="button" class="' + (on ? 'red' : 'alt') + '" data-g="' + k + '">' + (on ? 'Tutup' : 'Buka') + '</button></div></div>'; }
+    h = '<div class="s6g-sub">Gerbang</div>' + gb('a', a, 'Bab 1-3') + gb('b', b, 'Bab 4-10') +
+      '<div class="s6g-sub">Jeda setelah gagal</div><div class="s6g-row"><label for="s6gMnt">Menit</label><input id="s6gMnt" type="number" min="0" max="120" style="width:84px" value="' + Number(D.jedaMenit) + '"><div class="mtp-acts"><button type="button" class="alt" data-a="menit">Simpan</button></div></div>' +
+      '<div class="s6g-sub">Tabung kuno</div>';
+    Object.keys(NAMA).forEach(function (k) {
+      var t = D.tabung[k] || {}, st = t.terbuka ? 'Sudah terbuka' : t.jeda > 0 ? 'Terkunci ' + Math.ceil(t.jeda / 60) + ' menit lagi' : 'Belum dibuka'; if (t.gagal) st += ', ' + t.gagal + ' kali gagal';
+      h += '<div class="s6g-row"><span>' + NAMA[k] + '<small>' + (INTIP && t.jawab ? t.jawab.map(function (n) { return L[n] || n; }).join(', ') : st) + '</small></span><div class="mtp-acts"><button type="button" data-t="' + k + '">Coba</button></div></div>';
+    });
+    h += '<div class="mtp-acts"><button type="button" class="alt" data-a="hapus">Hapus jeda saya</button><button type="button" class="alt" data-a="intip">' + (INTIP ? 'Sembunyikan kombinasi saya' : 'Lihat kombinasi saya') + '</button><button type="button" class="alt" data-a="ulang">Acak ulang tabung saya</button></div>';
+    $('s6gBody').innerHTML = h;
+  }
+  function klik(e) {
+    var b = e.target.closest && e.target.closest('button'); if (!b) return; var g = b.getAttribute('data-g'), t = b.getAttribute('data-t'), a = b.getAttribute('data-a');
+    if (g) { var on = D.gerbang[g] === '1'; if (!on && !confirm('Buka ' + (g === 'a' ? 'Bab 1-3' : 'Bab 4-10') + ' Saga 6 untuk SEMUA kapten?')) return; act(['gm_gerbang', g, on ? '0' : '1'], on ? 'Gerbang ditutup.' : 'Gerbang dibuka.'); }
+    else if (t) { if (window.MTTabung) MTTabung.main({ tabung: t, kicker: 'Uji GM', title: 'Tabung ' + NAMA[t], ukiran: 'Contoh baris ukiran di badan tabung.' }, function () { act(['gm_status']); }); }
+    else if (a === 'menit') act(['gm_jeda_menit', String($('s6gMnt').value)], 'Jeda disimpan.');
+    else if (a === 'hapus') act(['gm_jeda_hapus'], 'Jeda akun ini dihapus.');
+    else if (a === 'ulang') act(['gm_tabung_ulang'], 'Keempat tabung diacak ulang untuk akun ini.');
+    else if (a === 'intip') { INTIP = !INTIP; paint(); }
+  }
+  function mount() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('s6gGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child'), sec = document.createElement('div'); sec.id = 's6gGm'; sec.setAttribute('data-k', 's6');
+    sec.innerHTML = '<h4>Saga 6<span class="mtp-sum" id="s6gSum"></span></h4><div id="s6gBody"></div><div class="mtp-msg" id="s6gMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('s6gBody').addEventListener('click', klik);
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { act(['gm_status']); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();
+</script>
