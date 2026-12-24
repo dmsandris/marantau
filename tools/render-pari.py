@@ -10,10 +10,10 @@ exec(open(os.path.join(_DIR, 'render-akademi.py')).read().split('# -------------
 OUT = os.path.join(_DIR, '..', 'web', 'gambar', 'pari')
 
 def bahan():
-    M['baja'] = mat('baja', (0.018, 0.125, 0.185), 0.8, 0.3, noda=False)
-    M['bajamuda'] = mat('bajamuda', (0.05, 0.27, 0.34), 0.8, 0.3, noda=False)
-    M['bajagelap'] = mat('bajagelap', (0.01, 0.045, 0.075), 0.8, 0.38)
-    M['tembaga'] = mat('tembaga', (0.78, 0.33, 0.14), 1, 0.3, noda=False)
+    M['baja'] = mat('baja', (0.86, 0.44, 0.003), 0.3, 0.32, noda=False)
+    M['bajamuda'] = mat('bajamuda', (0.92, 0.52, 0.008), 0.3, 0.3, noda=False)
+    M['bajagelap'] = mat('bajagelap', (0.006, 0.022, 0.06), 0.6, 0.36)
+    M['tembaga'] = mat('tembaga', (0.008, 0.035, 0.09), 0.6, 0.3, noda=False)
     M['kuningan'] = mat('kuningan', (0.72, 0.5, 0.14), 1, 0.27)
     M['hitam'] = mat('hitam', (0.003, 0.005, 0.01), 0, 0.6, noda=False)
     M['sian'] = mat('sian', (0, 0, 0), 0, 0.5, pancar=(0.05, 0.75, 1.0), kuat=1.5)
@@ -195,8 +195,8 @@ def latar_siang(x0, x1, z0, z1, ppu, nama, sampel=64):
     nt.links.new(mr.outputs['Result'], rp.inputs['Fac']); nt.links.new(rp.outputs['Color'], bg.inputs['Color'])
     bg.inputs['Strength'].default_value = 0.95
     matahari((-0.35, -0.7, 0.62), (1.0, 0.94, 0.84), 3.6)
-    matahari((0.7, -0.6, 0.15), (0.7, 0.85, 1.0), 1.1)
-    matahari((0.8, 0.55, 0.3), (0.3, 0.85, 1.0), 4.5)
+    matahari((0.7, -0.6, 0.15), (1.0, 0.9, 0.7), 1.0)
+    matahari((0.8, 0.55, 0.3), (1.0, 0.92, 0.7), 3.0)
     matahari((-0.8, 0.5, 0.2), (1.0, 0.7, 0.35), 2.0)
     matahari((-0.1, -0.7, -0.55), (1.0, 0.72, 0.45), 1.7)
     sc.render.engine = 'CYCLES'; sc.cycles.samples = sampel; sc.cycles.use_denoising = True
