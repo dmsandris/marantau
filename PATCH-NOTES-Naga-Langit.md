@@ -18,3 +18,8 @@
 ## Dibuka untuk semua (migrasi 0230)
 
 Atas permintaan pemilik (24 Des), keenam naga terbuka untuk semua pemain. Gerbang hanya disetel sekali; kalau GM menutupnya lagi (`RupaNagaLangitOpen = 0`), deploy berikutnya tidak membukanya kembali.
+
+## 24 Des 2026: naga lebih dekat ke kapal
+- Di pelabuhan, naga tidak lagi diangkat ke ketinggian tetap: kini melayang tepat di atas tiang kapalnya (di laut juga sedikit lebih rendah).
+- Naga hanya digeser sejauh perlu agar tidak terpotong tepi layar; naga Eropa di tepi kanan menghadap kiri supaya semburannya terlihat.
+- Untuk kapal ber-naga, tombol "Kapalmu" turun ke bawah lambung agar tidak menimpa naga. Tanpa migrasi database.
