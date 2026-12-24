@@ -50,6 +50,12 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(!(await gel(0)), 'pemain biasa tidak membuat gelombang uji');
   ok(/Belum ada jejak/.test(await tolak(P, 'geledah', 'library') || ''), 'belum ada gelombang');
 
+  // jam kembali = gelombang berikutnya
+  await jadwal(-60, -700, -800, -900);
+  s = await state(P);
+  ok(s.lanjut > Date.now() + 50 * 60000 && s.lanjut < Date.now() + 70 * 60000, 'Paman Ocid tahu jam berikutnya');
+  await jadwal(-600, -700, -800, -900);
+
   // gelombang uji GM: tidak dihitung
   await pergi(GM, 'empeer_depeer');
   await api(GM, 'temui');

@@ -46,6 +46,18 @@ var MATAMATA = (function () {
   function tulis(k, v) { memo[k] = v; try { localStorage.setItem(k, v); } catch (e) { } }
   var memo = {};
 
+  // "pukul 11.00" atau "besok pukul 09.00" (jam WIB)
+  function kapan(ms) {
+    var z = 'Asia/Jakarta', hari = function (t) { return new Date(t).toLocaleDateString('en-CA', { timeZone: z }); };
+    var j = new Date(Number(ms)).toLocaleTimeString('id-ID', { timeZone: z, hour: '2-digit', minute: '2-digit' });
+    return (hari(Number(ms)) === hari(Date.now()) ? '' : 'besok ') + 'pukul ' + j;
+  }
+  // tidak ada jejak yang bisa dikejar sekarang, tapi masih ada gelombang berikutnya
+  function menunggu() {
+    var m = m_();
+    return m && Number(m.lanjut) > Date.now() && (!m.petunjuk || m.tangkap) ? Number(m.lanjut) : 0;
+  }
+
   /* ---------- gosip lapau ---------- */
   var origRumors = window.rumors_;
   if (typeof origRumors === 'function') {
@@ -98,8 +110,13 @@ var MATAMATA = (function () {
   }
   function temui() {
     kartu('mm-temui', TEMUI, { label: 'Saya cari', fn: function () {
-      call(['temui'], function () { selesaiKartu(); });
+      call(['temui'], function () { if (menunggu()) kartuTunggu(menunggu()); else selesaiKartu(); });
     } });
+  }
+
+  function kartuTunggu(t) {
+    disapa['tunggu' + uname()] = t;
+    kartu('mm-tunggu-' + t, ['<p>"Dokumennya masih di jalan, Kapten. Kembalilah <b>' + kapan(t) + ' WIB</b>, saat itu ada yang bisa kuberikan."</p>']);
   }
 
   /* ---------- tombol geledah ---------- */
@@ -126,10 +143,10 @@ var MATAMATA = (function () {
 
   /* ---------- panel Misi: jurnal petunjuk, Paman Ocid, daftar poin ---------- */
   function jurnal(m) {
-    var isi;
-    if (m.petunjuk) isi = m.tangkap ? '<p>Mata-mata ini sudah kau tangkap. Tunggu jejak berikutnya.</p>'
+    var isi, t = menunggu(), kembali = t ? ' Kembalilah ' + kapan(t) + ' WIB, Kapten.' : '';
+    if (m.petunjuk) isi = m.tangkap ? '<p>Mata-mata ini sudah kau tangkap.' + (kembali || ' Tunggu jejak berikutnya.') + '</p>'
       : m.petunjuk.map(function (t) { return '<p>&ldquo;' + aman(t) + '&rdquo;</p>'; }).join('');
-    else isi = '<p>' + (m.berikut ? 'Belum ada jejak baru. Tunggu kurir Paman Ocid.' : 'Tak ada jejak lagi. Paman Ocid sedang menutup berkasnya.') + '</p>';
+    else isi = '<p>' + (kembali ? 'Dokumennya masih di jalan.' + kembali : m.berikut ? 'Belum ada jejak baru. Tunggu kurir Paman Ocid.' : 'Tak ada jejak lagi. Paman Ocid sedang menutup berkasnya.') + '</p>';
     return '<div class="mm-box"><b>Buru Mata-mata JD</b>' + isi + '</div>';
   }
   function papanHtml(m) {
@@ -153,7 +170,7 @@ var MATAMATA = (function () {
   function dekor() {
     try {
       if (currentPanel === 'tasks') dekorMisi();
-      else if (currentPanel === 'library' && cid() === 'empeer_depeer' && m_() && !m_().kenal) dekorMisi();
+      else if (currentPanel === 'library' && cid() === 'empeer_depeer' && m_() && (!m_().kenal || menunggu())) dekorMisi();
       else dekorTempat();
     } catch (e) { console.warn('[MATAMATA]', e); }
   }
@@ -173,6 +190,12 @@ var MATAMATA = (function () {
     if (!m.kenal) {
       if (cid() !== 'empeer_depeer' || sibuk() || disapa[uname()]) return;
       disapa[uname()] = 1; temui(); return;
+    }
+    if (cid() !== 'empeer_depeer') delete disapa['tunggu' + uname()];   // tiap datang lagi, Paman Ocid memberi tahu lagi
+    var t = menunggu();
+    if (t && cid() === 'empeer_depeer') {
+      if (!sibuk() && disapa['tunggu' + uname()] !== t) kartuTunggu(t);
+      return;
     }
     if (!m.petunjuk || m.tangkap) return;
     var k = 'mt_mm_seen:' + uname(), lama = baca(k).split(':');

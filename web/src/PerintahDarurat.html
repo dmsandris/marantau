@@ -49,6 +49,17 @@ var PERINTAH = (function () {
   function tulis(k, v) { memo[k] = v; try { localStorage.setItem(k, v); } catch (e) { } }
   function jam(ms) { try { return new Date(Number(ms)).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }) + ' WIB'; } catch (e) { return ''; } }
 
+  // "pukul 12.00" atau "besok pukul 08.00" (jam WIB)
+  function kapan(ms) {
+    var hari = function (t) { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); };
+    return (hari(Number(ms)) === hari(Date.now()) ? '' : 'besok ') + 'pukul ' + jam(ms).replace(' WIB', '');
+  }
+  // tidak ada pesanan yang bisa dikerjakan sekarang, tapi masih ada jadwal berikutnya
+  function menunggu() {
+    var m = m_(), p = p_();
+    return m && Number(m.lanjut) > Date.now() && (!p || p.urutan != null || p.sisa <= 0) ? Number(m.lanjut) : 0;
+  }
+
   /* ---------- gosip lapau ---------- */
   var origRumors = window.rumors_;
   if (typeof origRumors === 'function') {
@@ -136,13 +147,15 @@ var PERINTAH = (function () {
   }
   function dekorTugas() {
     var m = m_(); if (!m || !docked()) return;
-    var istana = cid() === 'marie_regal', p = p_(), html = '', bisa = false;
+    var istana = cid() === 'marie_regal', p = p_(), html = '', bisa = false, t = menunggu();
+    var kembali = t && istana ? ' Kembalilah ' + kapan(t) + ' WIB, Kapten.' : '';
     if (p) {
       var diTujuan = cid() === p.tujuan;
       html += pesananHtml(p);
+      if (kembali) html += '<div class="pd-box"><b>Pesan Ratu</b>' + kembali.trim() + '</div>';
       bisa = diTujuan && p.urutan == null && p.sisa > 0;
-    } else if (m.penuh) html += '<div class="pd-box"><b>Perintah Darurat</b>Pesanan yang tadi sudah dipenuhi lima kapal.</div>';
-    else if (istana) html += '<div class="pd-box"><b>Perintah Darurat</b>Ratu sedang menimbang kebutuhan armada. Tetaplah dekat istana.</div>';
+    } else if (m.penuh) html += '<div class="pd-box"><b>Perintah Darurat</b>Pesanan yang tadi sudah dipenuhi lima kapal.' + kembali + '</div>';
+    else if (istana) html += '<div class="pd-box"><b>Perintah Darurat</b>Kebutuhan armada masih disiapkan.' + (kembali || ' Tetaplah dekat istana.') + '</div>';
     if (istana) html += daftarHtml(m);
     if (!html) return;
     var w = host(); if (!w) return;
@@ -167,7 +180,16 @@ var PERINTAH = (function () {
     return false;
   }
   function cek() {
-    var p = p_(); if (!p || !docked() || p.urutan != null || p.sisa <= 0 || sibuk()) return;
+    if (!docked()) return;
+    if (cid() !== 'marie_regal') delete disapa['tunggu' + uname()];   // tiap datang lagi ke istana, Ratu memberi tahu lagi
+    var t = menunggu();
+    if (t && cid() === 'marie_regal') {
+      if (sibuk() || disapa['tunggu' + uname()] === t) return;
+      disapa['tunggu' + uname()] = t;
+      kartu('pd-tunggu-' + t, marlya(), ['<p>"Kembalilah <b>' + kapan(t) + ' WIB</b>, Kapten. Daftar kebutuhan armadaku masih kusiapkan."</p>']);
+      return;
+    }
+    var p = p_(); if (!p || p.urutan != null || p.sisa <= 0 || sibuk()) return;
     var tanda = p.no + ':' + p.mulai;
     if (cid() === 'marie_regal') {
       var k = 'mt_pd_umum:' + uname();
