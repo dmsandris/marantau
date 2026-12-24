@@ -9,9 +9,10 @@
 (function () {
   'use strict';
   var D = null, INTIP = false, NAMA = { timur: 'Timur', barat: 'Barat', selatan: 'Selatan', utara: 'Utara' };
-  var PILIH = 0, MG = [['tupai', 'deret', 'Bisik Tupai'], ['tupai', 'deret_sulit', 'Bisik Tupai, sulit'], ['tupai', 'bumbu_uji', 'Bisik Tupai, coret kata'], ['batu', 'biasa', 'Timbang Batu'], ['tali', 'mudah', 'Jalin Tali, mudah'], ['tali', 'biasa', 'Jalin Tali'], ['tali', 'sulit', 'Jalin Tali, sulit'], ['kadet', 'biasa', 'Lempar Tombak'], ['kadet', 'sel', 'Lempar Tombak, sulit'], ['pesta', 'biasa', 'Pesta Einherjar'], ['laut', 'searah_kraken', 'Susur Ombak, kraken lari'], ['laut', 'dua_raksasa', 'Di Bawah Dua Raksasa'], ['sumur', 'uji', 'Sumur Ingatan']];
+  var PILIH = 0, MG = [['tupai', 'deret', 'Bisik Tupai'], ['tupai', 'deret_sulit', 'Bisik Tupai, sulit'], ['tupai', 'bumbu_uji', 'Bisik Tupai, coret kata'], ['batu', 'biasa', 'Timbang Batu'], ['tali', 'mudah', 'Jalin Tali, mudah'], ['tali', 'biasa', 'Jalin Tali'], ['tali', 'sulit', 'Jalin Tali, sulit'], ['kadet', 'biasa', 'Lempar Tombak'], ['kadet', 'sel', 'Lempar Tombak, sulit'], ['pesta', 'biasa', 'Pesta Einherjar'], ['laut', 'searah_kraken', 'Susur Ombak, kraken lari'], ['laut', 'dua_raksasa', 'Di Bawah Dua Raksasa'], ['sumur', 'uji', 'Sumur Ingatan'], ['cerita', 32, 'Lari ke Dermaga'], ['cerita', 29, 'Balas Sajak, adat aula'], ['tahan', 34, 'Rantai di Lambung']];
   function $(id) { return document.getElementById(id); }
   function rpc(args) { return new Promise(function (ok, fail) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail); r.api_s6.apply(r, args); }); }
+  function aman(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function msg(t, err) { var m = $('s6gMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
   function act(args, done) { msg('Memproses…'); return rpc(args).then(function (x) { D = x.gm; paint(); msg(done || ''); }, function (e) { msg(e.message, true); }); }
   function paint() {
@@ -28,13 +29,17 @@
     });
     h += '<div class="mtp-acts"><button type="button" class="alt" data-a="hapus">Hapus jeda saya</button><button type="button" class="alt" data-a="intip">' + (INTIP ? 'Sembunyikan kombinasi saya' : 'Lihat kombinasi saya') + '</button><button type="button" class="alt" data-a="ulang">Acak ulang tabung saya</button></div>';
     h += '<div class="s6g-sub">Mini game</div><div class="s6g-row"><label style="flex:1;min-width:0">Permainan<select id="s6gMg">' + MG.map(function (m, i) { return '<option value="' + i + '"' + (i === PILIH ? ' selected' : '') + '>' + m[2] + '</option>'; }).join('') + '</select></label><div class="mtp-acts"><button type="button" data-a="main">Coba</button></div></div>';
+    if (D.kunci) {
+      h += '<div class="s6g-sub">Kunci titian (Bab 4-10)</div>' + (D.kunci.daftar.length ? D.kunci.daftar.map(function (k) { return '<div class="s6g-row"><span>' + aman(k.nama) + '<small>Langkah ' + k.langkah + ', belum bisa pulang ke Mare</small></span><div class="mtp-acts"><button type="button" class="alt" data-l="' + aman(k.nama) + '">Lepas</button></div></div>'; }).join('') : '<div class="s6g-row"><span>Tidak ada kapten yang terkunci</span></div>');
+    }
     $('s6gBody').innerHTML = h;
   }
   function klik(e) {
-    var b = e.target.closest && e.target.closest('button'); if (!b) return; var g = b.getAttribute('data-g'), t = b.getAttribute('data-t'), a = b.getAttribute('data-a');
+    var b = e.target.closest && e.target.closest('button'); if (!b) return; var l = b.getAttribute('data-l'), g = b.getAttribute('data-g'), t = b.getAttribute('data-t'), a = b.getAttribute('data-a');
+    if (l != null) { if (confirm('Lepas kunci titian untuk ' + l + '? Kapten itu bisa pulang ke Mare walau ceritanya belum selesai.')) act(['gm_lepas', l], 'Kunci dilepas untuk ' + l + '.'); return; }
     if (g) { var on = D.gerbang[g] === '1'; if (!on && !confirm('Buka ' + (g === 'a' ? 'Bab 1-3' : 'Bab 4-10') + ' Saga 6 untuk SEMUA kapten?')) return; act(['gm_gerbang', g, on ? '0' : '1'], on ? 'Gerbang ditutup.' : 'Gerbang dibuka.'); }
     else if (t) { if (window.MTTabung) MTTabung.main({ tabung: t, kicker: 'Uji GM', title: 'Tabung ' + NAMA[t], ukiran: 'Contoh baris ukiran di badan tabung.' }, function () { act(['gm_status']); }); }
-    else if (a === 'main') { PILIH = +$('s6gMg').value; var x = MG[PILIH]; if (x[0] === 'laut') MTGames10.main({ ctx: 'trial', preset: x[1], kicker: 'Uji GM', title: x[2] }, function () { act(['gm_status']); }); else MTS6.main({ jenis: x[0], preset: x[1], ctx: 'trial', kicker: 'Uji GM' }, function () { act(['gm_status']); }); }
+    else if (a === 'main') { PILIH = +$('s6gMg').value; var x = MG[PILIH]; if (x[0] === 'cerita' || x[0] === 'tahan') { var L = S6Cerita.T[x[1]], se = function () { msg('Uji selesai.'); }; if (x[0] === 'tahan') MTTahan.main(L.tahan, se); else S5M.alat.game({ kind: L.g.kind, opts: typeof L.g.opts === 'function' ? L.g.opts() : L.g.opts }, L, se); } else if (x[0] === 'laut') MTGames10.main({ ctx: 'trial', preset: x[1], kicker: 'Uji GM', title: x[2] }, function () { act(['gm_status']); }); else MTS6.main({ jenis: x[0], preset: x[1], ctx: 'trial', kicker: 'Uji GM' }, function () { act(['gm_status']); }); }
     else if (a === 'lompat') act(['gm_langkah', String($('s6gLk').value)], 'Pindah langkah dan kota.').then(function () { try { loadState(); } catch (e) { } });
     else if (a === 'menit') act(['gm_jeda_menit', String($('s6gMnt').value)], 'Jeda disimpan.');
     else if (a === 'hapus') act(['gm_jeda_hapus'], 'Jeda akun ini dihapus.');
