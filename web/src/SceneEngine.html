@@ -2246,6 +2246,7 @@ var MTShip = (function () {
       // Tide v97: rupa di BELAKANG lambung (KDH.under); M/deckY Bentuk diketahui sejak frame ke-2 (BF_CACHE)
       var bc0 = BF_CACHE[o.kd.bentuk];
       if (bc0 && bc0.M && KDH.under && !o.reflect) { try { KDH.under(ctx, o, { M: bc0.M, t: t, L: L, deckY: bc0.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bc0.deckPt, ports: bc0.ports, dy: bc0.dy || 0, bentuk: true }); } catch (e) { } }
+      if (KDH.tersembunyi && KDH.tersembunyi(o)) { if (bc0 && bc0.M) { try { KDH.lapisDatang(ctx, o, { M: bc0.M, t: t, L: L, deckY: bc0.deckY, s: s, dir: dir }); } catch (e) { } } ctx.restore(); return; }
       var bf = null; try { bf = KDH.bentuk(ctx, o, { t: t, L: L, s: s, dir: dir, hull: hull, trim: trim, sail: sail, flag: flag }); } catch (e) { bf = null; }
       if (bf) {
         BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY, dy: bf.dy || 0 };
@@ -2283,6 +2284,7 @@ var MTShip = (function () {
       KG = { M: G.M, t: t, L: L, deckY: G.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: G.dk, ports: o.ports || 7,
         hal: S.beak ? [E[0] - 61, E[1] + 26.5] : [S.tip[0] - 57, S.tip[1] + 23], dek: [G.castFront + 36, G.deckAt(G.castFront + 3) + 20.2], bur: [S.s[0] + 60, 0], st: G.sternTop };
       if (KDH.under && !o.reflect) { try { KDH.under(ctx, o, KG); } catch (e) { } }
+      if (KDH.tersembunyi && KDH.tersembunyi(o)) { try { KDH.lapisDatang(ctx, o, KG); } catch (e) { } ctx.restore(); return; }
     }
 
     // lapis statis: dipanggang bila bisa (skala wajar, tanpa rupa lambung hidup dari Kedai)
@@ -4155,10 +4157,11 @@ var MTScene = (function () {
     var sp0 = portShipPos(inst), sc = sp0.s, shx = sp0.x, shy = sp0.y;
     var furlK = 1;
     if (inst.arrivalT != null && inst.arrivalT < 1) {
-      inst.arrivalT = Math.min(1, inst.arrivalT + dt / 3400);
-      var ea = 1 - Math.pow(1 - inst.arrivalT, 3);
+      var lama = lamaDatang(inst);   // kedatangan dipanggil (Set Drakula): tidak meluncur dari tepi
+      inst.arrivalT = Math.min(1, inst.arrivalT + dt / (lama || 3400));
+      var ea = lama ? 1 : 1 - Math.pow(1 - inst.arrivalT, 3);
       shx = U.lerp(W * 1.25, shx, ea);
-      furlK = U.clamp((inst.arrivalT - 0.55) / 0.4, 0, 1);
+      furlK = lama ? U.clamp((inst.arrivalT - 0.76) / 0.22, 0, 1) : U.clamp((inst.arrivalT - 0.55) / 0.4, 0, 1);
       if (Math.random() < 0.4 * (1 - ea)) puff(inst, shx + 62 * sc, shy + 2, { vx: 1, vy: -1, g: 0.07, r: 1.5, life: 0.7, col: 'rgba(240,248,255,A)' });
     }
     var departing = inst.departT != null, moveK = 0;
@@ -4175,7 +4178,7 @@ var MTScene = (function () {
     var so = shipOpts(inst, p, t, 1);
     so.furl = furlK; so.roll = roll;
     // Tide v37 Fase 3: info gerak untuk rupa Kedai (jejak, kedatangan, kucing ke dermaga)
-    so.moving = departing ? moveK : (furlK < 1 ? 1 - furlK : 0); so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing;
+    so.moving = departing ? moveK : (furlK < 1 && !lamaDatang(inst) ? 1 - furlK : 0); so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing; so.utama = true;
     if (pdg && pdg[2]) so.dockPt = [(pdg[2][0] + 2 - shx) / sc, (pdg[2][1] - 2 - shy - bob) / sc];
     ctx.save(); ctx.globalAlpha = 0.22;
     var ro = shipOpts(inst, p, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll; samaSelam(ro, so);
@@ -4290,9 +4293,10 @@ var MTScene = (function () {
     // kapal pemain
     var sp0 = portShipPos(inst), sc = sp0.s, shx = sp0.x, shy = sp0.y, furlK = 1;
     if (inst.arrivalT != null && inst.arrivalT < 1) {
-      inst.arrivalT = Math.min(1, inst.arrivalT + dt / 3400);
-      var ea = 1 - Math.pow(1 - inst.arrivalT, 3);
-      shx = U.lerp(W * 1.25, shx, ea); furlK = U.clamp((inst.arrivalT - 0.55) / 0.4, 0, 1);
+      var lama = lamaDatang(inst);
+      inst.arrivalT = Math.min(1, inst.arrivalT + dt / (lama || 3400));
+      var ea = lama ? 1 : 1 - Math.pow(1 - inst.arrivalT, 3);
+      shx = U.lerp(W * 1.25, shx, ea); furlK = lama ? U.clamp((inst.arrivalT - 0.76) / 0.22, 0, 1) : U.clamp((inst.arrivalT - 0.55) / 0.4, 0, 1);
     }
     var departing = inst.departT != null, moveK = 0;
     if (departing) {
@@ -4303,7 +4307,7 @@ var MTScene = (function () {
     }
     var bob = Math.sin(t * 1.3) * H * 0.004, roll = Math.sin(t * 0.9) * 0.025 + moveK * 0.02;
     var pp = { lit: lit, lights: 1 }, so = shipOpts(inst, pp, t, 1); so.furl = furlK; so.roll = roll;
-    so.moving = departing ? moveK : 0.15; so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing;
+    so.moving = departing ? moveK : 0.15; so.arrive = inst.arrivalT; so.docked = furlK >= 1 && !departing; so.utama = true;
     ctx.save(); ctx.globalAlpha = 0.2; var ro = shipOpts(inst, pp, t, 1); ro.furl = furlK; ro.reflect = true; ro.roll = -roll; samaSelam(ro, so); MTShip.draw(ctx, shx, shy + bob + 5 * sc, sc, ro); ctx.restore();
     MTShip.draw(ctx, shx, shy + bob, sc, so);
     MTShip.foam(ctx, shx, shy + bob, sc, 1, t, departing ? moveK : 0.15, 0.6);
@@ -4600,6 +4604,12 @@ var MTScene = (function () {
     return o;
   }
 
+  /** Lama kedatangan khusus (ms) dari rupa Kedai; 0 = kedatangan biasa (meluncur 3,4 dtk). */
+  function lamaDatang(inst) {
+    var v = inst.ship && inst.ship.visual;
+    return v && v.kd && v.kd.kedatangan === 'datang_seribu_kelelawar' ? 6000 : 0;
+  }
+
   /** Jumlah peti di dek yang "seharusnya" menurut isi palka (0..12). */
   function deckTarget(inst) {
     var f = inst.ship && inst.ship.cargo != null ? inst.ship.cargo : 0;
@@ -4836,7 +4846,7 @@ var MTScene = (function () {
     if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('sihir_besi') >= 0) up = Math.max(up, 200);   // bayangan iblis Set Penyihir Besi
     if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('akademi_bintang') >= 0) up = Math.max(up, 215);   // Paus Bintang Set Akademi Bintang
     if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('naga_hitam') >= 0) up = Math.max(up, 255);   // Naga Langit Hitam
-    if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('drakula') >= 0) up = Math.max(up, 185);   // bulan merah Set Drakula
+    if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('drakula') >= 0) up = Math.max(up, 250);   // istana dan bulan darah Set Drakula
     if (o.kd && o.kd.aura === 'aura_ninja_bulan') up = Math.max(up, 268);   // Rusuk Penjaga Bulan
     g._len = { aft: e.aft * k, fore: e.fore * k, up: up, L: (e.aft + e.fore) * k };
     return g._len;
@@ -4875,7 +4885,10 @@ var MTScene = (function () {
         // Kapal baru selalu dapat slot paling kiri di barisnya, jadi tidak melewati kapal lain.
         var e0 = guestLen(g);
         if (g._arr.u < 0) { g._arr.u += dt / 1000; g._p = null; return; }       // antre (detik)
-        if (!g._arr.ms) { g._arr.x0 = -e0.fore * tg.s - 30; g._arr.ms = U.clamp((tg.x - g._arr.x0) / (W * 0.2) * 1000, 2600, 5600); g._arr.t = 0; }
+        if (!g._arr.ms) {
+          var lm = g.vis && g.vis.kd && g.vis.kd.kedatangan === 'datang_seribu_kelelawar' ? 6000 : 0;
+          g._arr.x0 = lm ? tg.x : -e0.fore * tg.s - 30; g._arr.ms = lm || U.clamp((tg.x - g._arr.x0) / (W * 0.2) * 1000, 2600, 5600); g._arr.t = 0;
+        }
         g._arr.t += dt;
         var u = U.clamp(g._arr.t / g._arr.ms, 0, 1), e = 1 - Math.pow(1 - u, 2.4);   // laju penuh -> melambat
         g._p = { x: U.lerp(g._arr.x0, tg.x, e), y: tg.y, s: tg.s, a: 1, furl: U.clamp((u - 0.55) / 0.4, 0, 1), arrive: u, moving: 1 - U.clamp((u - 0.55) / 0.45, 0, 1), dir: 1 };
