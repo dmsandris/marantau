@@ -155,6 +155,14 @@ begin
     end if;
   exception when others then raise warning '[perintah] state: %', sqlerrm;
   end;
+  -- Besi yang Belum Dingin (0230): key 'besi' hanya selama quest, di zaman kini
+  begin
+    if v_ps is null or coalesce(v_ps ->> 'era', 'kini') = 'kini' then
+      v_sv := game.bd_view(v_pid);
+      if v_sv is not null then r := r || jsonb_build_object('besi', v_sv); end if;
+    end if;
+  exception when others then raise warning '[besi] state: %', sqlerrm;
+  end;
   -- Raja Minyak (0139): key 'rm' hanya bila pemain terlibat (calon, Kapten Utama, armada, hasil, Raja Minyak)
   begin
     v_sv := game.rm_view(v_pid);
