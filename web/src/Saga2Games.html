@@ -1370,6 +1370,7 @@
       var keyMap = N === 4 ? { '1': 0, '2': 1, '3': 2, '4': 3, d: 0, f: 1, j: 2, k: 3 } : { '1': 0, '2': 1, '3': 2, j: 0, k: 1, l: 2, a: 0, s: 1, d: 2, arrowleft: 0, arrowdown: 1, arrowright: 2 };
       var keyHint = N === 4 ? '<kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> atau <kbd>1</kbd>&ndash;<kbd>4</kbd>' : '<kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> atau <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>';
       var keys = h('div', 'mt2-keys', keyHint + ' &middot; atau ketuk genderang'); S.stage.appendChild(keys);
+      var KT = opts.kata || {};   // kulit cerita lain: { baik, akhir: [status, ket], kicker, judul, langkah, cta, mulai } dan opts.latar(c, W, H, t, maju 0..3, ketuk 0..1)
       var retryLine = opts.retryLine || (DUKA ? 'Pelan-pelan&hellip; biar genderangnya bernapas. Sekali lagi.' : 'Lagi. Kutub tidak sabar.');
 
       function prog() {
@@ -1425,7 +1426,7 @@
         if (pass) {
           G.res[G.r] = true; G.sync = G.r + 1; prog(); AX.gong(DUKA ? 55 : 65, 0.22); au('coin');
           status('Ritme ' + (G.r + 1) + ' lulus', Math.round(acc * 100) + '% tepat');
-          S.msg(DUKA ? 'Genderang menjawab genderang.' : 'Kutub ' + (G.r + 1) + '/3 menyatu dengan denyutmu.', 'good', 1800);
+          S.msg(KT.baik ? KT.baik[G.r] : DUKA ? 'Genderang menjawab genderang.' : 'Kutub ' + (G.r + 1) + '/3 menyatu dengan denyutmu.', 'good', 1800);
           S.later(function () { if (G.r >= 2) finale(); else { G.r++; startRhythm(); } }, 2200);
         } else {
           G.retries++; G.res[G.r] = false; prog(); AX.buzz(); au('error');
@@ -1436,7 +1437,7 @@
       }
       function finale() {
         G.phase = 'final'; G.fin = 0; G.finBeat = -1; prog();
-        status(DUKA ? 'Warga ikut menabuh' : 'Kutub bersatu', DUKA ? 'Semua genderang berbunyi &mdash; juga yang keempat' : 'Utara dan selatan berdetak bersama');
+        if (KT.akhir) status(KT.akhir[0], KT.akhir[1]); else status(DUKA ? 'Warga ikut menabuh' : 'Kutub bersatu', DUKA ? 'Semua genderang berbunyi &mdash; juga yang keempat' : 'Utara dan selatan berdetak bersama');
         AX.shimmer();
       }
       function winNow() {
@@ -1445,8 +1446,8 @@
         var res = { win: true, cancelled: false, score: score, retries: G.retries };
         S.settle(res); au('victory'); vib([40, 60, 80]);
         S.card({ cls: 'ok', face: guide || null, seal: guide ? null : SVG.genderang,
-          kicker: DUKA ? 'Genderang Legenda Trust &middot; malam duka' : 'Genderang Legenda Trust &middot; Istana Hening',
-          title: DUKA ? 'Genderang Keempat Berbunyi' : 'Kutub Bumi Selaras',
+          kicker: KT.kicker ? KT.kicker : DUKA ? 'Genderang Legenda Trust &middot; malam duka' : 'Genderang Legenda Trust &middot; Istana Hening',
+          title: KT.judul ? KT.judul : DUKA ? 'Genderang Keempat Berbunyi' : 'Kutub Bumi Selaras',
           badge: score >= 90 ? 'Penabuh ulung &middot; ' + score + '%' : null,
           quote: opts.winLine || (DUKA ? 'Genderang yang diam pun akhirnya ditabuh. Malam ini, tak ada yang menabuh sendirian.' : 'Dengar itu? Bumi berhenti menari. Sekarang ia hanya berputar &mdash; sebagaimana mestinya.'), who: who,
           stats: [['Akurasi', score + '%'], ['Ulang ritme', String(G.retries)]],
@@ -1596,7 +1597,8 @@
         for (var p2 = G.parts.length - 1; p2 >= 0; p2--) { var p = G.parts[p2]; p.age += dt; if (p.age > p.life) { G.parts.splice(p2, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; }
         if (!draw || !K.c) return;
         K.fit(); var g = geo(), c = K.c;
-        if (DUKA) drawBgDuka(c, g, t); else drawBgNormal(c, g, t);
+        if (opts.latar) { var bt = 60 / BPM[Math.min(2, G.r)]; opts.latar(c, g.W, g.H, t, G.phase === 'final' || G.phase === 'finWait' || G.phase === 'over' ? 3 : G.r + (G.phase === 'play' && G.notes.length ? 0.9 * G.hits / G.notes.length : 0), (((G.phase === 'play' ? G.clock : t) % bt) + bt) % bt / bt); }
+        else if (DUKA) drawBgDuka(c, g, t); else drawBgNormal(c, g, t);
         for (var di2 = 0; di2 < N; di2++) drawDrum(c, g, di2, t);
         drawRings(c, g);
         c.globalCompositeOperation = 'lighter';
@@ -1614,15 +1616,15 @@
       var steps = ['<b>Lingkaran denyut</b> mengecil menuju tiap genderang. <b>Ketuk genderang itu</b> tepat saat lingkaran menyentuh kulitnya.',
         '<b>3 ritme</b>, makin cepat' + (DUKA ? ' &mdash; malam ini temponya pelan dan panjang' : '') + '. Lulus bila <b>&ge; 70%</b> ketukan tepat; kalau belum, ritme itu diulang.'];
       if (SIL >= 0) steps.push('Genderang <b>ke-' + (SIL + 1) + '</b> berselubung kain hitam &mdash; <b>biarkan diam</b>. Ia menunggu saatnya.');
-      else steps.push(DUKA ? 'Tabuhlah bersama-sama. Malam ini tak ada yang menabuh sendirian.' : 'Tiap ketukan tepat mengalirkan cahaya ke <b>kutub utara &amp; selatan</b> &mdash; buat denyut keduanya menyatu.');
+      else steps.push(KT.langkah ? KT.langkah : DUKA ? 'Tabuhlah bersama-sama. Malam ini tak ada yang menabuh sendirian.' : 'Tiap ketukan tepat mengalirkan cahaya ke <b>kutub utara &amp; selatan</b> &mdash; buat denyut keduanya menyatu.');
       S.intro({
         face: guide || null, seal: guide ? null : SVG.genderang,
         kicker: esc(opts.kicker || GAMES.genderang.kicker(opts)).replace(/·/g, '&middot;'), title: esc(opts.title || 'Tari Genderang'),
         quote: opts.intro ? esc(opts.intro) : (DUKA ? 'Genderang keempat tetap diam malam ini. Biar kita yang menabuh untuknya.' : 'Kutub bumi berdetak seperti genderang Legenda Trust. Tabuh bersamaku, Kapten &mdash; dan jangan terlambat.'), who: who,
         steps: steps,
         controls: { desk: [keyHint.replace(/ atau /, ' / '), 'atau klik genderang'], touch: ['Ketuk genderang (kolom layar)'] },
-        cta: DUKA ? 'Mulai menabuh' : 'Tabuh genderang'
-      }, function () { S.msg(DUKA ? 'Dengarkan dulu gong pembuka&hellip;' : '&ldquo;Ikuti gong. Biarkan kutub mengikutimu.&rdquo;', 'good', 2000); startRhythm(); });
+        cta: KT.cta ? KT.cta : DUKA ? 'Mulai menabuh' : 'Tabuh genderang'
+      }, function () { S.msg(KT.mulai ? KT.mulai : DUKA ? 'Dengarkan dulu gong pembuka&hellip;' : '&ldquo;Ikuti gong. Biarkan kutub mengikutimu.&rdquo;', 'good', 2000); startRhythm(); });
 
       return {
         destroy: function () {},
