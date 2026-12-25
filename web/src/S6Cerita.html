@@ -23,12 +23,14 @@
  *   g + adegan = mini game dulu, lalu interaksinya (mini game yang sudah menang tidak diulang), lalu tabung bila ada. pilihan.balas = babak balasan untuk pertanyaan yang jujur tapi tidak berguna: boleh bertanya lagi, tanpa jeda.
  *   lagi = kalimat sesudah mini game yang gagalnya tidak memasang jeda. Langkah laut + tempur (62): pertempurannya datang di detik kedatangan; babaknya dibuka oleh S6Cerita sesudah menang.
  *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif). {x1} {x2} {x3} = tiga lambang sekaligus (langkah 54).
+ *   {:kunci} di teks = kalimat menurut pilihan lama, dari `sulih` (fungsi (s6, s5) -> html, paling panjang 110 karakter).
+ *   tamat = function (cb): langkah terakhir. Kartu penutupnya membawa hadiah, lalu `sesudah`, lalu tamat, lalu layar kota yang baru.
  *   Bab berikutnya ada di berkas S6Bab<n>.html dan mendaftar lewat S6Cerita.tambah({ bab, langkah, tokoh, cegat, benda, retak... }).
  *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
  * ===================================================================== */
 var S6Cerita = (function () {
   'use strict';
-  var A = window.S5M && S5M.alat, tiba = '', terakhir = null, terbuka = '', SIS = {}, CEGAT = {}, BENDA = [];
+  var A = window.S5M && S5M.alat, tiba = '', terakhir = null, terbuka = '', SIS = {}, CEGAT = {}, BENDA = [], SULIH = {};
   function s5() { return (window.state && state.s5) || null; }
   function st() { var s = s5(), v = s && s.s6; if (v && v !== terakhir) { terakhir = v; v._at = Date.now(); } return v || null; }
   function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
@@ -129,7 +131,7 @@ var S6Cerita = (function () {
   };
 
   /* ---------- kartu ---------- */
-  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x([123])\}/g, function (q, i) { return esc((Array.isArray(x) && x[i - 1]) || 'kecil'); }).replace(/\{x\}/g, esc(x || 'kecil')).replace('{selebaran}', function () { return selebaran(); }); }); }
+  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x([123])\}/g, function (q, i) { return esc((Array.isArray(x) && x[i - 1]) || 'kecil'); }).replace(/\{x\}/g, esc(x || 'kecil')).replace('{selebaran}', function () { return selebaran(); }).replace(/\{:(\w+)\}/g, function (q, k) { return SULIH[k] ? SULIH[k](st() || {}, s5() || {}) : ''; }); }); }
   function selebaran() {   // wajah kapten sungguhan
     var w = '', nm = ''; try { nm = state.player.characterName || ''; w = MTFace.svg(playerAppearance_(), { bgColors: ['#b89a62', '#6a4e24'] }); } catch (e) { }
     return '<div class="s6-sel"><b>DICARI</b><div class="w">' + w + '</div><span>' + esc(nm) + '</span><small>atas nama sabda Raja</small></div>';
@@ -207,7 +209,8 @@ var S6Cerita = (function () {
   }
   if (typeof window.renderBattleSummary_ === 'function') { var ringkas = window.renderBattleSummary_; window.renderBattleSummary_ = function (r) {
     if (r && r.s6taring && r.result === 'won') { if (r.s6 && s5()) s5().s6 = r.s6; tiba = 's5_t7' + 63; A.setSibuk(true); setTimeout(function () { finishBattleSummary_(); A.setSibuk(false); selesai(62, r); }, 900); return; }   // menang: langsung ke ceritanya
-    if (r && r.s6taring === false) { ringkas.apply(this, arguments); var jd = document.querySelector('#combatSummaryContent .summary-title'); if (jd) jd.textContent = r.result === 'fled' ? 'Mundur Dulu' : 'Terpukul Mundur'; return; }   // kalah tanpa rugi: jangan disebut tenggelam
+    if (r && r.s6raja === true) { if (r.s6 && s5()) s5().s6 = r.s6; tiba = cid() + 70; A.setSibuk(true); setTimeout(function () { finishBattleSummary_(); A.setSibuk(false); selesai(69, r); }, 900); return; }   // dua lambung beradu: langsung ke lompatannya
+    if (r && (r.s6taring === false || r.s6raja === false)) { ringkas.apply(this, arguments); var jd = document.querySelector('#combatSummaryContent .summary-title'); if (jd) jd.textContent = r.result === 'fled' ? 'Mundur Dulu' : 'Terpukul Mundur'; return; }   // kalah tanpa rugi: jangan disebut tenggelam
     if (!r || !r.s6sabda) return ringkas.apply(this, arguments);   // malam itu tidak punya layar kalah: langsung ke ceritanya
     if (r.s6 && s5()) s5().s6 = r.s6; tiba = cid() + 34; A.setSibuk(true);
     setTimeout(function () { finishBattleSummary_(); A.setSibuk(false); selesai(33, r); }, 500);
@@ -225,7 +228,7 @@ var S6Cerita = (function () {
     }
     function sesudah() {
       if (!d.sesudah) { babak('s6-a' + n, hadiah(d.a), x, penutup(), n); return; }
-      babak('s6-a' + n, d.a, x, { aksi: { label: 'Lanjut', fn: function () { A.cine(d.sesudah, function () { babak('s6-z' + n, hadiah(d.z), x, penutup(), n); }); } }, tutup: false }, n);
+      babak('s6-a' + n, d.tamat ? hadiah(d.a) : d.a, x, { aksi: { label: 'Lanjut', fn: function () { A.cine(d.sesudah, function () { if (d.tamat) { A.close(); A.setSibuk(true); d.tamat(function () { A.setSibuk(false); segarkan(); }); return; } babak('s6-z' + n, hadiah(d.z), x, penutup(), n); }); } }, tutup: false }, n);
     }
     if (d.post) A.cine(d.post, sesudah); else sesudah();
   }
@@ -243,7 +246,7 @@ var S6Cerita = (function () {
   function jejak() {
     var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Empat penjuru'); currentPanel = 's5s6'; if (!w) return;
     var bawa = BENDA.filter(function (b) { return v.data && v.data['item_' + b[0]]; }).map(function (b) { return '<div class="s6-benda">' + b[1] + '<span><b>' + b[2] + '</b><br>' + b[3] + '</span></div>'; }).join('');
-    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].pra, T[n] && T[n].naik, T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].forEach(function (c) { if (c) ada.push([n, c]); });
+    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].pra, T[n] && T[n].naik, T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].concat((T[n] && T[n].kenang2) || []).forEach(function (c) { if (c) ada.push([n, c]); });
     var el = document.createElement('div');
     el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(d.next || '') + '</p>' + (v.d ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
       (bawa ? '<div class="s5s-box"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') +
@@ -276,7 +279,7 @@ var S6Cerita = (function () {
 
   function tambah(o) {
     var k; for (k in (o.bab || {})) BAB[k] = o.bab[k]; for (k in (o.langkah || {})) T[k] = o.langkah[k]; for (k in (o.tokoh || {})) TK[k] = o.tokoh[k];
-    for (k in (o.cegat || {})) CEGAT[600 + (+k)] = o.cegat[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); });
+    for (k in (o.cegat || {})) CEGAT[600 + (+k)] = o.cegat[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); }); for (k in (o.sulih || {})) SULIH[k] = o.sulih[k];
   }
 
   return { T: T, sudah: sudah, tandai: tandai, jalankan: jalankan, jejak: jejak, tambah: tambah, tokoh: tokoh, cegat: function (n) { return CEGAT[n] || null; }, langkah: function () { var v = st(); return v ? v.step : -1; }, kedip: function () { var v = st(); return !!(v && v.step === 0); },
