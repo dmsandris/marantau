@@ -148,8 +148,10 @@ var S6Cerita = (function () {
       S5Kartu.buka(o);
     })();
   }
+  // langkah yang tokohnya dicari sendiri (S6Jejak): kartunya tidak terbuka saat tiba, dan tombol namanya baru ada sesudah ia ditemukan
+  function dicari(n) { return !!(window.S6Jejak && S6Jejak.cari(n)); }
   function jalankan(n, ulang) {
-    var d = T[n], v = st(); if (!d || !v) return; terbuka = cid() + n;
+    var d = T[n], v = st(); if (!d || !v) return; var baru = terbuka !== cid() + n; terbuka = cid() + n; if (baru && dicari(n)) setTimeout(baris, 0);
     if (d.ambang && !sudah('bab' + d.ambang)) { tandai('bab' + d.ambang); var b = BAB[d.ambang]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
     if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(d.pra, function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
@@ -222,8 +224,8 @@ var S6Cerita = (function () {
     var kd = d.kadet && (d.kadet[pilih] || d.kadet[kadet()]); if (kd) { d = Object.assign({}, d); d.a = d.a.concat([kd]); }
     function hadiah(list) { if (!(r && (r.gold > 0 || r.rupa))) return list; list = JSON.parse(JSON.stringify(list)); var p = list[list.length - 1][1]; p[p.length - 1] += (r.gold > 0 ? '<div class="s5m-hadiah">+' + fmt(r.gold) + ' gold</div>' : '') + (r.rupa ? '<div class="s5m-hadiah">Set Asgardian Guard, di Ruang Ganti Kedai</div>' : ''); return list; }
     function penutup() {
-      var nd = T[n + 1], v = st(), ak = { petunjuk: d.next, onTutup: segarkan };
-      if (d.lanjut && nd && v && v.d && v.d.c === cid()) ak.aksi = { label: 'Lanjut', fn: function () { jalankan(n + 1); } };
+      var nd = T[n + 1], v = st(), ak = { petunjuk: dicari(n + 1) ? S6Jejak.petunjuk(n + 1) : d.next, onTutup: segarkan };
+      if (!dicari(n + 1) && d.lanjut && nd && v && v.d && v.d.c === cid()) ak.aksi = { label: 'Lanjut', fn: function () { jalankan(n + 1); } };
       return ak;
     }
     function sesudah() {
@@ -246,9 +248,9 @@ var S6Cerita = (function () {
   function jejak() {
     var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Empat penjuru'); currentPanel = 's5s6'; if (!w) return;
     var bawa = BENDA.filter(function (b) { return v.data && v.data['item_' + b[0]]; }).map(function (b) { return '<div class="s6-benda">' + b[1] + '<span><b>' + b[2] + '</b><br>' + b[3] + '</span></div>'; }).join('');
-    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].pra, T[n] && T[n].naik, T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].concat((T[n] && T[n].kenang2) || []).forEach(function (c) { if (c) ada.push([n, c]); });
+    var d = T[v.step] || {}, ada = [], n, cr = window.S6Jejak ? S6Jejak.aktif() : 0;   // berlaku di pulau mana pun, bukan hanya di pulau tokohnya for (n = 1; n <= v.step; n++) [T[n] && T[n].pra, T[n] && T[n].naik, T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].concat((T[n] && T[n].kenang2) || []).forEach(function (c) { if (c) ada.push([n, c]); });
     var el = document.createElement('div');
-    el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(d.next || '') + '</p>' + (v.d || v.step >= 75 ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
+    el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(cr ? S6Jejak.petunjuk(cr) : d.next || '') + '</p>' + (cr && S6Jejak.tingkat() < 3 ? '<p style="color:#cdb88f">Orang bertukar kabar di Aula Madu.</p>' : '') + (v.d || v.step >= 75 ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
       (bawa ? '<div class="s5s-box"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') +
       '<div class="s5s-box"><h4>Catatan Kapten</h4><textarea class="s6-cat" maxlength="2000" aria-label="Catatan Kapten" placeholder="Tulis apa pun yang ingin kauingat."></textarea><div class="s6-ket" aria-live="polite"></div><button type="button" class="s5-tb">Simpan catatan</button></div>' +
       (ada.length ? '<div class="s5s-box"><h4>Kenangan</h4><div class="acts" style="display:flex;flex-wrap:wrap;gap:12px">' + ada.map(function (x, i) { return '<button type="button" class="s5-tb" data-k="' + i + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + '</div></div>' : '');
@@ -258,21 +260,22 @@ var S6Cerita = (function () {
   }
 
   /* ---------- pintu cerita di kota ---------- */
-  if (typeof wrap_ === 'function') wrap_('renderScene', function () {
+  function baris() {
     try {
-      var g = document.getElementById('travelRow'), v = st(); if (!g || !v || !seb() || !docked()) return;
-      var n = aktif(), h = ''; if (v.step > 0) h = '<button class="btn glass" data-s6="jejak">' + ic('compass') + 'Jejak</button>'; if (n) h += '<button class="btn s6-cta" data-s6="kisah">' + ic(T[n].ik || 'users') + esc(T[n].siapa) + '</button>';
+      var g = document.getElementById('travelRow'), v = st(), lama = g && g.querySelector('.s6-baris'); if (lama) lama.remove(); if (!g || !v || !seb() || !docked()) return;
+      var n = aktif(), h = ''; if (v.step > 0) h = '<button class="btn glass" data-s6="jejak">' + ic('compass') + 'Jejak</button>'; if (n && (!dicari(n) || terbuka === cid() + n)) h += '<button class="btn s6-cta" data-s6="kisah">' + ic(T[n].ik || 'users') + esc(T[n].siapa) + '</button>';
       if (h) g.insertAdjacentHTML('afterbegin', '<div class="s6-baris">' + h + '</div>');
     } catch (e) { console.warn('[S6] scene', e); }
-  });
+  }
+  if (typeof wrap_ === 'function') wrap_('renderScene', baris);
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s6]'); if (!b) return; if (b.getAttribute('data-s6') === 'jejak') jejak(); else if (aktif()) jalankan(aktif()); });
   // panel tempat tokohnya berada juga membuka kisah, sekali saja: sesudah kartunya pernah terbuka, panel itu berfungsi seperti biasa (tombol tokoh tetap ada)
   var PANEL = { 1: 'balai', 2: 'balai', 3: 'balai', 4: 'dermaga', 5: 'aula', 6: 'library', 7: 'titik' };   // langkah bab lain: T[n].panel
-  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && terbuka !== cid() + n && (T[n].panel || PANEL[n]) === p) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { var n = aktif(); if (n && terbuka !== cid() + n && (dicari(n) ? S6Jejak.panel(n) : T[n].panel || PANEL[n]) === ({ tavern: 'aula', tasks: 'balai' }[p] || p)) { jalankan(n); return; } } catch (e) { console.warn('[S6]', e); } return asli.apply(this, arguments); }; }
   setInterval(function () {   // tiba di kota langkah aktif: kartunya muncul sendiri, sekali
     try {
       var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
-      var n = aktif(); if (!n) { tiba = ''; return; } if (n === 1 || tiba === cid() + n) return; if (A.sibuk() || A.modalTerbuka() || document.querySelector('.qt-cine, .pr-cine, .s5s-cegat, .s6m, .s6t')) return;
+      var n = aktif(); if (!n) { tiba = ''; return; } if (n === 1 || dicari(n) || tiba === cid() + n) return; if (A.sibuk() || A.modalTerbuka() || document.querySelector('.qt-cine, .pr-cine, .s5s-cegat, .s6m, .s6t')) return;
       tiba = cid() + n; setTimeout(function () { if (aktif() === n && !A.modalTerbuka() && !A.sibuk()) jalankan(n); }, 1200);
     } catch (e) { }
   }, 900);
