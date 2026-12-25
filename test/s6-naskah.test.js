@@ -13,6 +13,8 @@ const berkas = ['S6Cerita'].concat(fs.readdirSync(path.join(akar, 'web/src')).fi
 for (const f of berkas) for (const m of baca(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(m[1], ctx, { filename: f });
 const indeks = baca('Index'); for (const f of berkas) ok(indeks.includes(`include('${f}')`), f + ' belum dimuat di Index');
 const cine = fs.readdirSync(path.join(akar, 'web/src')).filter(f => /^CinemaS/.test(f)).map(f => fs.readFileSync(path.join(akar, 'web/src', f), 'utf8')).join('\n');
+// satu nama adegan hanya boleh didaftarkan sekali: pendaftaran kedua diam-diam menimpa adegan bab lama
+const kembar = [...cine.matchAll(/register\('([^']+)'/g)].map(m => m[1]).filter((k, i, a) => a.indexOf(k) !== i); ok(!kembar.length, 'nama sinematik kembar: ' + kembar);
 const susun = require('./duneks-solver.js'); const S = ctx.S6Cerita, T = S.T, polos = h => h.replace(/<div class="s5m-hadiah">[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').replace(/\{x\}/g, 'matahari').replace(/&\w+;/g, '.');
 
 for (const n of [690, 691]) { const c = S.cegat(n); ok(c && c.teks && c.petunjuk && typeof c.main === 'function' && polos(c.teks).length <= 220, 'kartu patroli dan intai: ' + n); }
@@ -22,7 +24,7 @@ langkah.forEach((d, i) => {
   if (d.laut) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
   else {
     ok(t.siapa && t.tempat && t.babak && t.a, w + 'babak hilang');
-    const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
+    const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.tabung ? t.tabung.babak.concat(t.tabung.bisik.map(h => ['dotty', [h]])) : [], (t.pilihan || []).filter(p => p.putar).flatMap(p => p.putar.babak), t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
     for (const b of semua) {
       ok(S.tokoh(b[0]), w + 'tokoh tidak dikenal: ' + b[0]); ok(b[1].length <= 4, w + 'lebih dari empat halaman');
       for (const h of b[1]) ok(polos(h).length <= 220, w + polos(h).length + ' karakter: ' + polos(h).slice(0, 60));
@@ -34,8 +36,10 @@ langkah.forEach((d, i) => {
       if (o.cfg) { ok(o.cfg.clues.length === 5 && o.sceneSvg.length > 500 && !/undefined|NaN/.test(o.sceneSvg), w + 'adegan olah jejak'); o.cfg.deduce.forEach(q => ok(q.opts.filter(p => p.ok).length === 1 && q.opts.every(p => p.why), w + 'satu jawaban benar')); }
       if (d.g === 'susun') { const L = o.level, h = susun.solve(L); ok(L.items.reduce((a, i) => a + i.shape.length, 0) === L.w * L.h && h.count > 0 && susun.check(L, h.first).ok, w + 'susunan harus bisa penuh'); ok(o.air && o.air.kalah.length === 2, w + 'air naik'); }
       else if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
-    if (d.pilih) ok(JSON.stringify(t.pilihan.map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
+    if (d.pilih) ok(JSON.stringify(t.pilihan.filter(p => !p.putar).map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
     ok(!d.tempur === !t.tempur, w + 'langkah tempur tidak cocok dengan server');
+    ok((d.tabung || null) === (t.tabung ? t.tabung.kunci : null), w + 'tabung tidak cocok dengan server');
+    if (t.tabung) ok(t.tabung.ukiran && t.tabung.b && t.benar && t.tabung.bisik.length === 3 && t.tabung.bisik.every(h => h.includes('{x}')), w + 'ukiran dan bisikan tabung');
     if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');
   }
   sinema.forEach(c => { ok(cine.includes(`register('${c.kind}'`), w + 'sinematik tidak terdaftar: ' + c.kind); ok(c.slides.length <= 4, w + 'subtitel terlalu banyak'); });
