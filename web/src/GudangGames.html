@@ -41,6 +41,7 @@
  *   MTGames5.open(kind, opts, cb)
  *     susun    -> cb({ win, layout: {id:{x,y,r}}, moves, grade, kind })   Susun Peti
  *     manifest -> cb({ win, picks: [id...], mistakes, kind })             Cocokkan Manifest
+ *     susun S6: opts.air { detik, tahap: [..], kalah: [judul, isi] } = air naik; penuh berarti kalah, cb({ win: false }). opts.kata { rak, lantai, rapi, lubang, kartu } dan opts.mutu mengganti istilah gudang
  *   opts: level (dari api_duneks 'level'), npc {name,title,ap}, kicker, title, intro, theme,
  *         newRules [aturan yang baru diperkenalkan], finale (manifest: dinding turus), __autoplay (uji browser)
  *         manifest Tide v51 (Buku Besar): numerals (angka, bukan turus), cols {label,qty,cap,berat}, qtyWord,
@@ -134,6 +135,8 @@ var MTGames5 = (function () {
     // S5: lapak etalase kaca Joungjava · balai Kabutheim berkabut
     etalase: { wall: ['#3e2c1a', '#1c120a'], plank: 'rgba(0,0,0,.18)', rack: '#7a5a34', rackD: '#4a321a', floor: '#2c1e10', light: '255,226,170', lamp: '255,200,120', deco: 'batik' },
     kabut:   { wall: ['#2e3a3a', '#121a1a'], plank: 'rgba(0,0,0,.26)', rack: '#4e5a56', rackD: '#2a3432', floor: '#1c2424', light: '210,230,226', lamp: '230,220,170', deco: 'lumut' },
+    // S6 langkah 36: dinding sel bawah laut Folkbarakk yang retak
+    sel:     { wall: ['#26343c', '#0e161c'], plank: 'rgba(0,0,0,.2)', rack: '#3a4a54', rackD: '#141d24', floor: '#1a242b', light: '120,200,210', lamp: '255,190,110', deco: 'lumut' },
     // Buku Miss Nansy: gudang arsip di bawah Jam Agung (em pe'er de pe'er), kayu gelap & kuningan
     arsip:   { wall: ['#2c2a34', '#121018'], plank: 'rgba(0,0,0,.24)', rack: '#5a4a3a', rackD: '#32261a', floor: '#1e1a20', light: '240,226,190', lamp: '255,214,140', deco: 'jam' }
   };
@@ -311,6 +314,13 @@ var MTGames5 = (function () {
     jamsaku:   { n: 'Jam saku tua', base: '#c8a048', dark: '#7a5a1a', deco: 'porselen', txt: '' },
     lampau:    { n: 'Catatan 40 tahun lalu', base: '#7a4a2a', dark: '#3e2412', deco: 'tali', txt: '40 TH' },
     gulungan:  { n: 'Gulungan peta', base: '#d8c090', dark: '#8a7448', deco: 'kayu', txt: '' },
+    // sel bawah laut (S6 langkah 36)
+    batusel:   { n: 'Batu runtuhan', base: '#6a7a82', dark: '#2e3a42', deco: 'peti', txt: '' },
+    batafav:   { n: 'Bata favorit Dotty', base: '#a8583a', dark: '#5a2614', deco: 'peti', txt: 'DOTTY' },
+    kasur:     { n: 'Kasur jerami', base: '#b8a060', dark: '#7a6630', deco: 'tikar', txt: '' },
+    papan:     { n: 'Papan ranjang', base: '#6a4424', dark: '#36200e', deco: 'kayu', txt: '' },
+    lap:       { n: 'Kain lap basah', base: '#4a7a80', dark: '#22424a', deco: 'sutra', txt: '' },
+    kendi:     { n: 'Kendi minum', base: '#b06a3a', dark: '#6a3414', deco: 'guci', txt: '' },
     bukubesar: { n: 'Buku besar arsip', base: '#5a2a22', dark: '#2a120e', deco: 'peti', txt: 'BUKU BESAR' }
   };
   function kindOf(k) { return KIND[k] || { n: k || 'Peti', base: '#7a5a3a', dark: '#3e2a16', deco: 'peti', txt: '' }; }
@@ -583,11 +593,12 @@ var MTGames5 = (function () {
     if (!L || L.mode !== 'susun') { setTimeout(function () { cb({ win: true, layout: {}, kind: 'susun' }); }, 0); return; }
     var S = shell(opts.kicker || 'Gudang Pelabuhan', opts.title || 'Tata Gudang &middot; Susun Peti');
     S.cb = cb;
+    var KT = opts.kata || {}, AIR = opts.air || null, airN = 0;
     var T = theme(opts.theme || L.theme), npc = opts.npc || { name: 'Penjaga Gudang' }, nm = esc(npc.name || 'Penjaga Gudang');
     var AUTO = !!opts.__autoplay, NARROW = Math.min(window.innerWidth || 900, 860) < 640, W = NARROW ? 560 : 900;
     var R = (L.rules || []).slice(); if (R.indexOf('topang') < 0) R.splice(1, 0, 'topang');
     var NEW = opts.newRules || [];
-    var hud = el('div', 'gdg-hud', '<span>Peti di rak <b class="gd-n">0</b> / ' + L.items.length + '</span><span>Langkah <b class="gd-m">0</b> &middot; par ' + (L.par || L.items.length) + '</span>');
+    var hud = el('div', 'gdg-hud', '<span>' + (KT.rak || 'Peti di rak') + ' <b class="gd-n">0</b> / ' + L.items.length + '</span>' + (AIR ? '<span>Air: <b class="gd-air">' + AIR.tahap[0] + '</b></span><span hidden><b class="gd-m"></b></span>' : '<span>Langkah <b class="gd-m">0</b> &middot; par ' + (L.par || L.items.length) + '</span>'));
     S.body.appendChild(hud);
     var doorX = W - (NARROW ? 66 : 120), rackR = doorX - (NARROW ? 16 : 22);
     var cs = Math.min(96, Math.floor((rackR - (NARROW ? 26 : 90)) / L.w), Math.floor((NARROW ? 270 : 300) / L.h));
@@ -605,12 +616,14 @@ var MTGames5 = (function () {
       '<button class="btn" type="button" data-a="rot">&#8635; Putar</button><button class="btn" type="button" data-a="undo">&#8630; Urungkan</button>' +
       '<button class="btn" type="button" data-a="clear">Kosongkan rak</button><button class="btn" type="button" data-a="hint" disabled>Tanya ' + nm + '</button>' +
       '<button class="btn btn-gold" type="button" data-a="done" disabled>Selesai</button>');
+    if (AIR) tools.querySelector('[data-a=done]').style.display = 'none';
     S.body.appendChild(tools);
     var keys = el('div', 'gdg-keys', 'Seret peti ke rak &middot; <kbd>R</kbd> atau klik kanan untuk memutar &middot; <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan &middot; ketuk peti lalu ketuk rak juga bisa');
     S.body.appendChild(keys);
     var box = sayBox(S, npc);
     box.say(opts.intro || 'Tolong susun peti-peti ini ke rak, Kapten. Perhatikan tanda di tiap peti.');
 
+    if (AIR) { tools.style.order = 1; rules.style.order = 2; keys.style.order = 2; }   // HP: petunjuk Dotty tepat di bawah lubangnya
     var P = {}, rot = {}, hist = [], moves = 0, sel = null, drag = null, viol = {}, hintSlot = null, solution = null, won = false, t0 = Date.now();
     var dust = [], rd = rng(5); for (var i = 0; i < 46; i++) dust.push({ x: rd(), y: rd(), v: 0.2 + rd() * 0.6, s: 0.6 + rd() * 1.6 });
     var puffs = [], bright = 0, shake = 0, lastBad = '';
@@ -641,6 +654,7 @@ var MTGames5 = (function () {
       var n = Object.keys(P).length, all = n === L.items.length, clean = !Object.keys(viol).length;
       hud.querySelector('.gd-n').textContent = n; hud.querySelector('.gd-m').textContent = moves;
       tools.querySelector('[data-a=done]').disabled = !(all && clean) || won;
+      if (AIR && all && clean && !won) { won = true; S.timers.push(setTimeout(win, 350)); return; }   // berpacu dengan air: begitu rapat, selesai
       layoutTray();
       if (silentMsg) return;
       var first = null; Object.keys(viol).some(function (id) { first = viol[id][0]; return true; });
@@ -746,7 +760,7 @@ var MTGames5 = (function () {
     function undo() { if (!hist.length) return; var h = JSON.parse(hist.pop()); P = h.P; rot = h.rot; moves++; au('page'); refresh(true); box.say('Diurungkan.'); }
     tools.querySelector('[data-a=rot]').onclick = function () { if (!sel) { box.say('Pilih dulu peti yang mau diputar, Kapten.'); return; } rotate(sel); };
     tools.querySelector('[data-a=undo]').onclick = undo;
-    tools.querySelector('[data-a=clear]').onclick = function () { if (!Object.keys(P).length) return; snapshot(); P = {}; moves++; au('page'); refresh(true); box.say('Rak kosong lagi. Pelan-pelan saja, Kapten.'); };
+    tools.querySelector('[data-a=clear]').onclick = function () { if (!Object.keys(P).length) return; snapshot(); P = {}; moves++; au('page'); refresh(true); box.say(KT.kosong || 'Rak kosong lagi. Pelan-pelan saja, Kapten.'); };
     var hintBtn = tools.querySelector('[data-a=hint]');
     S.timers.push(setTimeout(function () { hintBtn.disabled = false; }, opts.hintAfterMs != null ? opts.hintAfterMs : 75000));
     hintBtn.onclick = function () {
@@ -767,7 +781,7 @@ var MTGames5 = (function () {
     };
     tools.querySelector('[data-a=done]').onclick = function () { if (!this.disabled) win(); };
 
-    function grade() { var par = L.par || L.items.length; return moves <= par ? 'Seperti Dibereskan Sendiri' : moves <= Math.round(par * 1.5) ? 'Rapi Sekali' : 'Rapi'; }
+    function grade() { var par = L.par || L.items.length; var mt = opts.mutu || ['Seperti Dibereskan Sendiri', 'Rapi Sekali', 'Rapi']; return moves <= par ? mt[0] : moves <= Math.round(par * 1.5) ? mt[1] : mt[2]; }
     function win() {
       won = true; sel = null; refresh(true); au('success');
       var g = grade(), secs = Math.round((Date.now() - t0) / 1000);
@@ -775,7 +789,7 @@ var MTGames5 = (function () {
       box.say(line, 'good');
       S.timers.push(setTimeout(function () {
         tools.style.display = 'none'; keys.style.display = 'none'; rules.style.display = 'none';
-        var card = el('div', 'gdg-card', '<div class="s">Gudang rapi</div><div class="g">' + esc(g) + '</div><div class="rows"><div><span>Langkah</span><b>' + moves + '</b></div><div><span>Par</span><b>' + (L.par || L.items.length) + '</b></div><div><span>Waktu</span><b>' + Math.floor(secs / 60) + ' mnt ' + (secs % 60) + ' dtk</b></div></div>' + (opts.cardQuote ? '<div class="q">' + opts.cardQuote + '</div>' : ''));
+        var card = el('div', 'gdg-card', '<div class="s">' + (KT.kartu || 'Gudang rapi') + '</div><div class="g">' + esc(g) + '</div><div class="rows"><div><span>Langkah</span><b>' + moves + '</b></div><div><span>Par</span><b>' + (L.par || L.items.length) + '</b></div><div><span>Waktu</span><b>' + Math.floor(secs / 60) + ' mnt ' + (secs % 60) + ' dtk</b></div></div>' + (opts.cardQuote ? '<div class="q">' + opts.cardQuote + '</div>' : ''));
         S.body.insertBefore(card, box.el.nextSibling);
         var layout = {}; Object.keys(P).forEach(function (id) { layout[id] = { x: P[id].x, y: P[id].y, r: P[id].r }; });
         var row = el('div', 'tsg-row', '<button class="btn btn-gold" type="button">' + (opts.okBtn || 'Lanjut') + '</button>');
@@ -799,9 +813,15 @@ var MTGames5 = (function () {
       if (shake > 0 && !REDUCE) ctx.translate(Math.sin(t * 60) * shake * 3, 0);
       drawRoom(ctx, Wc, Hc, T, t, { floorY: floorY, doorX: doorX, lampX: rackL + L.w * cs * 0.45, bright: bright });
       drawRack(ctx, T, { rackL: rackL, rackT: rackT, cs: cs, w: L.w, h: L.h, doorCol: R.indexOf('besok') >= 0 });
+      if (AIR && !won) {   // semburan dari petak yang belum tertutup
+        var isi = {}; Object.keys(P).forEach(function (id) { if (drag && drag.live && drag.id === id) return; var q = P[id]; rotCells(byId(id).shape, q.r).forEach(function (e) { isi[(q.x + e[0]) + ',' + (q.y + e[1])] = 1; }); });
+        for (var gx = 0; gx < L.w; gx++) for (var gy = 0; gy < L.h; gy++) { if (isi[gx + ',' + gy]) continue; var ux = rackL + (gx + 0.5) * cs, uy = rackB - (gy + 0.5) * cs, sd = gx * 3 + gy * 5, jj = cs * (0.5 + 0.2 * Math.sin(t * 5 + sd));
+          ctx.fillStyle = 'rgba(2,10,16,.8)'; ctx.beginPath(); ctx.moveTo(ux - cs * 0.36, uy - cs * 0.1); ctx.lineTo(ux - cs * 0.1, uy - cs * 0.28); ctx.lineTo(ux + cs * 0.12, uy - cs * 0.16); ctx.lineTo(ux + cs * 0.36, uy - cs * 0.22); ctx.lineTo(ux + cs * 0.2, uy + cs * 0.08); ctx.lineTo(ux - cs * 0.04, uy + cs * 0.02); ctx.lineTo(ux - cs * 0.24, uy + cs * 0.14); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(150,226,238,.55)'; ctx.lineCap = 'round'; for (var jn = -1; jn < 2; jn++) { ctx.lineWidth = cs * (jn ? 0.05 : 0.1); ctx.beginPath(); ctx.moveTo(ux + jn * cs * 0.07, uy - cs * 0.06); ctx.quadraticCurveTo(ux + jn * cs * 0.2 + Math.sin(t * 9 + sd) * cs * 0.03, uy + cs * 0.04, ux + jn * cs * 0.3, uy + jj); ctx.stroke(); } }
+      }
       // label lantai muat
       ctx.font = '700 12px "Cinzel", Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = 'rgba(232,200,120,.55)';
-      ctx.fillText(Object.keys(P).length < L.items.length ? 'LANTAI MUAT' : 'LANTAI BERSIH', trayL, trayT - 8);
+      ctx.fillText(Object.keys(P).length < L.items.length ? (KT.lantai || 'LANTAI MUAT') : (KT.rapi || 'LANTAI BERSIH'), trayL, trayT - 8);
       // hint
       if (hintSlot && Date.now() < hintSlot.until) {
         var hs = screenOf(hintSlot.it, hintSlot.p), hd = dims(hs.c);
@@ -837,6 +857,12 @@ var MTGames5 = (function () {
           ctx.restore();
         }
         drawCrate(ctx, it2, c3, bx, by - 6, cs, { lift: true, noBadge: false });
+      }
+      if (AIR && !won && !S.done) {   // air merembes makin lambat bila lubangnya makin tertutup
+        airN += dt / AIR.detik * (1 - 0.45 * Object.keys(P).length / L.items.length); var ya = Hc - (Hc - rackB * 0.62) * Math.min(1, airN), ag = ctx.createLinearGradient(0, ya, 0, Hc); ag.addColorStop(0, 'rgba(70,170,186,.30)'); ag.addColorStop(1, 'rgba(14,64,84,.46)'); ctx.fillStyle = ag; ctx.beginPath(); ctx.moveTo(0, Hc); for (var wv = 0; wv <= 30; wv++) ctx.lineTo(Wc * wv / 30, ya + Math.sin(t * 2 + wv * 0.6) * 3); ctx.lineTo(Wc, Hc); ctx.fill();
+        ctx.strokeStyle = 'rgba(206,246,250,.6)'; ctx.lineWidth = 2; ctx.beginPath(); for (wv = 0; wv <= 30; wv++) { var wy = ya + Math.sin(t * 2 + wv * 0.6) * 3; if (wv) ctx.lineTo(Wc * wv / 30, wy); else ctx.moveTo(0, wy); } ctx.stroke();
+        var th = AIR.tahap[Math.min(AIR.tahap.length - 1, Math.floor(airN * AIR.tahap.length))], ha = hud.querySelector('.gd-air'); if (ha && ha.textContent !== th) { ha.textContent = th; au('dig', { vol: 0.4 }); }
+        if (airN >= 1) { won = true; au('error'); tools.style.display = 'none'; keys.style.display = 'none'; rules.style.display = 'none'; var kl = el('div', 'gdg-card', '<div class="s">' + (KT.kartu || '') + '</div><div class="g">' + AIR.kalah[0] + '</div><div class="q">' + AIR.kalah[1] + '</div>'), kr = el('div', 'tsg-row', '<button class="btn btn-gold" type="button">Tutup</button>'); S.body.insertBefore(kl, box.el.nextSibling); S.body.insertBefore(kr, kl.nextSibling); kr.querySelector('button').onclick = function () { S.close(false, { win: false, kind: 'susun' }); }; try { kr.scrollIntoView({ block: 'end' }); } catch (e) { } }
       }
       if (won) glow(ctx, Wc / 2, rackT + (rackB - rackT) / 2, Wc * 0.6, T.lamp, 0.08 + 0.05 * Math.sin(t * 2));
       ctx.restore();

@@ -13,24 +13,27 @@ const berkas = ['S6Cerita'].concat(fs.readdirSync(path.join(akar, 'web/src')).fi
 for (const f of berkas) for (const m of baca(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(m[1], ctx, { filename: f });
 const indeks = baca('Index'); for (const f of berkas) ok(indeks.includes(`include('${f}')`), f + ' belum dimuat di Index');
 const cine = fs.readdirSync(path.join(akar, 'web/src')).filter(f => /^CinemaS/.test(f)).map(f => fs.readFileSync(path.join(akar, 'web/src', f), 'utf8')).join('\n');
-const S = ctx.S6Cerita, T = S.T, polos = h => h.replace(/<div class="s5m-hadiah">[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').replace(/\{x\}/g, 'matahari').replace(/&\w+;/g, '.');
+const susun = require('./duneks-solver.js'); const S = ctx.S6Cerita, T = S.T, polos = h => h.replace(/<div class="s5m-hadiah">[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, '').replace(/\{x\}/g, 'matahari').replace(/&\w+;/g, '.');
 
+for (const n of [690, 691]) { const c = S.cegat(n); ok(c && c.teks && c.petunjuk && typeof c.main === 'function' && polos(c.teks).length <= 220, 'kartu patroli dan intai: ' + n); }
 langkah.forEach((d, i) => {
   const n = d.n, t = T[n], w = 'langkah ' + n + ': '; ok(n === i + 1, w + 'nomor berurutan'); ok(t && t.judul && t.next, w + 'naskah atau petunjuk hilang');
-  const sinema = [t.post, t.sesudah, t.kenang].filter(Boolean);
+  const sinema = [t.pra, t.post, t.sesudah, t.kenang].filter(Boolean);
   if (d.laut) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
   else {
     ok(t.siapa && t.tempat && t.babak && t.a, w + 'babak hilang');
-    const semua = [].concat(t.babak, t.a, t.z || [], t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
+    const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
     for (const b of semua) {
       ok(S.tokoh(b[0]), w + 'tokoh tidak dikenal: ' + b[0]); ok(b[1].length <= 4, w + 'lebih dari empat halaman');
       for (const h of b[1]) ok(polos(h).length <= 220, w + polos(h).length + ' karakter: ' + polos(h).slice(0, 60));
     }
     ok(!d.sisip === !JSON.stringify([t.babak, t.a]).includes('{x}'), w + 'petunjuk tabung tidak cocok dengan server');
     if (d.mg) ok(t.g && (t.g.jenis === 'dengar' ? 'listen' : t.g.kind) === d.mg[0] && t.g.preset === d.mg[1], w + 'mini game server berbeda');
+    if (d.mg && d.mg[0] === 'tupai') ok(/^\/\^\(bumbu\|pesan\)/.test(baca('S6Games').match(/o\.jenis === 'tupai' && (\S+)\.test/)[1]) && (d.mg[1] === 'deret' || /^(bumbu|pesan)/.test(d.mg[1])), w + 'layar Bisik Tupai harus tahu mode coret kata');
     if (d.g) { ok(t.g && t.g.jenis === 'lama' && t.g.kind === d.g, w + 'mini game berbeda'); const o = typeof t.g.opts === 'function' ? t.g.opts('ikan') : t.g.opts; ok(o && (d.g !== 'pantun' || (o.bank.length >= 6 && o.bank.some(q => q.k) && o.bank.every(q => q.s.length === 2 && q.i.length === 2 && q.bad.length === 2 && [q.s, q.i, q.bad].every(b => b.every((x, j) => x.replace(/[^a-z]+$/i, '').toLowerCase().endsWith(q.r[j])))))), w + 'rima sajak'); ok(o && (o.title || (o.cfg || o.introCard).title), w + 'opsi mini game');
       if (o.cfg) { ok(o.cfg.clues.length === 5 && o.sceneSvg.length > 500 && !/undefined|NaN/.test(o.sceneSvg), w + 'adegan olah jejak'); o.cfg.deduce.forEach(q => ok(q.opts.filter(p => p.ok).length === 1 && q.opts.every(p => p.why), w + 'satu jawaban benar')); }
-      if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
+      if (d.g === 'susun') { const L = o.level, h = susun.solve(L); ok(L.items.reduce((a, i) => a + i.shape.length, 0) === L.w * L.h && h.count > 0 && susun.check(L, h.first).ok, w + 'susunan harus bisa penuh'); ok(o.air && o.air.kalah.length === 2, w + 'air naik'); }
+      else if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
     if (d.pilih) ok(JSON.stringify(t.pilihan.map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
     ok(!d.tempur === !t.tempur, w + 'langkah tempur tidak cocok dengan server');
     if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');

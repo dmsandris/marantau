@@ -564,6 +564,7 @@ var MTShip = (function () {
    */
   var lastK = 1, lastWake = null;   // lastWake: bentang lambung kapal terakhir yang digambar (dipakai foam)
   var BF_CACHE = {};   // Tide v65: garis dek + jumlah lubang meriam tiap Bentuk Kapal Kedai (diisi saat digambar)
+  var KHUSUS = {};   // S6: kapal bergambar sendiri { nama: { opsi(v), draw(ctx,x,y,s,o), bentang, wake } }
   var KDH = {};   // Tide v37: kait gambar rupa Kedai Rantau { sail(ctx,id,g), after(ctx,o,g) } - diisi KedaiRupa.html
   // Titik pada garis lis emas (wale), t 0..1 dari buritan ke haluan
   function waleY(u) { return (1 - u) * (1 - u) * -17 + 2 * (1 - u) * u * -3 + u * u * -12; }
@@ -1172,6 +1173,7 @@ var MTShip = (function () {
   function fromVisual(v) {
     v = v || {};
     if (v.legend === 'pearl') return pearlOpts();
+    if (KHUSUS[v.legend]) return KHUSUS[v.legend].opsi(v);   // kapal pinjaman bergambar sendiri (Sampan Sepatu, S6Sampan.html)
     var L = v.look || {}, u = v.up || {};
     var sp = stage(u.speed), cg = stage(u.cargo), cd = stage(u.condition), cn = stage(u.cannons);
     // Tier dari server (0086). Data lama tanpa `tier` (presence yang belum diperbarui): perkirakan dari langkah upgrade (mendekati rumus server).
@@ -1193,6 +1195,7 @@ var MTShip = (function () {
       sizeK: wl && wl.full ? 1.34 : [1, 1.05, 1.1, 1.15, 1.2, 1.26, 1.28, 1.3][cg], hatch: cg >= 2, wale2: cg >= 3, boom: cg >= 4, poop: cg >= 6, boom2: cg >= 7,
       bands: cd >= 1, copper: cd >= 2, planks: cd >= 3, rivets: cd >= 4, gilded: cd >= 5, gallery: cd >= 6, gildLine: cd >= 7,
       ports: [3, 4, 5, 6, 7, 7, 7, 7][cn], muzzles: cn >= 3, railGuns: cn >= 4, chaser: cn >= 5, gunDeck2: cn >= 6, lids: cn >= 7,
+      rantai: !!v.rantai,   // S6: kapal yang disita, dililit rantai
       kd: v.kd || null   // Tide v37: rupa Kedai Rantau (digambar KedaiRupa.html lewat MTShip.kdHooks)
     };
   }
@@ -2369,8 +2372,11 @@ var MTShip = (function () {
   function draw(ctx, x, y, s, o) {
     o = o || {};
     if (o.pearl) { lastWake = null; return drawLama(ctx, x, y, s, o); }
+    var kh = KHUSUS[o.khusus]; if (kh) { lastK = o.sizeK || 1; lastWake = kh.wake; return kh.draw(ctx, x, y, s * lastK, o); }
     if (o.kd && KDH.warna) o = KDH.warna(o);   // rupa Kedai yang mengganti warna dasar lambung/layar
-    return drawBaru(ctx, x, y, s, o);
+    var hasil = drawBaru(ctx, x, y, s, o);
+    if (o.rantai && KHUSUS.rantai && !o.reflect) KHUSUS.rantai.lilit(ctx, x, y, s * (o.sizeK || 1), o, extent(o));
+    return hasil;
   }
 
   /**
@@ -2380,6 +2386,7 @@ var MTShip = (function () {
    */
   function gunPoints(o) {
     o = o || {};
+    if (KHUSUS[o.khusus]) return [];
     var out = [], i, dp;
     var bf = o.kd && o.kd.bentuk && KDH.bentuk ? BF_CACHE[o.kd.bentuk] : null;
     if (bf && bf.deckPt) {
@@ -2410,6 +2417,7 @@ var MTShip = (function () {
    */
   function extent(o) {
     o = o || {};
+    if (KHUSUS[o.khusus]) return KHUSUS[o.khusus].bentang;
     if (o.kd && o.kd.bentuk === 'bentuk_pari' && KDH.bentuk) return { aft: 90, fore: 82, up: 158, down: 12 };   // Pari Besi: ekor panjang, haluan pendek, tiang tinggi
     if (o.pearl || (o.kd && o.kd.bentuk && KDH.bentuk)) return { aft: 72, fore: 100, up: 152, down: 12 };
     var G = geom(o), S = G.S, top = 0, i;
@@ -2527,7 +2535,7 @@ var MTShip = (function () {
     ctx.restore();
   }
 
-  return { draw: draw, foam: foam, jukung: jukung, fromVisual: fromVisual, pearlOpts: pearlOpts, stage: stage, FLAG_SHAPES: FLAG_SHAPES, drawEmblem: drawEmblem, kdHooks: KDH, gunPoints: gunPoints, toScreen: toScreen, extent: extent, stat: stat };
+  return { draw: draw, foam: foam, jukung: jukung, fromVisual: fromVisual, pearlOpts: pearlOpts, stage: stage, FLAG_SHAPES: FLAG_SHAPES, drawEmblem: drawEmblem, kdHooks: KDH, khusus: KHUSUS, gunPoints: gunPoints, toScreen: toScreen, extent: extent, stat: stat };
 })();
 
 /* =============================== MTScene =============================== */
