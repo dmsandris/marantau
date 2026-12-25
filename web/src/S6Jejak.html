@@ -1,0 +1,130 @@
+<style>
+  /* ================= Tiba, lalu mencari: celetuk penghuni, tanya kabar ================= */
+  .s6-celetuk { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px; border-radius: 12px; color: #efe2bf; background: radial-gradient(120% 90% at 50% 0%, rgba(40,36,58,.97), rgba(10,10,20,.97)); border: 1px solid rgba(214,176,92,.5); font: 400 15px/1.45 Georgia, serif; }
+  .s6-celetuk .f { width: 48px; height: 48px; flex: none; border-radius: 10px; overflow: hidden; border: 1px solid rgba(214,176,92,.5); } .s6-celetuk .f svg { width: 100%; height: 100%; display: block; }
+  .s6-celetuk b { display: block; font-size: 14px; } .s6-celetuk small { display: block; font-size: 12.5px; opacity: .75; margin-bottom: 4px; }
+  .s6-tny { margin: 12px 0; }
+</style>
+<script>
+/* =====================================================================
+ * S6Jejak - "Tiba, lalu mencari" (server: 0245, sakelar CariSendiri).
+ *   Pada langkah cari, kartu cerita baru terbuka saat bangunan yang benar dibuka. Tidak ada tombol nama tokoh sebelum ia ditemukan.
+ *   Petunjuk: samar (langsung), sedang (3 bangunan salah atau bertanya di Aula Madu), jelas (hanya bertanya di Aula Madu sesudah 3 bangunan salah).
+ *   Bangunan salah: satu celetuk. Beda bunyinya bila pulaunya sudah benar.
+ * ===================================================================== */
+var S6Jejak = (function () {
+  'use strict';
+  var A = window.S5M && S5M.alat;
+  // n: [bangunan, samar, sedang]. Samar tidak menyebut nama tokoh, bangunan, atau pulau.
+  var P = {
+    1: ['balai', 'Satu lampu yang tidak pernah berkedip, malam ini berkedip.', 'Orang bilang lampu di menara penyihir berkedip malam-malam. Lampu itu tidak pernah berkedip.'],
+    4: ['dermaga', 'Jarum itu condong ke yang telinganya paling tajam di seberang sini.', 'Telinga paling tajam? Cuma penjaga titian. Ia tidak pernah jauh dari dermaganya.'],
+    5: ['aula', 'Tiga orang melihatnya, tiga cerita berbeda. Cari di tempat cerita berubah setiap kali gelas diisi.', 'Tiga penjaga garis luar pulang dengan muka pucat. Sekarang mereka minum, di pulau berpagar tanduk.'],
+    6: ['library', 'Sajak itu ada pemiliknya. Ia menyimpan bait, bukan gosip.', 'Sajak seperti itu cuma satu orang yang hafal. Ia tinggal di antara buku, di pulau berpagar tanduk.'],
+    8: ['balai', 'Kabar ini terlalu berat untuk dipegang sendiri. Bawa ke yang biasa menimbang gunung.', 'Timbangan besar di pulau raksasa miring sejak semalam. Pemiliknya tidak mau diajak bercanda.'],
+    9: ['balai', 'Cucunya tahu lebih banyak dari yang ia katakan. Jarinya hitam oleh arang.', 'Cucu si penimbang menggambar terus. Ia tidak pernah jauh dari neneknya.'],
+    10: ['library', 'Gambar itu pernah ada di sebuah buku. Cari di antara rak yang berbau lumbung.', 'Di pulau raksasa ada lumbung yang isinya buku. Penjaganya sedang merawat satu yang sakit.'],
+    12: ['balai', 'Lonceng itu memperingatkan, bukan menyambut. Tanya yang memegang semua tali.', 'Di pulau berkabut, dermaganya ditarik masuk. Yang memberi perintah duduk di balainya.'],
+    13: ['library', 'Barang yang tak pernah dijemput selalu berakhir di rak paling bawah.', 'Peninggalan para awak disimpan di pustaka pulau tali.'],
+    14: ['library', 'Para sayap mencatat segalanya, termasuk yang tidak boleh dibaca.', 'Arsip para sayap ada di barak mereka, di pulau batu.'],
+    15: ['balai', 'Catatan itu ditulis bawahan. Yang menyimpannya duduk lebih tinggi.', 'Semua laporan para sayap berakhir di meja pemimpinnya, di balai pulau batu.'],
+    16: ['library', 'Ada yang hanya menjawab satu pertanyaan sehari. Pilih baik-baik.', 'Perempuan di pustaka pulau penyihir tahu segalanya. Sayangnya ia pelit jawaban.'],
+    17: ['library', 'Jawaban berikutnya tidak ada di rak, tapi jauh di bawahnya.', 'Di bawah pustaka pulau penyihir ada sumur. Kata orang, sumurnya bisa bicara.'],
+    18: ['balai', 'Bawa semuanya ke meja batu tempat ini dimulai.', 'Penyihir di menara itu belum tidur sejak kau pergi.'],
+    19: ['ship', 'Panggilan itu butuh wadah. Cari yang lebih banyak bicara lewat palu.', 'Butuh wadah? Di pulau penyihir ada pandai besi yang suka berteka-teki.'],
+    25: ['balai', 'Empat lentera sudah menyala. Hanya satu orang yang bisa membacanya.', 'Penyihir di menara itu menunggu sesuatu pulang dari empat ujung.'],
+    26: ['library', 'Buku tentang mereka ada di rak milik orang nomor satu di seberang ini.', 'Perpustakaan Raja punya buku yang tak ada di tempat lain. Penjaganya ramah sekali.'],
+    27: ['aula', 'Tak semua orang boleh lewat pintu depan. Tapi orang yang bisa memasak selalu ditunggu.', 'Di pulau Raja, jalan tercepat adalah lewat perut. Aulanya selalu kurang tukang masak.'],
+    28: ['ship', 'Dari arah kapalmu terdengar orang mengetuk-ngetuk lambung.', 'Pandai besi istana sedang mengukur kapal orang. Kapalmu, kalau tidak salah.'],
+    29: ['balai', 'Tinggal satu pintu, dan itu yang paling besar.', 'Raja menerima tamu di singgasananya. Yang sulit bukan masuk, tapi keluar.'],
+    41: ['dermaga', 'Ke tempat orang-orang yang paling tahu rasanya menunggu.', 'Butuh tempat sembunyi? Orang pulau tali pandai menutup tirai. Merapatlah pelan-pelan.'],
+    42: ['library', 'Di rak paling bawah, sekantong batu hitung menunggumu.', 'Batu hitung? Anak-anak pulau tali dulu memakainya. Sekarang disimpan di pustakanya.'],
+    48: ['dermaga', 'Buronan tidak lewat gerbang. Kecuali penjaganya sengaja lupa menguncinya.', 'Penjaga titian katanya lupa mengunci satu pintu. Ia tidak pernah lupa apa pun.'],
+    49: ['aula', 'Kau butuh saksi. Yang terburuk pun cukup, asal bertiga.', 'Tiga saksi itu masih minum di tempat yang sama, di pulau berpagar tanduk.'],
+    54: ['dermaga', 'Di selatan laut mulai naik. Dermaga dari tali akan basah lebih dulu.', 'Air naik di pulau tali. Pemimpinnya menolak meninggalkan dermaga.'],
+    56: ['balai', 'Siapa lagi yang menyembunyikan kabar karena sayang? Lampunya sudah lama padam.', 'Menara penyihir gelap. Pemiliknya masih di dalam, dan pintunya dijaga.'],
+    57: ['library', 'Kau masih punya satu pertanyaan.', 'Perempuan di pustaka pulau penyihir masih membaca, seolah tidak terjadi apa-apa.'],
+    58: ['library', 'Ingatan yang terakhir tersimpan di tempat paling dalam.', 'Sumur di bawah pustaka pulau penyihir hampir kering, kata orang.'],
+    61: ['balai', 'Dari utara, dingin mulai berjalan. Yang menimbang gunung pasti merasakannya.', 'Di pulau raksasa, si penimbang berhenti tertawa.'],
+    67: ['balai', 'Jarummu kembali ke tempat kau pertama kali mendengarnya.', 'Lampu di menara penyihir menyala lagi. Meja batunya masih di sana.'],
+    74: ['balai', 'Masih ada satu sidang yang belum ditutup.', 'Raja duduk sendirian di singgasananya, kata orang. Menunggu.'],
+    75: ['dermaga', 'Titian menyala lagi. Penjaganya menunggumu berpamitan.', 'Titian pulang sudah menyala, semua warnanya. Dermaganya di pulau berpagar tanduk.']
+  };
+  var KOTA = { s5_p1: 'Himinbujang', s5_p2: 'Jotunjumbo', s5_p3: 'Kabutheim', s5_p4: 'Folkbarakk', s5_p5: 'Valhalalo', s5_p6: 'Glamorheim' };
+  var RUMAH = { dermaga: 'Dermaga', aula: 'Aula Madu', balai: 'Balai Penguasa', library: 'Pustaka', ship: 'Dwarfsmith' }, KHUSUS = { 's5_p5:balai': 'Singgasana', 's5_p6:balai': 'Menara Rune' };
+  // penghuni yang menyahut selama kapten belum jadi buronan (langkah 4-27): [tokoh, pulau sudah benar, pulau salah]
+  var HUNI = {
+    's5_p1:dermaga': ['heimdall', '"Langkahnya terdengar di pulau ini, Kapten. Bukan di dermagaku."', '"Yang kaucari tidak di sini. Telingaku pasti tahu."'],
+    's5_p1:aula': ['ekomund', '"Di pulau ini, iya. Di meja ini, bukan."', '"Bukan di sini, Kapten. Tapi kalau haus, duduk saja."'],
+    's5_p1:library': ['bragitha', '"Baitmu hampir bertemu rimanya. Ia ada di pulau ini."', '"Rima itu tidak ada di rakku. Berlayarlah lagi."'],
+    's5_p2:balai': ['jotunia', '"Timbangannya condong ke pulauku sendiri. Coba pintu yang lain, Nak."', '"Ringan. Berarti bukan di sini, Nak."'],
+    's5_p2:library': ['gerdana', '"Ssst. Dekat. Lantai di pulau ini mengantar semua langkah."', '"Tidak ada di rak mana pun. Aku hafal semuanya."'],
+    's5_p3:dermaga': ['urdani', '"Pulaunya sudah benar, simpulnya yang salah. Coba tali yang lain."', '"Kau menarik tali yang salah, Nak."'],
+    's5_p3:balai': ['baqaran', '"Talinya tegang. Yang kaucari masih di pulau ini, Nak."', '"Tali yang itu tidak terikat di sini, Nak."'],
+    's5_p3:library': ['snotrani', '"Bukan aku. Tapi&hellip; dekat. Masih di pulau ini."', '"Maaf. Tidak ada yang menitipkan apa-apa di sini."'],
+    's5_p4:aula': ['sigrunita', '"Di pulau ini! Maksudku&hellip; aku boleh bilang tidak, ya?"', '"Belum lihat, Kapten. Kucatat kalau lewat!"'],
+    's5_p4:balai': ['gudrunita', '"Di pulauku, ya. Di ruanganku, bukan."', '"Tidak ada di barakku. Jangan buang angin bagus, Kapten."'],
+    's5_p4:library': ['eirawati', '"Tercatat: dekat. Tidak tercatat: di balik pintu yang mana."', '"Tidak ada catatannya di sini."'],
+    's5_p5:aula': ['andhri', '"Masih satu pulau dengan dapurku. Selebihnya, cari sendiri."', '"Di dapurku cuma ada sup."'],
+    's5_p5:library': ['sagawati', '"Masih di pulau ini, Kapten. Mau teh dulu?"', '"Bukan di rakku, Kapten. Sayang sekali."'],
+    's5_p6:balai': ['syrmida', '"Masih di pulau ini. Jangan tanya bagaimana aku tahu."', '"Bukan di sini. Dan jangan sentuh apa pun sebelum keluar."'],
+    's5_p6:library': ['vorindah', '"Pulaunya benar. Pintunya yang salah. Itu gratis."', '"Jawabannya tidak di pulau ini. Itu gratis."'],
+    's5_p6:ship': ['alvis', '"Dekat, tapi tidak di sini. Apa itu? Yang kaucari."', '"Paluku tidak pernah bohong: bukan di sini."']
+  };
+  // tanpa penghuni bernama, atau kapten sedang buron: [pulau sudah benar, pulau salah]
+  var DIAM = {
+    dermaga: ['Tali-tali bergoyang pelan. Seorang kuli menunjuk ke dalam pulau dengan dagunya, tanpa bicara.', 'Tak ada yang menunggumu di dermaga ini.'],
+    aula: ['Suara di meja-meja mengecil saat kau masuk. Seseorang melirik ke luar, ke arah pulau.', 'Suara di meja-meja mengecil saat kau masuk. Tak ada yang mengenali ceritamu.'],
+    balai: ['Balai ini sepi hari ini. Dari jendelanya terlihat orang lalu-lalang di bagian lain pulau.', 'Balai ini sepi hari ini. Tak ada kabar yang bisa kaubawa dari sini.'],
+    library: ['Sebuah buku terbuka di meja. Pembacanya baru saja pergi, dan belum jauh.', 'Rak-raknya penuh. Tapi bukan ini yang kaucari.'],
+    ship: ['Palu berhenti sebentar. Seseorang menggeleng, lalu menunjuk ke pintu lain di pulau ini.', 'Palu tidak berhenti. Tak ada yang menoleh.']
+  };
+  var TUAN = { s5_p1: 'ekomund', s5_p3: 'urdani', s5_p4: 'sigrunita', s5_p5: 'andhri' };
+
+  function vs() { try { return (state.s5 && state.s5.s6) || null; } catch (e) { return null; } }
+  function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function data() { var v = vs(); return v && v.d && v.cari && v.cari.n === v.d.n && P[v.d.n] ? v.cari : null; }
+  // langkah n sedang dicari sendiri? Bila pustakanya ditutup lewat config, langkah itu kembali terbuka sendiri supaya tidak ada yang buntu.
+  function cari(n) { var c = data(); return !!(c && c.n === n && !(P[n][0] === 'library' && !(window.AsH && AsH.pustaka && AsH.pustaka()))); }
+  function aktif() { var c = data(); return c && cari(c.n) ? c.n : 0; }
+  function panel(n) { return P[n] ? P[n][0] : ''; }
+  function jelas(n) { var v = vs(), c = v && v.d ? v.d.c : '', p = panel(n); return ((S6Cerita.T[n] || {}).siapa || 'Seseorang') + '. ' + (KHUSUS[c + ':' + p] || RUMAH[p]) + ', ' + (KOTA[c] || '') + '.'; }
+  function petunjuk(n) { var c = data() || {}; return c.tingkat >= 3 ? jelas(n) : c.tingkat === 2 ? P[n][2] : P[n][1]; }
+  function catat(arg, ok, no) { google.script.run.withSuccessHandler(function (r) { try { if (r && r.s6 && state.s5) state.s5.s6 = r.s6; } catch (e) { } if (ok) ok(r || {}); }).withFailureHandler(function (e) { if (no) no((e && e.message) || 'Sambungan terputus.'); }).api_s6(arg[0], arg[1]); }
+
+  /* ---------- bangunan yang salah ---------- */
+  function sahut(n, p) {
+    var k = cid() + ':' + p, v = vs(), i = v && v.d && v.d.c === cid() ? 0 : 1, h = n < 28 && HUNI[k], t = null; if (h) { try { t = S6Cerita.tokoh(h[0]); } catch (e) { } }
+    return t ? '<div class="s6-celetuk"><div class="f">' + t.wajah + '</div><div><b>' + t.nama + '</b><small>' + t.gelar + '</small>' + h[1 + i] + '</div></div>' : '<div class="s6-celetuk"><i>' + DIAM[p][i] + '</i></div>';
+  }
+  function tanyaKabar(n) {
+    var w = A.host(), mc = document.getElementById('modalContent') || w; if (!w) return; var b = mc.querySelector('.s6-tny button'); if (b) b.disabled = true;
+    catat(['tanya'], function (r) {
+      if (!A.modalTerbuka() || !w.isConnected) return; mc.querySelectorAll('.s6-tny, .s6-celetuk').forEach(function (e) { e.remove(); });
+      var k = n < 28 && TUAN[cid()], t = k ? S6Cerita.tokoh(k) : null, c = data() || {}, isi = r.belum ? 'Sudah kubilang semua yang kudengar. Cari dulu, Kapten. Kalau tiga pintu tetap salah, kembalilah ke sini.' : c.tingkat >= 3 ? 'Baiklah, dengar baik-baik. ' + jelas(n) : P[n][2];
+      S5Kartu.buka({ id: 's6j-' + n + '-' + (r.belum ? 'b' : c.tingkat), host: w, tema: 'seberang', tokoh: t, halaman: [(t ? '' : '<p><i>Seseorang di bangku pojok mendekatkan gelasnya, lalu merendahkan suara.</i></p>') + '<p>"' + isi + '"</p>'], tutup: true });
+    }, function (m) { if (b) b.disabled = false; try { showToast(m, 'error'); } catch (e) { } });
+  }
+  var NORMAL = { tavern: 'aula', tasks: 'balai' };
+  function salah(p) {
+    p = NORMAL[p] || p; var n = aktif(); if (!n || !RUMAH[p] || !KOTA[cid()] || !A) return; if (state.voyage && state.voyage.inTransit) return;
+    if (vs().d.c === cid() && p === panel(n)) return;   // bangunan yang benar: kartunya sudah pernah dibuka
+    var kota = cid(), kunci = currentPanel;
+    function pasang() {
+      try {
+        if (aktif() !== n || cid() !== kota || !A.modalTerbuka() || currentPanel !== kunci || S5Kartu.aktif()) return; var w = document.getElementById('modalContent'); if (!w || w.querySelector('.s6-celetuk, .s6-tny')) return;
+        // pustaka sudah menampilkan penjaganya sendiri: ganti ucapannya, jangan menambah kartu kedua untuk orang yang sama
+        var nt = p === 'library' && n > 1 && n < 28 && HUNI[kota + ':' + p] && w.querySelector('.npc .npc-text'); if (nt) { nt.innerHTML = '<i>' + HUNI[kota + ':' + p][vs().d.c === kota ? 1 : 2].replace(/^"|"$/g, '') + '</i>'; nt.classList.add('s6-celetuk-npc'); return; }
+        var pa = w.querySelector('.panel-header, .modal-header, .ph'), el = document.createElement('div'); el.innerHTML = (n > 1 ? sahut(n, p) : '') + (p === 'aula' ? '<div class="s5s-box s6-tny"><h4>Kabar dari meja sebelah</h4><p>Di sini orang bertukar cerita lebih cepat daripada bertukar gelas.</p><div class="acts"><button type="button" class="s5-tb">Tanya kabar</button></div></div>' : '');
+        var f = [].slice.call(el.childNodes), acuan = pa && pa.parentNode === w ? pa.nextSibling : w.querySelector('.s5s-box, .card, .s5k'); while (acuan && acuan.parentNode !== w) acuan = acuan.parentNode; f.forEach(function (x) { w.insertBefore(x, acuan || w.firstChild); });
+        var b = w.querySelector('.s6-tny button'); if (b) b.onclick = function () { tanyaKabar(n); };
+      } catch (e) { console.warn('[S6Jejak]', e); }
+    }
+    pasang(); setTimeout(pasang, 500); setTimeout(pasang, 1600);   // panel yang memuat isinya belakangan menghapus sahutan pertama
+    if (n > 1) catat(['cari', p]);
+  }
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { var r = asli.apply(this, arguments); try { if (A && A.modalTerbuka() && !(window.S5Kartu && S5Kartu.aktif())) salah(p); } catch (e) { console.warn('[S6Jejak]', e); } return r; }; }
+
+  return { P: P, HUNI: HUNI, DIAM: DIAM, cari: cari, aktif: aktif, panel: panel, petunjuk: petunjuk, jelas: jelas, tingkat: function () { return (data() || {}).tingkat || 0; } };
+})();
+</script>
