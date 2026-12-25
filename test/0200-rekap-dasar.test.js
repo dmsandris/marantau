@@ -125,6 +125,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   let m = await A.call('api_rekap', ['muat']);
   assert(m.pratinjau === true && m.data.profil.nama === 'Kapten Abuy', 'pratinjau memuat data sementara');
   assert(Number((await q1('select count(*) n from game.rekap_snapshot')).n) === 0, 'pratinjau tidak disimpan');
+  await cfg('JdGmAuto', '0');   // tes ini menguji snapshot per permintaan; pembekuan otomatis di 0243-gm-otomatis.test.js
   await cfg('RekapOpen', '1');
   galat = ''; try { await B.call('api_rekap', ['muat']); } catch (e) { galat = String(e.message || e); }
   assert(/belum siap/.test(galat), 'dibuka untuk semua sebelum cutoff: ditolak (data belum beku): ' + galat);

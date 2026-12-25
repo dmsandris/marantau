@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const LAMA = '2020-10-01 10:00+07', NANTI = '2021-01-05 10:00+07';
 
   let p = await hitung(B.id);
-  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 26, 'belum apa-apa: ' + JSON.stringify(p));
+  assert(p.utama === null && Number(p.samping) === 0 && Number(p.sampingTotal) === 27, 'belum apa-apa: ' + JSON.stringify(p));
 
   await quest(A.id, 'gala', LAMA, LAMA);
   await quest(A.id, 'tigasilang', LAMA, NANTI);       // tamat sesudah cutoff: masih dijalani
