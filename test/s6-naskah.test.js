@@ -20,11 +20,11 @@ const susun = require('./duneks-solver.js'); const S = ctx.S6Cerita, T = S.T, po
 for (const n of [690, 691]) { const c = S.cegat(n); ok(c && c.teks && c.petunjuk && typeof c.main === 'function' && polos(c.teks).length <= 220, 'kartu patroli dan intai: ' + n); }
 langkah.forEach((d, i) => {
   const n = d.n, t = T[n], w = 'langkah ' + n + ': '; ok(n === i + 1, w + 'nomor berurutan'); ok(t && t.judul && t.next, w + 'naskah atau petunjuk hilang');
-  const sinema = [t.pra, t.post, t.sesudah, t.kenang].filter(Boolean);
+  const sinema = [t.pra, t.naik, t.sayap, t.post, t.sesudah, t.kenang].filter(Boolean);
   if (d.laut) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
   else {
     ok(t.siapa && t.tempat && t.babak && t.a, w + 'babak hilang');
-    const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.tabung ? t.tabung.babak.concat(t.tabung.bisik.map(h => ['dotty', [h]])) : [], (t.pilihan || []).filter(p => p.putar).flatMap(p => p.putar.babak), t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
+    const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.tabung ? t.tabung.babak.concat(t.tabung.bisik.map(h => ['dotty', [h]])) : [], (t.tanya || []).flatMap(q => q.babak), t.bohong ? t.tanya.map(q => ['kompas', [t.bohong + q.babak[0][1].slice(-1)[0]]]) : [], (t.pilihan || []).filter(p => p.putar).flatMap(p => p.putar.babak), t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
     for (const b of semua) {
       ok(S.tokoh(b[0]), w + 'tokoh tidak dikenal: ' + b[0]); ok(b[1].length <= 4, w + 'lebih dari empat halaman');
       for (const h of b[1]) ok(polos(h).length <= 220, w + polos(h).length + ' karakter: ' + polos(h).slice(0, 60));
@@ -34,9 +34,11 @@ langkah.forEach((d, i) => {
     if (d.mg && d.mg[0] === 'tupai') ok(/^\/\^\(bumbu\|pesan\)/.test(baca('S6Games').match(/o\.jenis === 'tupai' && (\S+)\.test/)[1]) && (d.mg[1] === 'deret' || /^(bumbu|pesan)/.test(d.mg[1])), w + 'layar Bisik Tupai harus tahu mode coret kata');
     if (d.g) { ok(t.g && t.g.jenis === 'lama' && t.g.kind === d.g, w + 'mini game berbeda'); const o = typeof t.g.opts === 'function' ? t.g.opts('ikan') : t.g.opts; ok(o && (d.g !== 'pantun' || (o.bank.length >= 6 && o.bank.some(q => q.k) && o.bank.every(q => q.s.length === 2 && q.i.length === 2 && q.bad.length === 2 && [q.s, q.i, q.bad].every(b => b.every((x, j) => x.replace(/[^a-z]+$/i, '').toLowerCase().endsWith(q.r[j])))))), w + 'rima sajak'); ok(o && (o.title || (o.cfg || o.introCard).title), w + 'opsi mini game');
       if (o.cfg) { ok(o.cfg.clues.length === 5 && o.sceneSvg.length > 500 && !/undefined|NaN/.test(o.sceneSvg), w + 'adegan olah jejak'); o.cfg.deduce.forEach(q => ok(q.opts.filter(p => p.ok).length === 1 && q.opts.every(p => p.why), w + 'satu jawaban benar')); }
+      if (d.g === 'saksi') ok(o.ronde.length >= 4 && o.ronde.every(q => q.pilih.length === 3 && q.pilih.filter(p => p[1]).length === 1 && q.pilih.every(p => p[2])), w + 'satu bisikan yang cocok per ronde');
       if (d.g === 'susun') { const L = o.level, h = susun.solve(L); ok(L.items.reduce((a, i) => a + i.shape.length, 0) === L.w * L.h && h.count > 0 && susun.check(L, h.first).ok, w + 'susunan harus bisa penuh'); ok(o.air && o.air.kalah.length === 2, w + 'air naik'); }
       else if (o.level) { const r = Object.fromEntries(o.level.rows.map(x => [x.id, x])); ok(o.level.crates.filter(c => c.qty !== r[c.row].qty || c.cap !== r[c.row].cap || c.berat !== r[c.row].berat).length === 3, w + 'tiga catatan yang tidak cocok'); } }
-    if (d.pilih) ok(JSON.stringify(t.pilihan.filter(p => !p.putar).map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
+    if (t.tanya) ok(d.pilih.length === 1 && d.pilih[0] === t.benar && t.sayap && t.bohong && t.tanya.length === 4 && t.tanya.filter(q => q.jika).length === 1 && t.tanya.every(q => q.pilihan.length === 3 && q.pilihan.filter(p => !p.bohong).length === 1), w + 'tiap pertanyaan punya tepat satu jawaban jujur');
+    else if (d.pilih) ok(JSON.stringify(t.pilihan.filter(p => !p.putar).map(p => p.k)) === JSON.stringify(d.pilih), w + 'pilihan berbeda');
     ok(!d.tempur === !t.tempur, w + 'langkah tempur tidak cocok dengan server');
     ok((d.tabung || null) === (t.tabung ? t.tabung.kunci : null), w + 'tabung tidak cocok dengan server');
     if (t.tabung) ok(t.tabung.ukiran && t.tabung.b && t.benar && t.tabung.bisik.length === 3 && t.tabung.bisik.every(h => h.includes('{x}')), w + 'ukiran dan bisikan tabung');
