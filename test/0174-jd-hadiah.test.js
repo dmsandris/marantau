@@ -34,6 +34,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const luar = await kapten('hari', 8, 'Layar Hari');          // belum menarik gerbang
   const nonp = await kapten('indra', null, 'Layar Indra');     // bukan peserta
   await cfg('JdOn', '1');
+  await cfg('JdGmAuto', '0');   // tes ini menguji sakelar manual; otomatisnya di 0243-gm-otomatis.test.js
   await at('2027-01-02T12:00:00');                 // di dalam jendela event (JdMulai .. JdAkhir)
 
   // =========================================================================

@@ -32,6 +32,7 @@ const Tiket = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 't
   const luar = await kapten('luar', 8);        // peserta quest tetapi belum menarik gerbang (step 8)
   const nonp = await kapten('nonp', null);     // bukan peserta quest
   await cfg('JdOn', '1');
+  await cfg('JdGmAuto', '0');   // tes ini menguji sakelar manual; otomatisnya di 0243-gm-otomatis.test.js
 
   // =========================================================================
   // 1. Config bawaan dan kunci Bab 4
