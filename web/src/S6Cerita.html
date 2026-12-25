@@ -20,7 +20,8 @@
  *   pra = sinematik sekali sebelum kartu pertama; kadet = { ikut: babak, tinggal: babak } tambahan penutup menurut pilihan langkah 39; {selebaran} = selebaran berwajah kapten itu.
  *   hitung = { singkat } layar gelap menghitung (MTHitung); tabung = { babak, b, kicker, title, ukiran, bisik } tabung kuno sesudah pilihan yang benar (MTTabung); pilihan.putar = { babak, b } jawaban yang membuat pemain menghitung lagi, tanpa hukuman.
  *   adegan = function (cb) interaksi sendiri yang tidak bisa gagal, naik = sinematik tepat sebelumnya; tanya = [{ babak, pilihan: [{ l, bohong }], jika }] pertanyaan berurutan sebelum tabung: jawaban bohong memutar `sayap` lalu pertanyaannya diulang.
- *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif).
+ *   g + adegan = mini game dulu, lalu interaksinya (mini game yang sudah menang tidak diulang), lalu tabung bila ada. pilihan.balas = babak balasan untuk pertanyaan yang jujur tapi tidak berguna: boleh bertanya lagi, tanpa jeda.
+ *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif). {x1} {x2} {x3} = tiga lambang sekaligus (langkah 54).
  *   Bab berikutnya ada di berkas S6Bab<n>.html dan mendaftar lewat S6Cerita.tambah({ bab, langkah, tokoh, cegat, benda, retak... }).
  *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
  * ===================================================================== */
@@ -127,7 +128,7 @@ var S6Cerita = (function () {
   };
 
   /* ---------- kartu ---------- */
-  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x\}/g, esc(x || 'kecil')).replace('{selebaran}', function () { return selebaran(); }); }); }
+  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x([123])\}/g, function (q, i) { return esc((Array.isArray(x) && x[i - 1]) || 'kecil'); }).replace(/\{x\}/g, esc(x || 'kecil')).replace('{selebaran}', function () { return selebaran(); }); }); }
   function selebaran() {   // wajah kapten sungguhan
     var w = '', nm = ''; try { nm = state.player.characterName || ''; w = MTFace.svg(playerAppearance_(), { bgColors: ['#b89a62', '#6a4e24'] }); } catch (e) { }
     return '<div class="s6-sel"><b>DICARI</b><div class="w">' + w + '</div><span>' + esc(nm) + '</span><small>atas nama sabda Raja</small></div>';
@@ -150,7 +151,7 @@ var S6Cerita = (function () {
     if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(d.pra, function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
     if (d.tabung && sudah(jj(n))) { tabung(n, true); return; }
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.putar) { putar(n, p.putar); return; } if (d.tabung) { tandai(jj(n)); tabung(n, false); return; } if (p.diam) { toast(p.diam, 'info'); tiba = cid() + n; terbuka = cid() + n; A.close(); return; } if (d.g && (!d.benar || p.k === d.benar)) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.putar) { putar(n, p.putar); return; } if (p.balas) { babak('s6-b' + n + p.k, p.balas, v.sisip, { aksi: { label: p.b || 'Tanya lagi', fn: function () { kembali(n); } } }, n); return; } if (d.tabung) { tandai(jj(n)); tabung(n, false); return; } if (p.diam) { toast(p.diam, 'info'); tiba = cid() + n; terbuka = cid() + n; A.close(); return; } if (d.g && (!d.benar || p.k === d.benar)) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { kembali(n); }, true); }); } };
     // sesudah gagal atau batal: cukup halaman terakhir, dialognya tidak diulang dari awal
@@ -164,7 +165,7 @@ var S6Cerita = (function () {
     function segar(r) { call(['status'], function () { kembali(n, r && r.win === false && !r.cancelled ? 'Belum berhasil. Istirahat dulu, Kapten.' : null); }, function () { kembali(n); }); }
     if (d.tempur) return tempur(n);
     if (d.tahan) { A.close(); A.setSibuk(true); MTTahan.main(d.tahan, function (r) { A.setSibuk(false); if (r && r.win) maju(n); else kembali(n); }); return; }   // tahan tombol: tidak bisa gagal
-    if (d.adegan) { var main = function () { A.close(); A.setSibuk(true); d.adegan(function (r) { A.setSibuk(false); if (r && r.win) maju(n); else kembali(n); }); }; if (d.naik && !sudah('naik' + n)) { tandai('naik' + n); A.cine(d.naik, main); } else main(); return; }
+    if (d.adegan && (!g || sudah('g' + jj(n)))) { var main = function () { A.close(); A.setSibuk(true); d.adegan(function (r) { A.setSibuk(false); if (!r || !r.win) kembali(n); else if (d.tabung) { tandai(jj(n)); tabung(n, false); } else maju(n); }); }; if (d.naik && !sudah('naik' + n)) { tandai('naik' + n); A.cine(d.naik, main); } else main(); return; }
     if (d.tanya) { tanya(n, 0); return; }
     if (d.hitung) { hitung(n, d.hitung, function () { maju(n); }); return; }
     if (!g) return maju(n);
@@ -175,7 +176,7 @@ var S6Cerita = (function () {
       return;
     }
     var src = typeof g.opts === 'function' ? g.opts(SIS[n]) : g.opts, o = {}, k; for (k in src) o[k] = src[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
-    A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n, jawab); else if (!r || r.cancelled) kembali(n); else gagal(n); });
+    A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) { if (d.adegan) { tandai('g' + jj(n)); aksi(n); } else maju(n, jawab); } else if (!r || r.cancelled) kembali(n); else gagal(n); });
   }
   function hitung(n, o, lalu) { A.close(); A.setSibuk(true); MTHitung.main(o, function (r) { A.setSibuk(false); if (r && r.win) lalu(); else kembali(n); }); }   // tidak bisa gagal
   // jawaban yang manis tapi bohong: tidak dihukum, hanya diulang
