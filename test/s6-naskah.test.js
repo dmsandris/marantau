@@ -21,7 +21,7 @@ for (const n of [690, 691]) { const c = S.cegat(n); ok(c && c.teks && c.petunjuk
 langkah.forEach((d, i) => {
   const n = d.n, t = T[n], w = 'langkah ' + n + ': '; ok(n === i + 1, w + 'nomor berurutan'); ok(t && t.judul && t.next, w + 'naskah atau petunjuk hilang');
   const sinema = [t.pra, t.naik, t.sayap, t.post, t.sesudah, t.kenang].filter(Boolean);
-  if (d.laut) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
+  if (d.laut && !d.tempur) { const c = S.cegat(600 + n); ok(c && c.teks && c.petunjuk && c.lolos, w + 'kartu pencegatan hilang'); sinema.push(c.lolos); ok(polos(c.teks).length <= 220, w + 'teks pencegatan terlalu panjang'); }
   else {
     ok(t.siapa && t.tempat && t.babak && t.a, w + 'babak hilang');
     const semua = [].concat(t.babak, t.a, t.z || [], t.kadet ? Object.values(t.kadet) : [], t.tabung ? t.tabung.babak.concat(t.tabung.bisik.map(h => ['dotty', [h]])) : [], (t.tanya || []).flatMap(q => q.babak), t.bohong ? t.tanya.map(q => ['kompas', [t.bohong + q.babak[0][1].slice(-1)[0]]]) : [], (t.pilihan || []).filter(p => p.putar).flatMap(p => p.putar.babak), (t.pilihan || []).filter(p => p.balas).flatMap(p => p.balas), t.aPilih ? Object.values(t.aPilih).map(h => [t.a[0][0], h.concat(t.a[0][1])]) : []);
@@ -42,7 +42,8 @@ langkah.forEach((d, i) => {
     ok(!d.tempur === !t.tempur, w + 'langkah tempur tidak cocok dengan server');
     ok((d.tabung || null) === (t.tabung ? t.tabung.kunci : null), w + 'tabung tidak cocok dengan server');
     if (t.tabung) ok(t.tabung.ukiran && t.tabung.b && (t.benar || !d.pilih) && t.tabung.bisik.length === 3 && t.tabung.bisik.every(h => h.includes('{x}')), w + 'ukiran dan bisikan tabung');
-    if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');
+    if (d.laut) ok(t.tempur && t.post && t.lanjut && !t.b && !t.babak.length && !d.cegat, w + 'pertempuran di laut dibuka oleh server, bukan oleh kartu');
+    else if (!d.mg && !d.g && !d.pilih) ok(!t.g && !t.pilihan && t.b, w + 'tombol aksi');
   }
   sinema.forEach(c => { ok(cine.includes(`register('${c.kind}'`), w + 'sinematik tidak terdaftar: ' + c.kind); ok(c.slides.length <= 4, w + 'subtitel terlalu banyak'); });
 });
