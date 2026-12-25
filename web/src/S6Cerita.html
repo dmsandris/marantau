@@ -7,6 +7,7 @@
   .s6-cat:focus-visible { outline: 2px solid #ffe09a; outline-offset: 1px; }
   .s6-benda { display: flex; align-items: center; gap: 12px; } .s6-benda + .s6-benda { margin-top: 12px; } .s6-benda svg { width: 44px; height: 44px; flex: none; }
   .s6-ingat { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(240,150,90,.55); background: rgba(150,60,20,.22); color: #ffdcb8; font-style: normal; }
+  .s6-sel { width: 148px; margin: 0 auto 10px; padding: 8px 10px 10px; text-align: center; color: #2c1a0a; background: linear-gradient(160deg, #ecd9a8, #c9a86a); border: 1px solid #5a3a14; box-shadow: 0 6px 14px rgba(0,0,0,.5); transform: rotate(-2deg); font-style: normal; } .s6-sel b { display: block; font-size: 19px; letter-spacing: .14em; } .s6-sel .w { width: 88px; height: 88px; margin: 4px auto; border: 2px solid #5a3a14; overflow: hidden; } .s6-sel .w svg { width: 100%; height: 100%; display: block; } .s6-sel span { display: block; font-weight: 700; font-size: 15px; overflow-wrap: anywhere; } .s6-sel small { font-size: 12.5px; }
   .s6-ket { font-size: 13px; opacity: .8; min-height: 1.4em; }
 </style>
 <script>
@@ -16,6 +17,7 @@
  *     aPilih = halaman pembuka babak a menurut pilihan; ambang = { bab } bila langkah ini membuka bab baru; panel = tempat tokohnya (openPanel);
  *     g = mini game { jenis: 'dengar'|'s6'|'lama', ... } atau pilihan [{ k, l }]; post = sinematik;
  *     a = babak sesudah berhasil; next = petunjuk; lanjut = langkah berikutnya di tempat yang sama, langsung disambung.
+ *   pra = sinematik sekali sebelum kartu pertama; kadet = { ikut: babak, tinggal: babak } tambahan penutup menurut pilihan langkah 39; {selebaran} = selebaran berwajah kapten itu.
  *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif).
  *   Bab berikutnya ada di berkas S6Bab<n>.html dan mendaftar lewat S6Cerita.tambah({ bab, langkah, tokoh, cegat, benda, retak... }).
  *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
@@ -123,7 +125,12 @@ var S6Cerita = (function () {
   };
 
   /* ---------- kartu ---------- */
-  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x\}/g, esc(x || 'kecil')); }); }
+  function isi(h, x) { return h.map(function (t) { return t.replace(/\{x\}/g, esc(x || 'kecil')).replace('{selebaran}', function () { return selebaran(); }); }); }
+  function selebaran() {   // wajah kapten sungguhan
+    var w = '', nm = ''; try { nm = state.player.characterName || ''; w = MTFace.svg(playerAppearance_(), { bgColors: ['#b89a62', '#6a4e24'] }); } catch (e) { }
+    return '<div class="s6-sel"><b>DICARI</b><div class="w">' + w + '</div><span>' + esc(nm) + '</span><small>atas nama sabda Raja</small></div>';
+  }
+  function kadet() { var v = st(); return (v && v.data && v.data.pilih39) || 'ikut'; }
   function wadah(n) { return A.modalTerbuka() ? A.host() : buka(n); }
   function buka(n) { var d = T[n] || {}, w = A.bukaModal('scroll', d.tempat || 'Jejak', d.tempat === (state.city || {}).Name ? d.judul : (state.city || {}).Name || ''); currentPanel = 's5s6'; return w; }
   // deret babak; kartu terakhir memakai opsi `akhir`
@@ -138,6 +145,7 @@ var S6Cerita = (function () {
   function jalankan(n, ulang) {
     var d = T[n], v = st(); if (!d || !v) return; terbuka = cid() + n;
     if (d.ambang && !sudah('bab' + d.ambang)) { tandai('bab' + d.ambang); var b = BAB[d.ambang]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
+    if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(d.pra, function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
     if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.diam) { toast(p.diam, 'info'); tiba = cid() + n; terbuka = cid() + n; A.close(); return; } if (d.g && (!d.benar || p.k === d.benar)) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
@@ -182,6 +190,7 @@ var S6Cerita = (function () {
   function selesai(n, r, pilih) {
     var d = T[n], x = SIS[n]; A.au('success');
     if (d.aPilih && d.aPilih[pilih]) { d = Object.assign({}, d); d.a = [[d.a[0][0], d.aPilih[pilih].concat(d.a[0][1])]].concat(d.a.slice(1)); }
+    var kd = d.kadet && (d.kadet[pilih] || d.kadet[kadet()]); if (kd) { d = Object.assign({}, d); d.a = d.a.concat([kd]); }
     function hadiah(list) { if (!(r && r.gold > 0)) return list; list = JSON.parse(JSON.stringify(list)); var p = list[list.length - 1][1]; p[p.length - 1] += '<div class="s5m-hadiah">+' + fmt(r.gold) + ' gold</div>'; return list; }
     function penutup() {
       var nd = T[n + 1], v = st(), ak = { petunjuk: d.next, onTutup: segarkan };
@@ -207,7 +216,7 @@ var S6Cerita = (function () {
   function jejak() {
     var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Empat penjuru'); currentPanel = 's5s6'; if (!w) return;
     var bawa = BENDA.filter(function (b) { return v.data && v.data['item_' + b[0]]; }).map(function (b) { return '<div class="s6-benda">' + b[1] + '<span><b>' + b[2] + '</b><br>' + b[3] + '</span></div>'; }).join('');
-    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].forEach(function (c) { if (c) ada.push([n, c]); });
+    var d = T[v.step] || {}, ada = [], n; for (n = 1; n <= v.step; n++) [T[n] && T[n].pra, T[n] && T[n].post, T[n] && T[n].sesudah, T[n] && T[n].kenang].forEach(function (c) { if (c) ada.push([n, c]); });
     var el = document.createElement('div');
     el.innerHTML = '<div class="s5s-box"><h4>Petunjuk</h4><p>' + esc(d.next || '') + '</p>' + (v.d ? '' : '<p style="color:#cdb88f">Kisah ini berhenti sejenak di sini.</p>') + '</div>' +
       (bawa ? '<div class="s5s-box"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') +
@@ -244,6 +253,6 @@ var S6Cerita = (function () {
   }
 
   return { T: T, jalankan: jalankan, jejak: jejak, tambah: tambah, tokoh: tokoh, cegat: function (n) { return CEGAT[n] || null; }, langkah: function () { var v = st(); return v ? v.step : -1; }, kedip: function () { var v = st(); return !!(v && v.step === 0); },
-    menaraPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 67); }, titianPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 74); } };
+    kadet: kadet, selebaran: selebaran, menaraPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 67); }, titianPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 74); } };
 })();
 </script>
