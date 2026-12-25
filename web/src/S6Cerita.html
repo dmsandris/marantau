@@ -18,6 +18,7 @@
  *     g = mini game { jenis: 'dengar'|'s6'|'lama', ... } atau pilihan [{ k, l }]; post = sinematik;
  *     a = babak sesudah berhasil; next = petunjuk; lanjut = langkah berikutnya di tempat yang sama, langsung disambung.
  *   pra = sinematik sekali sebelum kartu pertama; kadet = { ikut: babak, tinggal: babak } tambahan penutup menurut pilihan langkah 39; {selebaran} = selebaran berwajah kapten itu.
+ *   hitung = { singkat } layar gelap menghitung (MTHitung); tabung = { babak, b, kicker, title, ukiran, bisik } tabung kuno sesudah pilihan yang benar (MTTabung); pilihan.putar = { babak, b } jawaban yang membuat pemain menghitung lagi, tanpa hukuman.
  *   {x} di teks = lambang milik kapten itu (dikirim server hanya untuk langkah aktif).
  *   Bab berikutnya ada di berkas S6Bab<n>.html dan mendaftar lewat S6Cerita.tambah({ bab, langkah, tokoh, cegat, benda, retak... }).
  *   Kartu terbuka sendiri saat tiba di kota langkahnya, kecuali langkah 1: pemain harus menyapa dulu.
@@ -147,7 +148,8 @@ var S6Cerita = (function () {
     if (d.ambang && !sudah('bab' + d.ambang)) { tandai('bab' + d.ambang); var b = BAB[d.ambang]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, function () { jalankan(n); }); return; }
     if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(d.pra, function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda(); if (v.sisip) SIS[n] = v.sisip;
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.diam) { toast(p.diam, 'info'); tiba = cid() + n; terbuka = cid() + n; A.close(); return; } if (d.g && (!d.benar || p.k === d.benar)) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
+    if (d.tabung && sudah(jj(n))) { tabung(n, true); return; }
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.putar) { putar(n, p.putar); return; } if (d.tabung) { tandai(jj(n)); tabung(n, false); return; } if (p.diam) { toast(p.diam, 'info'); tiba = cid() + n; terbuka = cid() + n; A.close(); return; } if (d.g && (!d.benar || p.k === d.benar)) { aksi(n, p.k); return; } call(['maju', n, p.k], function (r) { if (r.salah) { A.au('bad'); toast(d.salah || 'Belum tepat, Kapten.', 'info'); kembali(n); } else selesai(n, r, p.k); }, function (m) { kembali(n, m); }); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { kembali(n); }, true); }); } };
     // sesudah gagal atau batal: cukup halaman terakhir, dialognya tidak diulang dari awal
@@ -161,6 +163,7 @@ var S6Cerita = (function () {
     function segar(r) { call(['status'], function () { kembali(n, r && r.win === false && !r.cancelled ? 'Belum berhasil. Istirahat dulu, Kapten.' : null); }, function () { kembali(n); }); }
     if (d.tempur) return tempur(n);
     if (d.tahan) { A.close(); A.setSibuk(true); MTTahan.main(d.tahan, function (r) { A.setSibuk(false); if (r && r.win) maju(n); else kembali(n); }); return; }   // tahan tombol: tidak bisa gagal
+    if (d.hitung) { hitung(n, d.hitung, function () { maju(n); }); return; }
     if (!g) return maju(n);
     if (g.jenis === 'dengar' || g.jenis === 's6') {
       A.close(); A.setSibuk(true); var cb = function (r) { A.setSibuk(false); if (r && r.win) maju(n); else segar(r); };
@@ -170,6 +173,17 @@ var S6Cerita = (function () {
     }
     var src = typeof g.opts === 'function' ? g.opts(SIS[n]) : g.opts, o = {}, k; for (k in src) o[k] = src[k]; if (o.rune && window.S5Rupa) o.glyph = S5Rupa.rune;
     A.game({ kind: g.kind, opts: o }, d, function (r) { if (r && r.win) maju(n, jawab); else if (!r || r.cancelled) kembali(n); else gagal(n); });
+  }
+  function hitung(n, o, lalu) { A.close(); A.setSibuk(true); MTHitung.main(o, function (r) { A.setSibuk(false); if (r && r.win) lalu(); else kembali(n); }); }   // tidak bisa gagal
+  // jawaban yang manis tapi bohong: tidak dihukum, hanya diulang
+  function putar(n, p) { babak('s6-p' + n, p.babak, null, { aksi: { label: p.b, fn: function () { hitung(n, { singkat: true, kicker: p.kicker, title: p.title }, function () { kembali(n); }); } } }, n); }
+  // tabung kuno milik langkah ini: kombinasinya dinilai server, jedanya ditampilkan di layar tabung. Sesudah tiga kali gagal Dotty mengulang salah satu petunjuk
+  function tabung(n, ulang) {
+    var d = T[n], t = d.tabung, v = st() || {}; if (v.tabungBuka) { maju(n, d.benar); return; }
+    var list = ulang ? [[t.babak[0][0], t.babak[0][1].slice(-1)]] : t.babak; if (v.bisik && t.bisik[v.bisik.i - 1]) list = [['dotty', [t.bisik[v.bisik.i - 1].replace(/\{x\}/g, esc(v.bisik.x))]]].concat(list);
+    babak('s6-t' + n + (ulang ? 'u' + ((v.bisik && v.bisik.i) || '') : ''), list, null, { aksi: { label: t.b, fn: function () {
+      A.close(); A.setSibuk(true); MTTabung.main({ tabung: t.kunci, kicker: t.kicker, title: t.title, ukiran: t.ukiran }, function (r) { A.setSibuk(false); if (r && r.buka) { maju(n, d.benar); return; } tiba = terbuka = cid() + n; call(['status'], function () { segarkan(); }, function () { }); });
+    } } }, n);
   }
   // pertempuran cerita: server memasang musuhnya, layar tempur biasa yang membukanya; hasilnya kembali lewat S6Cerita.usai
   function tempur(n) {
@@ -208,6 +222,7 @@ var S6Cerita = (function () {
   /* ---------- sekali per kapten (ikut Buku Adegan) ---------- */
   function kunci(k) { var u = 'x'; try { u = (window.MTNet && MTNet.user && MTNet.user()) || state.username || 'x'; } catch (e) { } return 'mt_seen_s6x_' + k + ':' + u; }
   function sudah(k) { try { return localStorage.getItem(kunci(k)) === '1'; } catch (e) { return false; } }
+  function jj(n) { var v = st(); return 'jujur' + n + '-' + ((v && v.data && v.data['s' + (n - 1)]) || ''); }   // jawaban jujur diingat per perjalanan: lompatan GM ke belakang mengulang pilihannya
   function tandai(k) { try { localStorage.setItem(kunci(k), '1'); } catch (e) { } }
 
   /* ---------- Jejak: petunjuk, benda, catatan, kenangan ---------- */
@@ -252,7 +267,7 @@ var S6Cerita = (function () {
     for (k in (o.cegat || {})) CEGAT[600 + (+k)] = o.cegat[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); });
   }
 
-  return { T: T, jalankan: jalankan, jejak: jejak, tambah: tambah, tokoh: tokoh, cegat: function (n) { return CEGAT[n] || null; }, langkah: function () { var v = st(); return v ? v.step : -1; }, kedip: function () { var v = st(); return !!(v && v.step === 0); },
+  return { T: T, sudah: sudah, tandai: tandai, jalankan: jalankan, jejak: jejak, tambah: tambah, tokoh: tokoh, cegat: function (n) { return CEGAT[n] || null; }, langkah: function () { var v = st(); return v ? v.step : -1; }, kedip: function () { var v = st(); return !!(v && v.step === 0); },
     kadet: kadet, selebaran: selebaran, menaraPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 67); }, titianPadam: function () { var v = st(); return !!(v && v.step >= 31 && v.step < 74); } };
 })();
 </script>
