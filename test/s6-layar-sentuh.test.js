@@ -7,4 +7,6 @@ const sembunyi = new Set();
 for (const f of semua) for (const m of baca(f).matchAll(/([^{}]*html\.touch[^{}]*)\{([^}]*)\}/g)) if (/display:\s*none/.test(m[2])) for (const s of m[1].split(',')) { const c = s.trim().match(/^html\.touch\s+(?:[a-z]+)?\.([\w-]+)$/); if (c) sembunyi.add(c[1]); }
 ok(sembunyi.has('kbd'), 'aturan html.touch terbaca');
 for (const f of semua.filter(f => /^S6/.test(f))) for (const m of baca(f).matchAll(/class="([^"'<>]+)"/g)) for (const c of m[1].split(/\s+/)) ok(!sembunyi.has(c), f + ' memakai kelas "' + c + '" yang disembunyikan di layar sentuh');
+// U.tiap langsung menjalankan bingkai pertama, jadi awal giliran tombak harus sudah terisi: kalau 0, tombak pertama dianggap kehabisan waktu (25 Des 2026).
+const lempar = baca('S6Games.html').match(/kadet: function \(U, P\) \{[\s\S]*?pesta: function/)[0]; ok(/\bt0 = performance\.now\(\), log = \[\]/.test(lempar) && !/\bt0 = 0\b/.test(lempar), 'tombak pertama tidak boleh hangus sendiri');
 console.log('OK s6-layar-sentuh: ' + [...sembunyi].join(', '));
