@@ -17,7 +17,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const B = await H.user('dua'); await B.call('api_createCharacter', ['Kapten Dua', 'merchant']);
 
   assert(await c('JdGmAuto') === '1' && await c('RekapTahan') === '0', 'bawaan');
-  assert(await c('RekapTanggalTutup') === '31 Januari 2027', 'tanggal tutup baru');
+  assert(await c('RekapTanggalTutup') === '15 Januari 2027', 'tanggal tutup tetap 15 Januari');
   assert((await c('RekapSideIds')).split(',').includes('besi') && await c('RekapSideTotal') === '27', 'Besi ikut Sidequest');
 
   // ---- lumbung jatuh: kabar sekali ----
@@ -113,5 +113,13 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0243-gm-otomatis-rekap-panggung.sql'), 'utf8');
   await H.db.exec(sql); await H.db.exec(sql);
   assert(await c('JdGmAuto') === '0' && await c('RekapTanggalTutup') === '1 Februari 2027' && await c('RekapSideTotal') === '27', 'setelan utuh');
+
+  // 0248: 31 Januari dibetulkan sekali; sesudahnya ubahan GM tidak tertimpa
+  const sql248 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0248-rekap-tanggal-tutup.sql'), 'utf8');
+  await H.sql(`delete from game.config where key = 'RekapTutup15Jan'`); await cfg('RekapTanggalTutup', '31 Januari 2027');
+  await H.db.exec(sql248);
+  assert(await c('RekapTanggalTutup') === '15 Januari 2027', 'dibetulkan ke 15 Januari');
+  await cfg('RekapTanggalTutup', '31 Januari 2027'); await H.db.exec(sql248);
+  assert(await c('RekapTanggalTutup') === '31 Januari 2027', 'jalan kedua tidak menimpa');
   console.log('0243-gm-otomatis: LULUS');
 })().catch((e) => { console.error(e); process.exit(1); });
