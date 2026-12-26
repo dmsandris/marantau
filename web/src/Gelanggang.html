@@ -177,8 +177,14 @@ var MTGel = (function () {
     for (var q = 0; q < skDaftar.length; q++) if (skDaftar[q].i === i) {
       skMinta = i;
       if (skDaftar[q].dasar && skDaftar[q].dasar !== 'siap') skDaftar[q].tl = Date.now();            // belum bisa dipakai: tombol bergetar sekali (tanda "ditolak")
+      else tandaTekan(skDaftar[q].el);
       return;
     }
+  }
+  // tanda seketika saat tombol skill siap ditekan (sebelum server menjawab): tombol memancar dan HP bergetar pendek
+  function tandaTekan(el) {
+    try { if (el && el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ transform: 'scale(.86)', boxShadow: '0 0 0 0 rgba(255,226,140,.95)' }, { transform: 'scale(1.14)', boxShadow: '0 0 0 10px rgba(255,226,140,.45)', offset: .45 }, { transform: 'scale(1)', boxShadow: '0 0 0 18px rgba(255,226,140,0)' }], { duration: 320, easing: 'ease-out' }); } catch (e) { }
+    try { if (navigator.vibrate) navigator.vibrate(24); } catch (e) { }
   }
   // sama dengan aturan server (sasaran): kapal musuh hidup selain tribun hantu, jarak dari tepi kapal sasaran (titik tengah - jari-jari) sampai titik tengah kapal sendiri
   function adaSasaran(me, kapal, j) {
@@ -353,7 +359,7 @@ var MTGel = (function () {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       var now = Date.now();
       if (m.t === 'hi') { dapatHi = true; coba = 0; masukMatch(m, now); }
-      else if (m.t === 's') { if (kl) kl.terima(m, now); lastSnapAt = now; }
+      else if (m.t === 's') { if (kl) { kl.terima(m, now); olahKejadian(); } lastSnapAt = now; }
       else if (m.t === 'pong') { rtt = now - m.c; }
       else if (m.t === 'akhir') { selesai = true; hasilPesan = m.hasil; stopMatch(false); if (wbBuka) akhirWb(); else tampilHasil(m.hasil); }
       else if (m.t === 'batal') { selesai = true; stopMatch(false); if (wbBuka) { akhirWb(); return; } tampilLobi(); lobiEl.innerHTML = '<div class="gel-kotak">Laga dibatalkan (' + E(m.alasan) + ').</div><div class="gel-kotak"><button id="gelKembali">Kembali ke lobi</button></div>'; document.getElementById('gelKembali').onclick = function () { selesai = false; poll(); }; }
@@ -415,10 +421,17 @@ var MTGel = (function () {
     if (!kl || !ws || ws.readyState !== 1) { skMinta = 0; return; }                  // tekanan skill tak ditunda sampai sambungan pulih
     var m = kl.masukan(bacaKendali());
     if (m) ws.send(JSON.stringify(m));
+    olahKejadian();
+  }
+  // Kejadian kapal sendiri (tembak, terkena, skill, kubah) tampil seketika: kapal sendiri digambar di waktu kini.
+  // Kejadian kapal lain menunggu bufMs, sejalan dengan posisinya yang digambar sedikit ke belakang.
+  function milikSaya(e) { return e[0] === 'j' ? (e[1] === 'sk' || e[1] === 'sa') && e[2] === kl.you : (e[0] === 'f' || e[0] === 'h') && e[1] === kl.you; }
+  // Dipanggil begitu snapshot tiba (tanpa menunggu giliran kirim masukan berikutnya).
+  function olahKejadian() {
     var ev = kl.ambilKejadian();
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i], a, b;
-      if ((modeJd || modeWb) && window.MTGelFx) { try { MTGelFx.kejadian(e, bufMs); } catch (er) { } }
+      if ((modeJd || modeWb) && window.MTGelFx) { try { if (milikSaya(e)) MTGelFx.kejadian(e, 0); else MTGelFx.kejadian(e, bufMs); } catch (er) { } }
       if (e[0] === 'x') { a = kl.meta[e[2]] || null; b = kl.meta[e[1]] || {}; feed.push({ t: Date.now(), s: a ? (a.nama || '?') + ' menenggelamkan ' + (b.nama || '?') : (b.nama || '?') + ' karam' }); }
       else if (e[0] === 'j') { if (e[1] === 'pk') wbDenyut.push({ t: Date.now() + bufMs, slot: e[2], peran: e[3] }); var tj = teksJd(e); if (tj) feed.push({ t: Date.now(), s: tj }); }
     }
