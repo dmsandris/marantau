@@ -5151,32 +5151,46 @@
     var kiri = (-m.e) / m.a + setengah, kanan = (ctx.canvas.width - m.e) / m.a - setengah;
     return kiri > kanan ? x : Math.max(kiri, Math.min(kanan, x));
   }
+  /* Arah hadap naga Eropa per kapal: berbalik mulus 0,7 dtk (tidak pernah terbalik mendadak). Kunci: objek kd milik kapal itu. */
+  var NL_ARAH = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function nlHadap(kd, t, balik) {
+    var tuju = balik ? -1 : 1, a = NL_ARAH && kd ? NL_ARAH.get(kd) : null;
+    if (!a) { a = { v: tuju, t: t }; if (NL_ARAH && kd) NL_ARAH.set(kd, a); return a.v; }
+    var dt = t - a.t; a.t = t;
+    if (dt < 0 || dt > 1) a.v = tuju;   // adegan baru
+    else a.v += Math.max(-dt / 0.35, Math.min(dt / 0.35, tuju - a.v));
+    return Math.sin(a.v * Math.PI / 2);
+  }
   function nlTerbang(id, ctx, o, g) {
     var d = NL[id], im = nhGbr(d.lembar); if (!im) return;
     var fase = seeded(String((o.kd && o.kd.pid) || o.pid || '').length + id.length) * 6.28, t = g.t + fase;
     var atas = -140, i; for (i = 0; i < (g.M || []).length; i++) if (g.M[i].top < atas) atas = g.M[i].top;
     var cy = Math.min(-150, atas - 14);
-    // Naga melayang tepat di atas tiang kapalnya sendiri, di pelabuhan maupun di laut. Kalau kapal merapat di tepi layar,
-    // naga hanya digeser sejauh yang perlu supaya tidak terpotong.
-    var m = ctx.getTransform ? ctx.getTransform() : null;
+    // Naga melayang tepat di atas tiang kapalnya sendiri dan SELALU ikut bergerak bersama kapal. Hanya selama kapal bersandar
+    // (layar tergulung) ia digeser seperlunya supaya tidak terpotong tepi layar; geseran itu dilepas halus saat layar dikembangkan.
+    var m = ctx.getTransform ? ctx.getTransform() : null, sandar = Math.max(0, Math.min(1, o.furl || 0)); sandar = sandar * sandar * (3 - 2 * sandar);
+    var tepi = function (x, setengah) { return sandar > 0 ? x + (nlDalamLayar(ctx, m, x, setengah) - x) * sandar : x; };
     if (d.panjang) {   // bingkai 394x122 satuan model, 12 bingkai (2 kolom); melayang memutar pelan
       var s = 0.72, f = Math.floor(t * 8) % 12;
-      var cx = nlDalamLayar(ctx, m, Math.sin(t * 0.28) * 18, 203 * s);
+      var cx = tepi(Math.sin(t * 0.28) * 18, 203 * s);
       cy += Math.cos(t * 0.28) * 7;
       var x0 = cx - 203 * s, y0 = cy - 58 * s;
       abBingkai(ctx, im, f, 2, 6, x0, y0, 394 * s, 122 * s);
       abCahaya(ctx, x0 + 377 * s, y0 + 57 * s, 17, d.cahaya, 0.5 + 0.2 * Math.sin(t * 3));   // mutiara
       return;
     }
-    var k = 0.82, b = Math.floor(t * 7.5) % 8, x = nlDalamLayar(ctx, m, -46 + Math.sin(t * 0.3) * 14 + 9 * k, 101 * k) - 9 * k;   // tengah gambar = x - 9k
+    var k = 0.82, b = Math.floor(t * 7.5) % 8, laju = Math.max(0, Math.min(1, o.moving || 0)), x;   // tengah gambar = x - 9k
+    laju = laju * laju * (3 - 2 * laju);   // makin laju makin maju: saat berlayar naga memimpin sedikit di depan kapal, tidak tertinggal di belakang
+    x = tepi(-46 + 66 * laju + Math.sin(t * 0.3) * (14 - 7 * laju) - 9 * k, 101 * k) + 9 * k;
     cy += Math.sin(t * 0.55) * 7 + Math.sin((b + 0.5) / 8 * 6.2832) * 3;
-    // Dekat tepi kanan layar: naga menghadap ke kiri supaya semburannya tidak terpotong.
-    var tengah = x - 9 * k, balik = !!(m && m.a > 0 && (ctx.canvas.width - m.e) / m.a - tengah < 101 * k + 90);
-    if (balik) { ctx.save(); ctx.translate(2 * tengah, 0); ctx.scale(-1, 1); }
+    // Bersandar dekat tepi kanan layar: naga menghadap ke kiri supaya semburannya tidak terpotong; berbalik ke depan saat berangkat.
+    var tengah = x - 9 * k, balik = !!(sandar > 0.5 && m && m.a > 0 && (ctx.canvas.width - m.e) / m.a + 46 + 9 * k < 101 * k + 90);
+    var arah = nlHadap(o.kd, g.t, balik); if (Math.abs(arah) < 0.1) arah = arah < 0 ? -0.1 : 0.1;
+    ctx.save(); ctx.translate(tengah, 0); ctx.scale(arah, 1); ctx.translate(-tengah, 0);
     abBingkai(ctx, im, b, 4, 2, x - 110 * k, cy - 95 * k, 202 * k, 152 * k);
     var kuat = nhSembur(t, NL_SIKLUS, 2.1);
     if (kuat > 0) nlSembur(ctx, x + 84.8 * k, cy - 12.7 * k, t, kuat, d.sembur[Math.floor(t / NL_SIKLUS) % d.sembur.length]);
-    if (balik) ctx.restore();
+    ctx.restore();
   }
   Object.keys(NL).forEach(function (id) { PENGHUNI[id] = function (ctx, o, g) { nlTerbang(id, ctx, o, g); }; });
   var muatSebelumLangit = H.muat;
