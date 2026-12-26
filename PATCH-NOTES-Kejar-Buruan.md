@@ -17,3 +17,6 @@ Panel GM → Event dan laga → **Kejar Buruan** → Mode uji, lalu Nyalakan.
 ## Sudah / belum diuji
 - Sudah: `0250-jd-kejar` 3x, `0099`, tes JD dan GM terkait, build.
 - Belum: suite penuh (CI), tampilan di HP, server asli.
+
+## Lumbung Tengah diperkuat (`0251-jd-lumbung-tengah.sql`)
+HP Lumbung Tengah dikali 3 (30.000 → 90.000). Persen di layar tidak berubah. Barat dan Timur tetap. Berlaku langsung saat deploy, tanpa tombol.
