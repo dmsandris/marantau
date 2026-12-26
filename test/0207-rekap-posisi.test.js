@@ -95,5 +95,26 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(Number((await hitung(E.id)).samping) === 2, 'mata-mata + perintah darurat (sekali walau dua pesanan)');
   assert(Number((await hitung(F.id)).samping) === 0, 'pesanan uji tidak dihitung');
   assert(Number((await hitung(G.id)).samping) === 0, 'pesanan sesudah cutoff tidak dihitung');
+
+  // 0247: Saga 6 terbaca sesudah langkah pertama; baris langkah 0 (Cari Sendiri) dan progres sesudah cutoff tidak dihitung
+  const sql247 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0247-rekap-saga6.sql'), 'utf8');
+  await H.db.exec(sql247); await H.db.exec(sql247);
+  const dulu = Date.parse('2020-11-01T00:00:00Z'), nanti = Date.parse('2021-01-05T00:00:00Z');
+  const s6 = async (u, nama, step, data) => {
+    const x = await mk(u, nama);
+    await H.sql(`insert into game.player_quests(player_id, quest_id, step, data, started_at) values ($1, 's5', 70, $2::jsonb, $3)`, [x.id, JSON.stringify({ tamat: true, s70: dulu }), LAMA]);
+    await H.sql(`insert into game.player_quests(player_id, quest_id, step, data, started_at) values ($1, 's6', $2, $3::jsonb, $4)`, [x.id, step, JSON.stringify(data), LAMA]);
+    return (await hitung(x.id)).utama;
+  };
+  let v = await s6('kap_w', 'Kapten W', 0, { cari: { n: 1 } });
+  assert(v.saga === 5 && v.tamat === true, 'langkah 0 belum Saga 6: ' + JSON.stringify(v));
+  v = await s6('kap_x', 'Kapten X', 21, { s1: dulu });
+  assert(v.saga === 6 && v.sub === 'Empat Penjuru' && v.tamat === false, 'sedang di Saga 6: ' + JSON.stringify(v));
+  v = await s6('kap_y', 'Kapten Y', 75, { s1: dulu, s75: dulu, tamat: true });
+  assert(v.saga === 6 && v.tamat === true, 'Saga 6 tamat: ' + JSON.stringify(v));
+  v = await s6('kap_z', 'Kapten Z', 75, { s1: dulu, s75: nanti, tamat: true });
+  assert(v.saga === 6 && v.tamat === false, 'tamat sesudah cutoff: ' + JSON.stringify(v));
+  v = await s6('kap_o', 'Kapten O', 5, { s1: nanti });
+  assert(v.saga === 5, 'mulai sesudah cutoff: ' + JSON.stringify(v));
   console.log('REKAP POSISI TESTS PASSED');
 })().catch((e) => { console.error(e); process.exit(1); });
