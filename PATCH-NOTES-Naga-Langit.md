@@ -23,3 +23,8 @@ Atas permintaan pemilik (24 Des), keenam naga terbuka untuk semua pemain. Gerban
 - Di pelabuhan, naga tidak lagi diangkat ke ketinggian tetap: kini melayang tepat di atas tiang kapalnya (di laut juga sedikit lebih rendah).
 - Naga hanya digeser sejauh perlu agar tidak terpotong tepi layar; naga Eropa di tepi kanan menghadap kiri supaya semburannya terlihat.
 - Untuk kapal ber-naga, tombol "Kapalmu" turun ke bawah lambung agar tidak menimpa naga. Tanpa migrasi database.
+
+## 26 Des 2026: naga ikut bergerak bersama kapal
+- Perbaikan: naga tertinggal di tepi layar saat kapal berangkat, dan sudah menunggu di tengah saat kapal baru masuk layar. Sebabnya batas "tidak terpotong tepi layar" (24 Des) dihitung terus-menerus. Kini batas itu hanya berlaku saat kapal bersandar dan dilepas halus sambil layar dikembangkan; selama bergerak naga menempel pada kapalnya (kapal sendiri dan kapal tamu).
+- Saat melaju, naga Eropa terbang sedikit di depan kapal. Berbalik arah kini mulus 0,7 detik.
+- Kartu dan pratinjau naga di Kedai dibingkai ulang. Tanpa migrasi database.
