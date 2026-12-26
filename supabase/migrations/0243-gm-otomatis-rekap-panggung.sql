@@ -19,7 +19,7 @@ insert into game.config(key, value) values
 on conflict (key) do nothing;
 
 -- tanggal penutupan di surat Rekap: hanya mengganti bawaan lama
-update game.config set value = '31 Januari 2027' where key = 'RekapTanggalTutup' and value = '15 Januari 2027';
+-- Tanggal tutup tetap 15 Januari 2027 (lihat 0248).
 
 do $$
 declare v_ids text[];
