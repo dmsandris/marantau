@@ -99,6 +99,7 @@
       hidup: hid, ammo: me[10]
     };
     if (m.wb) for (i = 0; i < m.wb.ef.length; i++) if (m.wb.ef[i][0] === this.you && m.wb.ef[i][2] > 0) { baru.kencang = m.wb.ef[i][2]; baru.kencangK = (lama && lama.kencangK) || 1.6; }
+    if (m.wb && m.wb.ik) for (i = 0; i < m.wb.ik.length; i++) if (m.wb.ik[i][0] === this.you) baru.ikat = m.wb.ik[i][1];   // terikat: prediksi ikut diam
     this.ack = m.a;
     while (this.pending.length && this.pending[0].q <= this.ack) this.pending.shift();
     if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i], this.rint);

@@ -98,7 +98,9 @@
     if (sh.kacau > 0) sh.kacau = sh.kacau > dt ? sh.kacau - dt : 0;
     if (sh.kencang > 0) { lk *= sh.kencangK || 1.6; sh.kencang = sh.kencang > dt ? sh.kencang - dt : 0; }   // Layar Angin (War of Captains)
     sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
-    var ma = C.ACC * dt, dv = cf.vmax * lk * sh.sail - sh.v;
+    var ik = sh.ikat > 0;             // terikat (Laga Bebas): tidak bisa berpindah, masih bisa memutar haluan dan menembak
+    if (ik) { sh.ikat = sh.ikat > dt ? sh.ikat - dt : 0; sh.v = 0; }
+    var ma = C.ACC * dt, dv = ik ? 0 : cf.vmax * lk * sh.sail - sh.v;
     sh.v += dv > ma ? ma : dv < -ma ? -ma : dv;
     sh.h = wrap(sh.h + inp.t * cf.turn * lk * (C.TURN_MIN + (1 - C.TURN_MIN) * (sh.v / cf.vmax)) * dt);
     sh.x += Math.cos(sh.h) * sh.v * dt;
@@ -946,8 +948,10 @@
  *   Dua tim (0 Fajar di barat, 1 Senja di timur), kapal masing-masing (Peran opsional, '' = tanpa keahlian Peran), 8 pilar rantai (peluru tertahan), Kabut Menyempit,
  *   menang bila semua kapal lawan tenggelam; waktu habis: kapal hidup, lalu sisa HP (%), lalu damage, lalu seri.
  *   Stat kapal (hp, dmg, laju, jangkauan) dan kenop (cfg.wb) dibekukan database saat laga dibuat; klien hanya mengirim "tekan keahlian".
- *   Skill kitab (cfg.sk, kunci netral v1/v2/v3) dibawa dari slot kapten: v1 sambaran beruntun, v2 kubah, v3 sekali per laga.
- *   Kejadiannya sama dengan laga Jhonpeace (['j','sk'|'sh'|'sa']), terlihat semua kapten tanpa nama; daftar dan jeda hanya untuk pemilik.
+ *   Skill kitab (cfg.sk, kunci netral v1..v6) dibawa dari slot kapten: v1 sambaran beruntun, v2 kubah, v3 sekali per laga,
+ *   v4 hujan area, v5 pulihkan seluruh tim (sekali per laga), v6 ikat lawan di area.
+ *   Kejadiannya sama dengan laga Jhonpeace (['j','sk'|'sh'|'sa']) ditambah ['j','ar',pemilik,kode,x,y,radius] (area) dan ['j','pl',slot,hp]
+ *   (dipulihkan), terlihat semua kapten tanpa nama; daftar dan jeda hanya untuk pemilik.
  *   Dipakai server dan klien (gambar + prediksi), lewat tools/sync-gelanggang.js.
  * ===================================================================== */
 (function (root, fac) {
@@ -967,7 +971,9 @@
     tabrak: [40, 0, 1000], putusDetik: [60, 5, 600],
     skOn: [1, 0, 1], skCdKali: [2, 0.5, 10], skBuka: [8, 0, 120],
     skV1Kali: [2.5, 0, 20], skV1Kena: [85, 0, 100], skV1N: [3, 1, 6], skV1Sela: [0.4, 0.1, 2], skV1Jarak: [420, 100, 900],
-    skV2Detik: [4, 1, 15], skV3Kali: [10, 0, 40], skV3Jarak: [560, 100, 900]
+    skV2Detik: [4, 1, 15], skV3Kali: [10, 0, 40], skV3Jarak: [560, 100, 900],
+    skV4Kali: [3, 0, 20], skV4Jarak: [500, 100, 900], skV4Radius: [220, 50, 600],
+    skV5Pulih: [25, 0, 100], skV6Jarak: [500, 100, 900], skV6Radius: [220, 50, 600], skV6Detik: [4, 1, 10]
   };
   function bersihCfg(c) {
     var o = {};
@@ -991,8 +997,8 @@
     return C.ARENA_R + (cfg.kabutSisa - C.ARENA_R) * (t - a) / (b - a);
   }
 
-  // Daftar skill kitab kapten, beku dari database: [{i: slot 1-3, v: 'v1'|'v2'|'v3', cd: dtk, n: nama}]
-  var VALID = { v1: 1, v2: 1, v3: 1 };
+  // Daftar skill kitab kapten, beku dari database: [{i: slot 1-3, v: 'v1'..'v6', cd: dtk, n: nama}]
+  var VALID = { v1: 1, v2: 1, v3: 1, v4: 1, v5: 1, v6: 1 };
   function bersihSk(raw) {
     var o = [], pakaiV = {}, i;
     if (!Array.isArray(raw)) return o;
@@ -1013,7 +1019,7 @@
       var sh = S.ships[i], p = null;
       for (var j = 0; j < peserta.length; j++) if (peserta[j].slot === sh.slot) p = peserta[j];
       sh.peran = peranSah(p && (p.peran || (p.cfg && p.cfg.peran)));
-      sh.siap = 0; sh.besi = 0; sh.ganda = 0; sh.bantu = 0; sh.sembuh = 0; sh.keluar = false; sh.tabrakCd = 0; sh.kub = 0;
+      sh.siap = 0; sh.besi = 0; sh.ganda = 0; sh.bantu = 0; sh.sembuh = 0; sh.keluar = false; sh.tabrakCd = 0; sh.kub = 0; sh.ikat = 0;
       var sk = cfg.skOn ? bersihSk(p && p.cfg && p.cfg.sk) : [];
       if (sk.length) { for (var n = 0; n < sk.length; n++) sk[n].siap = T(cfg.skBuka); sh.sk = sk; }
     }
@@ -1068,7 +1074,14 @@
   }
 
   // ---------------------------------------------------------------- skill kitab
-  function skKode(v) { return v === 'v1' ? 1 : v === 'v2' ? 2 : 3; }
+  function skKode(v) { return +v.slice(1); }
+  function sekali(v) { return v === 'v3' || v === 'v5'; }           // hanya sekali per laga
+  function jarakPakai(cfg, v) { return v === 'v1' ? cfg.skV1Jarak : v === 'v3' ? cfg.skV3Jarak : v === 'v4' ? cfg.skV4Jarak : v === 'v6' ? cfg.skV6Jarak : 0; }
+  function kubah(S, sh) {                          // kubah aktif menahan: umumkan paling sering tiap 0,25 dtk
+    if (S.tick >= sh.kub) return false;
+    if (!(sh.agFx > S.tick)) { sh.agFx = S.tick + 5; S.ev.push(['j', 'sa', sh.slot]); }
+    return true;
+  }
   function sasaran(S, sh, jarak) {                // kapal lawan hidup terdekat (tepi ke tepi) dalam jarak
     var best = null, bd = 1e9, i, s, d;
     for (i = 0; i < S.ships.length; i++) {
@@ -1083,7 +1096,7 @@
     var cfg = S.wb.cfg, t = S.tick, s = null, i;
     if (!sh.sk) return false;
     for (i = 0; i < sh.sk.length; i++) if (sh.sk[i].i === slot) s = sh.sk[i];
-    if (!s || t < s.siap || (s.v === 'v3' && s.pakai)) return false;
+    if (!s || t < s.siap || (sekali(s.v) && s.pakai)) return false;
     if (s.v === 'v1') {
       if (!sasaran(S, sh, cfg.skV1Jarak)) return false;
       for (i = 0; i < cfg.skV1N; i++) S.wb.skQ.push({ at: t + T(0.45) + i * T(cfg.skV1Sela), slot: sh.slot, v: 1 });
@@ -1091,6 +1104,13 @@
     } else if (s.v === 'v2') {
       sh.kub = t + T(cfg.skV2Detik);
       S.ev.push(['j', 'sk', sh.slot, 2, cfg.skV2Detik]);
+    } else if (s.v === 'v4' || s.v === 'v6') {
+      if (!sasaran(S, sh, jarakPakai(cfg, s.v))) return false;
+      S.wb.skQ.push({ at: t + T(0.8), slot: sh.slot, v: skKode(s.v) });
+      S.ev.push(['j', 'sk', sh.slot, skKode(s.v)]);
+    } else if (s.v === 'v5') {
+      if (!pulihTim(S, sh)) return false;           // semua masih utuh: jatah tidak terbuang
+      s.pakai = true;
     } else {
       if (!sasaran(S, sh, cfg.skV3Jarak)) return false;
       S.wb.skQ.push({ at: t + T(0.8), slot: sh.slot, v: 3 }); s.pakai = true;
@@ -1099,28 +1119,58 @@
     s.siap = t + T(s.cd * cfg.skCdKali);
     return true;
   }
+  // v5: kapal sendiri dan seluruh kawan yang masih hidup, di mana pun. Yang sudah tenggelam tidak bangkit.
+  function pulihTim(S, sh) {
+    var naik = [], i, s, n;
+    for (i = 0; i < S.ships.length; i++) {
+      s = S.ships[i];
+      if (!s.hidup || s.tim !== sh.tim) continue;
+      n = Math.min(s.cfg.hp * S.wb.cfg.skV5Pulih / 100, s.cfg.hp - s.hp);
+      if (n > 0) naik.push([s, n]);
+    }
+    if (!naik.length) return false;
+    S.ev.push(['j', 'sk', sh.slot, 5]);
+    for (i = 0; i < naik.length; i++) { naik[i][0].hp += naik[i][1]; sh.sembuh += naik[i][1]; S.ev.push(['j', 'pl', naik[i][0].slot, Math.round(naik[i][1])]); }
+    return true;
+  }
+  // v4 dan v6: pusatnya kapal lawan terdekat SAAT efek jatuh; semua lawan di dalam radius terkena. Kubah menahan.
+  function area(S, q, pem) {
+    var cfg = S.wb.cfg, pusat = sasaran(S, pem, q.v === 4 ? cfg.skV4Jarak : cfg.skV6Jarak);
+    if (!pusat) return;
+    var x = pusat.x, y = pusat.y, R = q.v === 4 ? cfg.skV4Radius : cfg.skV6Radius, i, s;
+    S.ev.push(['j', 'ar', pem.slot, q.v, Math.round(x), Math.round(y), R]);
+    for (i = 0; i < S.ships.length; i++) {
+      s = S.ships[i];
+      if (!s.hidup || s.tim === pem.tim || Math.sqrt((s.x - x) * (s.x - x) + (s.y - y) * (s.y - y)) - C.SHIP_R > R) continue;
+      if (q.v === 6) { if (!kubah(S, s)) { s.ikat = cfg.skV6Detik; s.v = 0; } continue; }
+      lukai(S, s, pem, pem.cfg.dmg * cfg.skV4Kali, 13);
+    }
+  }
+  function lukai(S, tgt, pem, dmg, jenis) {
+    var nyata = Math.min(HOOK.kena(S, tgt, { own: pem.slot, tim: pem.tim }, dmg), tgt.hp);
+    if (nyata <= 0) return;
+    tgt.hp -= nyata; tgt.kena += nyata; pem.dmg += nyata;
+    S.ev.push(['h', tgt.slot, pem.slot, Math.round(nyata), jenis]);
+    if (tgt.hp <= 0) tenggelam(S, tgt, pem);
+  }
   // Sasaran dipilih SAAT sambaran jatuh. Kubah menahan; Lambung Besi tetap mengurangi; damage dan penenggelaman tercatat ke pemilik skill.
   function sambar(S, q) {
     var cfg = S.wb.cfg, pem = Core.bySlot(S, q.slot);
     if (!pem || !pem.hidup) return;
+    if (q.v === 4 || q.v === 6) { area(S, q, pem); return; }
     var tgt = sasaran(S, pem, q.v === 1 ? cfg.skV1Jarak : cfg.skV3Jarak), kode = q.v === 1 ? 1 : 3;
     if (!tgt) return;
     var kena = q.v === 3 || S.rng() * 100 < cfg.skV1Kena;
     S.ev.push(['j', 'sh', q.slot, kode, kena ? 1 : 0, tgt.slot]);
     if (!kena) return;
-    var mentah = HOOK.kena(S, tgt, { own: pem.slot, tim: pem.tim }, pem.cfg.dmg * (q.v === 1 ? cfg.skV1Kali : cfg.skV3Kali));
-    var nyata = Math.min(mentah, tgt.hp);
-    if (nyata <= 0) return;
-    tgt.hp -= nyata; tgt.kena += nyata; pem.dmg += nyata;
-    S.ev.push(['h', tgt.slot, pem.slot, Math.round(nyata), q.v === 1 ? 11 : 13]);
-    if (tgt.hp <= 0) tenggelam(S, tgt, pem);
+    lukai(S, tgt, pem, pem.cfg.dmg * (q.v === 1 ? cfg.skV1Kali : cfg.skV3Kali), q.v === 1 ? 11 : 13);
   }
-  function botKitab(S, sh) {                      // bot (hanya laga uji GM): v1/v3 bila ada sasaran, kubah bila terdesak
+  function botKitab(S, sh) {                      // bot (hanya laga uji GM): serangan bila ada sasaran, kubah/pulih bila terdesak
     if (!sh.sk) return;
     var cfg = S.wb.cfg;
     for (var i = 0; i < sh.sk.length; i++) {
       var s = sh.sk[i];
-      if (s.v === 'v2' && sh.hp > sh.cfg.hp * 0.7) continue;
+      if ((s.v === 'v2' || s.v === 'v5') && sh.hp > sh.cfg.hp * 0.7) continue;
       if (s.v === 'v3' && S.tick < T(cfg.skBuka + 20)) continue;
       if (kitab(S, sh, s.i)) return;
     }
@@ -1157,7 +1207,7 @@
     },
     kena: function (S, korban, bl, dmg) {
       if (S.tick < korban.kub) {                  // kubah skill: serangan tertahan seluruhnya
-        if (dmg > 0 && !(korban.agFx > S.tick)) { korban.agFx = S.tick + 5; S.ev.push(['j', 'sa', korban.slot]); }
+        if (dmg > 0) kubah(S, korban);
         return 0;
       }
       var k = S.wb.kena[korban.slot] || (S.wb.kena[korban.slot] = {});
@@ -1220,27 +1270,29 @@
 
   // Ikut snapshot: jari-jari kabut, per kapal yang punya efek aktif [slot, besi(tick), kencang(dtk), ganda(tick)], dan kubah aktif [slot, tick]
   function potret(S) {
-    var ef = [], ag = [];
+    var ef = [], ag = [], ik = [];
     for (var i = 0; i < S.ships.length; i++) {
       var s = S.ships[i], b = Math.max(0, s.besi - S.tick), g = Math.max(0, s.ganda - S.tick), k = s.kencang > 0 ? Math.round(s.kencang * 100) / 100 : 0;
       if (s.hidup && (b || g || k)) ef.push([s.slot, b, k, g]);
       if (s.hidup && s.kub > S.tick) ag.push([s.slot, s.kub - S.tick]);
+      if (s.hidup && s.ikat > 0) ik.push([s.slot, Math.round(s.ikat * 100) / 100]);
     }
     var o = { z: Math.round(kabutR(S.wb.cfg, S.durasi, S.tick)), ef: ef };
     if (ag.length) o.ag = ag;
+    if (ik.length) o.ik = ik;
     return o;
   }
-  // sisa jeda (dtk) HANYA untuk pemiliknya: [keahlian Peran, lalu tiap skill kitab]; -1 = sudah dipakai habis (v3)
+  // sisa jeda (dtk) HANYA untuk pemiliknya: [keahlian Peran, lalu tiap skill kitab]; -1 = sudah dipakai habis (v3, v5)
   function sisaSkill(S, sh) {
     var o = sh.peran ? [Math.max(0, Math.ceil((sh.siap - S.tick) * DT))] : [];   // tanpa Peran: jeda hanya untuk skill kitab, sejajar dengan tombolnya
-    if (sh.sk) for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push(s.v === 'v3' && s.pakai ? -1 : Math.max(0, Math.ceil((s.siap - S.tick) * DT))); }
+    if (sh.sk) for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push(sekali(s.v) && s.pakai ? -1 : Math.max(0, Math.ceil((s.siap - S.tick) * DT))); }
     return o;
   }
   // dikirim ke pemilik saat tersambung: slot, kunci tampilan netral, nama, jarak pakai (0 = tanpa jarak)
   function skInfo(S, sh) {
     var o = [], cfg = S.wb.cfg;
     if (!sh || !sh.sk) return o;
-    for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push({ i: s.i, v: s.v, n: s.n, j: s.v === 'v1' ? cfg.skV1Jarak : s.v === 'v3' ? cfg.skV3Jarak : 0 }); }
+    for (var i = 0; i < sh.sk.length; i++) { var s = sh.sk[i]; o.push({ i: s.i, v: s.v, n: s.n, j: jarakPakai(cfg, s.v) }); }
     return o;
   }
 
@@ -1349,6 +1401,7 @@
       hidup: hid, ammo: me[10]
     };
     if (m.wb) for (i = 0; i < m.wb.ef.length; i++) if (m.wb.ef[i][0] === this.you && m.wb.ef[i][2] > 0) { baru.kencang = m.wb.ef[i][2]; baru.kencangK = (lama && lama.kencangK) || 1.6; }
+    if (m.wb && m.wb.ik) for (i = 0; i < m.wb.ik.length; i++) if (m.wb.ik[i][0] === this.you) baru.ikat = m.wb.ik[i][1];   // terikat: prediksi ikut diam
     this.ack = m.a;
     while (this.pending.length && this.pending[0].q <= this.ack) this.pending.shift();
     if (hid) for (i = 0; i < this.pending.length; i++) langkah(baru, this.pending[i], this.rint);
