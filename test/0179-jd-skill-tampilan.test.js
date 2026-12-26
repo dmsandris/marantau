@@ -194,4 +194,17 @@ const gambarBanyak = (E, v, n) => { for (let f = 0; f < n; f++) { E.jam.t += 16;
   assert(/case 'bolt':/.test(fx) && /function kubah\(ctx, v, t\)/.test(fx) && /kubah: kubah/.test(fx), 'Fx memuat sambaran, kubah, dan ekspornya');
 }
 
+// ---- (4) kejadian kapal sendiri tampil seketika, kejadian kapal lain menunggu bufMs; diolah begitu snapshot tiba ----
+{
+  const kontrol = skrip('Gelanggang');
+  const potong = kontrol.match(/function milikSaya\(e\)[\s\S]*?while \(feed\.length > 5\) feed\.shift\(\);\s*\}/);
+  assert(potong, 'milikSaya dan olahKejadian ada di Gelanggang.html');
+  const catat = [], sb = { modeJd: true, modeWb: false, bufMs: 150, feed: [], wbDenyut: [], teksJd: () => '', Date: { now: () => 1000 } };
+  sb.MTGelFx = { kejadian: (e, ms) => catat.push(ms) }; sb.window = sb;
+  sb.kl = { you: 1, meta: {}, ambilKejadian: () => [['f', 1, 0], ['f', 2, 0], ['h', 1, 2, 90], ['h', 2, 1, 90], ['j', 'sk', 1, 1], ['j', 'sk', 2, 1], ['j', 'sa', 1], ['j', 'sa', 2], ['j', 'sh', 1, 1, 1, 900], ['x', 2, 1]] };
+  vm.createContext(sb); vm.runInContext(potong[0] + '\nolahKejadian();', sb);
+  assert(catat.join() === '0,150,0,150,0,150,0,150,150,150', 'jeda tampil per kejadian: ' + catat.join());
+  assert(/kl\.terima\(m, now\); olahKejadian\(\);/.test(kontrol), 'kejadian diolah saat snapshot tiba');
+}
+
 console.log('0179 tampilan G3 Skill kitab: semua pemeriksaan lulus');
