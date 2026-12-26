@@ -141,4 +141,13 @@ const gambarKapal = (E, v, slot) => { const n = E.P.img; E.ctx.save(); E.fx.kapa
   const tanpa = tampilan(); tanpa.ships = tanpa.ships.filter((s) => s.jenis !== 'boss'); const Z = mulai(tanpa); Z.fx.kejadian(['j', 'sh', 1, 1, 1, 900], 0); Z.jam.t += 30; Z.fx.langkah(Z.jam.t, tanpa, 1, 0);
 }
 
+// ---- 5. e[5] = 1 (serbu lumbung): goyang, tepi merah, dan getar tetap ada, tanpa angka damage ----
+{
+  const v = tampilan(), kirim = kena(v, ['h', 1, 900, 220, 0, 1]), keLawan = kena(v, ['h', 500, 1, 220, 0, 1]);
+  assert(kirim.P.teks.length === 0 && keLawan.P.teks.length === 0, 'tanpa angka damage: ' + kirim.P.teks.concat(keLawan.P.teks));
+  assert(kirim.P.vib.length === 1 && keLawan.P.vib.length === 0, 'getar hanya bila kapal sendiri terkena');
+  assert(kirim.baru > 12 && keLawan.baru > 12, 'percikan dan serpihan tetap ada');
+  assert(kena(v, ['h', 1, 900, 220, 0]).P.teks.indexOf('-220') >= 0, 'tanpa e[5], angka tetap tampil');
+}
+
 console.log('0187 gelanggang-efek-kena: semua pemeriksaan lulus');
