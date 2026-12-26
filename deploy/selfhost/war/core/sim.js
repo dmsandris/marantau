@@ -95,7 +95,9 @@
     if (sh.kacau > 0) sh.kacau = sh.kacau > dt ? sh.kacau - dt : 0;
     if (sh.kencang > 0) { lk *= sh.kencangK || 1.6; sh.kencang = sh.kencang > dt ? sh.kencang - dt : 0; }   // Layar Angin (War of Captains)
     sh.sail += ds > mx ? mx : ds < -mx ? -mx : ds;
-    var ma = C.ACC * dt, dv = cf.vmax * lk * sh.sail - sh.v;
+    var ik = sh.ikat > 0;             // terikat (Laga Bebas): tidak bisa berpindah, masih bisa memutar haluan dan menembak
+    if (ik) { sh.ikat = sh.ikat > dt ? sh.ikat - dt : 0; sh.v = 0; }
+    var ma = C.ACC * dt, dv = ik ? 0 : cf.vmax * lk * sh.sail - sh.v;
     sh.v += dv > ma ? ma : dv < -ma ? -ma : dv;
     sh.h = wrap(sh.h + inp.t * cf.turn * lk * (C.TURN_MIN + (1 - C.TURN_MIN) * (sh.v / cf.vmax)) * dt);
     sh.x += Math.cos(sh.h) * sh.v * dt;

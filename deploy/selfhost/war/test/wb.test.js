@@ -202,6 +202,50 @@ const jalan = (S, n, inp) => { const ev = []; for (let i = 0; i < n; i++) { Core
   assert(pesan[1].length && pesan[1].join().includes('RAHASIA') && pesan[2].length && !pesan[2].join().includes('RAHASIA') && !pesan[2].join().includes('"sk"'), 'nama skill hanya ke pemilik');
 }
 
+// ---- v4 hujan area, v5 pulih tim, v6 ikat ----
+{
+  const tiga = [{ i: 1, v: 'v4', cd: 10, n: 'A' }, { i: 2, v: 'v5', cd: 0, n: 'B' }, { i: 3, v: 'v6', cd: 20, n: 'C' }];
+  const kenop = { skBuka: 0 };
+  const S = buat([kapten(1, 0, '', { sk: tiga, wb: kenop }), kapten(2, 1, '', { hp: 3000, wb: kenop }), kapten(3, 0, '', { hp: 2000, wb: kenop }),
+    kapten(4, 1, '', { hp: 3000, wb: kenop }), kapten(5, 1, '', { hp: 3000, wb: kenop })].map((k) => Object.assign(k, { cfg: Object.assign(k.cfg, { peran: '' }), peran: '' })));
+  const a = taruh(S, 1, 0, 0), m = taruh(S, 2, 0, 900), kawan = taruh(S, 3, 0, -700), m2 = taruh(S, 4, 150, 900), jauh = taruh(S, 5, -600, 900);
+  const tekan = (k) => jalan(S, 1, { 1: Object.assign({ k }, diam) });
+  assert(tekan(4).every((e) => e[1] !== 'sk') && tekan(6).every((e) => e[1] !== 'sk'), 'di luar jangkauan: v4 dan v6 tidak terpakai');
+  assert(tekan(5).every((e) => e[1] !== 'sk') && Wb.sisaSkill(S, a).join() === '0,0,0', 'tim masih utuh: v5 tidak terbuang');
+
+  taruh(S, 2, 0, 400); taruh(S, 4, 150, 400); taruh(S, 5, -600, 400);
+  const dmg = a.cfg.dmg;
+  let ev = tekan(4).concat(jalan(S, D(1)));
+  assert(ev.some((e) => e[1] === 'sk' && e[3] === 4) && ev.some((e) => e[1] === 'ar' && e[3] === 4 && e[6] === 220), 'v4 diumumkan beserta areanya');
+  assert(m.hp === 3000 - 3 * dmg && m2.hp === 3000 - 3 * dmg && jauh.hp === 3000 && kawan.hp === 2000, 'v4: 3 x damage ke semua lawan di area saja: ' + [m.hp, m2.hp, jauh.hp, kawan.hp]);
+  assert(Wb.sisaSkill(S, a)[0] === 19 && a.dmg === 6 * dmg, 'jeda 10 x 2, damage tercatat');
+
+  a.hp -= 1000; kawan.hp = 100;
+  ev = tekan(5);
+  assert(a.hp === a.cfg.hp - 1000 + a.cfg.hp * 0.25 && kawan.hp === 100 + 500, 'v5: diri dan kawan jauh pulih 25% HP maks: ' + [a.hp, kawan.hp]);
+  assert(ev.filter((e) => e[1] === 'pl').length === 2 && Wb.sisaSkill(S, a)[1] === -1 && !tekan(5).some((e) => e[1] === 'sk'), 'v5 sekali per laga');
+
+  m2.kub = S.tick + D(3);                          // m2 berkubah: tidak terikat
+  ev = tekan(6).concat(jalan(S, D(1)));
+  assert(m.ikat > 2.5 && !(m2.ikat > 0) && !(jauh.ikat > 0) && !(kawan.ikat > 0) && ev.some((e) => e[1] === 'sa' && e[2] === 4), 'v6: hanya lawan di area, kubah menahan');
+  assert(Wb.potret(S).ik.map((x) => x[0]).join() === '2', 'ikatan tampil di snapshot');
+  const x0 = m.x, y0 = m.y, h0 = m.h;
+  jalan(S, D(1), { 2: { t: 1, s: 1 } });
+  assert(m.x === x0 && m.y === y0 && m.v === 0 && m.h !== h0, 'terikat: tidak berpindah, haluan masih bisa diputar');
+  jalan(S, D(4), { 2: { t: 0, s: 1 } });
+  assert(!(m.ikat > 0) && (m.x !== x0 || m.y !== y0) && !Wb.potret(S).ik, 'lepas sesudah 4 dtk');
+  assert(Wb.skInfo(S, a).map((x) => x.v + ':' + x.j).join() === 'v4:500,v5:0,v6:500', 'jarak pakai');
+}
+
+// ---- prediksi klien: kapal sendiri yang terikat tidak melaju ----
+{
+  const { Klien } = require('../core/klien');
+  const kl = new Klien({ you: 1, ships: [{ slot: 1, tim: 0, nama: 'A', hpMaks: 3000 }], wb: { pilar: [] }, cfg: {} });
+  kl.terima({ t: 's', k: 10, a: 0, sh: [[1, 0, 0, 0, 30, 1, 3000, 0, 0, 1, 9]], b: [], ev: [], wb: { z: 900, ef: [], ik: [[1, 3]] } }, 1000);
+  for (let i = 0; i < 20; i++) kl.masukan({ t: 0, s: 1, l: false, r: false });
+  assert(kl.own.x === 0 && kl.own.y === 0 && kl.own.v === 0 && kl.own.ikat > 1, 'prediksi diam selama terikat: ' + [kl.own.x, kl.own.v, kl.own.ikat]);
+}
+
 // ---- tanpa Peran (kapal masing-masing) ----
 {
   const S = buat([kapten(1, 0, ''), kapten(2, 1, '')].map((k) => Object.assign(k, { cfg: cfg({ peran: '' }) })));
