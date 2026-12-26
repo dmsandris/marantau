@@ -1,5 +1,5 @@
 -- =====================================================================
--- 0248 · Kitab Dewa #4-#6 untuk tiga rak Asgard yang belum punya (kode netral: sk).
+-- 0249 · Kitab Dewa #4-#6 untuk tiga rak Asgard yang belum punya (kode netral: sk).
 --   s5_p1 Menara Gerbang  : Apollo’s Bow      → visual v4, jenis 'damage' (laut) / hujan panah area (Laga Bebas)
 --   s5_p2 Lumbung Hikayat : Hephaestus’ Anvil → visual v5, jenis 'sembuh' (laut) / pulihkan seluruh tim (Laga Bebas)
 --   s5_p3 Rak Tali        : Ariadne’s Net     → visual v6, jenis 'jerat'  (laut) / ikat lawan di area (Laga Bebas)

@@ -1,4 +1,4 @@
-// 0248: Kitab Dewa #4-#6 (Apollo di Himinbujang, Hephaestus di Jotunjumbo, Ariadne di Kabutheim), tertutup sampai SkRak3Open.
+// 0249: Kitab Dewa #4-#6 (Apollo di Himinbujang, Hephaestus di Jotunjumbo, Ariadne di Kabutheim), tertutup sampai SkRak3Open.
 // Acak dikunci lewat config (balasan 0/100%) atau diuji sebagai batas rentang, bukan nilai.
 const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 const gagal = async (fn, re, m) => {
