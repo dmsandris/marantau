@@ -17,6 +17,9 @@
   }
   .fj-cine .cb-skip { min-height: 40px; font-size: 13px; transition: opacity .25s; }
   .fj-cine .cb-skip:not(.on), .fj-sambut:not(.on) { pointer-events: none; }
+  .fj-suara { position: absolute; z-index: 2; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,217,138,.4); border-radius: 50%; background: rgba(9,14,30,.55); color: #fff3da; cursor: pointer; opacity: 0; transition: opacity .25s; }
+  .fj-suara.on { opacity: 1; } .fj-suara:not(.on) { pointer-events: none; }
+  .fj-suara:focus-visible { outline: 2px solid #fff3da; outline-offset: 2px; }
   .fj-btn { min-height: 48px; padding: 0 28px; border: 0; border-radius: 25px; white-space: nowrap; font: 700 16px "Cinzel", Georgia, serif; color: #2a1808; background: linear-gradient(#ffeab8, #e9ab4c); cursor: pointer; }
   .fj-btn:focus-visible { outline: 2px solid #fff3da; outline-offset: 2px; }
   .fj-sambut { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); opacity: 0; transition: opacity .25s; box-shadow: 0 6px 20px rgba(20,10,40,.45); }
@@ -63,6 +66,28 @@ var MTFajar = (function () {
     google.script.run.withSuccessHandler(function (r) { try { ok(r || {}); } catch (e) { console.warn('[Fajar]', e); } })
       .withFailureHandler(function (e) { if (gagal) gagal(e); }).api_fajar27(aksi);
   }
+  /* ---------- lagu ---------- */
+  // Lagu orisinal (tools/musik-fajar.py), 124 BPM. Birama disusun menurut adegan: pawai 3,9 dtk, matahari naik 15,5 dtk, puncak 19,35 dtk = "Happy New Year".
+  var BIRAMA = 240 / 124, LAGU = 'musik/fajar-pertama.mp3', PUNCAK = 10 * BIRAMA, NAIK = 8 * BIRAMA, TUNGGU = [6 * BIRAMA, NAIK], PESTA = [11 * BIRAMA, 27 * BIRAMA];
+  var lagu = null, REDUP = 125;                                         // dibiarkan terbuka 2 menit: lagu mereda sendiri
+  function muatLagu(cb) {
+    try { if (window.MTAudio && MTAudio.lagu) { if (!lagu) lagu = MTAudio.lagu(LAGU + '?v=' + (window.MT_BUILD || ''), function () { cb(); }); else cb(); return; } } catch (e) { console.warn('[Fajar] lagu', e); }
+    cb();
+  }
+  // Mengikuti detik adegan: di HP yang tersendat, dua birama sebelum matahari naik diulang sampai adegannya siap, jadi puncak lagu tetap jatuh pada ucapan.
+  function iringi(L, m, t) {
+    if (!L || !L.siap()) return;
+    if (!m.mulai) {
+      m.mulai = true;
+      if (t < PUNCAK) L.putar(t, t < TUNGGU[1] ? TUNGGU : PESTA); else { L.putar(PESTA[0], PESTA); m.puncak = true; }
+      m.lepas = t >= TUNGGU[1];
+      return;
+    }
+    if (!m.lepas && t >= NAIK - BIRAMA) { m.lepas = true; L.setUlang(PESTA); }
+    if (!m.puncak && t >= PUNCAK) { m.puncak = true; if (Math.abs(L.posisi() - PUNCAK) > 0.3) L.putar(PUNCAK, PESTA); }
+    if (!m.redup && t >= REDUP) { m.redup = true; L.redup(6); }
+  }
+
   function kini() { return Date.now() + skew; }
 
   /* ---------- jadwal ---------- */
@@ -72,14 +97,14 @@ var MTFajar = (function () {
     api('status', function (r) {
       minta = false; pemilik = nm; J = r; cobaLagi = Date.now() + 1800000;
       if (r.on) skew = Number(r.now) - (t0 + Date.now()) / 2;
-      usai = !r.on || !!r.sudah;
+      usai = !r.on || !!r.sudah; if (usai && lagu) { lagu.henti(); lagu = null; }
     }, function () { minta = false; cobaLagi = Date.now() + 20000; });
   }
   function siapkan(cb) {                                               // daftar pawai + gambar rupa kapalnya
     if (siapMinta) return; siapMinta = true;
     api('siap', function (r) {
       if (r.sudah) { usai = true; return; }
-      muatGambar(r.pawai || [], function () { pawai = r.pawai || []; if (cb) cb(); });
+      muatBahan(r.pawai || [], function () { pawai = r.pawai || []; if (cb) cb(); });
     }, function () { siapMinta = false; siapCoba++; tunda = Date.now() + 4000; if (siapCoba >= 5) pawai = []; });   // server tak menjawab: ucapan tetap tampil, tanpa pawai
   }
   function muatGambar(daftar, cb) {
@@ -92,6 +117,14 @@ var MTFajar = (function () {
       try { var H = MTShip.kdHooks; if (!H || !H.muat || !p.look || !p.look.kd || H.muat(p.look.kd, ok)) ok(); } catch (e) { ok(); }
     });
   }
+
+  function muatBahan(daftar, cb) {                                     // gambar kapal + lagu; lagu yang lambat tidak menahan adegan lebih dari 7 detik
+    var n = 2, beres = false, ok = function () { if (--n <= 0 && !beres) { beres = true; cb(); } };
+    muatGambar(daftar, ok); muatLagu(ok); setTimeout(function () { if (!beres) { beres = true; cb(); } }, 7000);
+  }
+
+  function suaraGame() { try { var p = MTAudio.prefs(); return !!(p.on && p.music > 0); } catch (e) { return false; } }      // suara/musik game dimatikan pemain: lagu ikut diam
+  function musikAdmin(diam) { try { var b = document.getElementById('bgmAudio'); if (diam) { if (b) b.pause(); } else if (b && window.applyAudioState) window.applyAudioState(); } catch (e) { } }
 
   /* ---------- kapan boleh menyela ---------- */
   function buka(id, kelas) { var e = document.getElementById(id); return !!(e && e.classList.contains(kelas)); }
@@ -145,19 +178,25 @@ var MTFajar = (function () {
     ov.innerHTML = '<canvas></canvas><p class="fj-kata fj-doa" aria-live="polite"></p>' +
       '<div class="fj-kata fj-salam"><b>Happy New Year</b><span>To every captain of Mare Nusantara</span><em>Fair winds, full holds, and always a way home.</em></div>' +
       '<p class="fj-kata fj-pawai">' + (daftar.length ? 'Parade of the ' + daftar.length + ' Richest Captains' : '') + '</p>' +
-      '<button class="cb-skip" type="button">Skip &nbsp;&#8250;&#8250;</button><button class="fj-btn fj-sambut" type="button">Welcome 2027</button>' +
+      '<button class="fj-suara" type="button"></button><button class="cb-skip" type="button">Skip &nbsp;&#8250;&#8250;</button><button class="fj-btn fj-sambut" type="button">Welcome 2027</button>' +
       '<div class="fj-tj" role="dialog" aria-label="New Tanda Jasa"><div>' + SVG + '<small>New Tanda Jasa</small><h2>' + esc(MEDALI.n) + '</h2><p>' + esc(MEDALI.d) + '</p><button class="fj-btn" type="button">Keep it</button></div></div>';
     document.body.appendChild(ov);
-    var q = function (s) { return ov.querySelector(s); }, doa = q('.fj-doa'), salam = q('.fj-salam'), berkat = q('.fj-salam em'), judul = q('.fj-pawai'), skip = q('.cb-skip'), sambut = q('.fj-sambut'), tj = q('.fj-tj');
+    var q = function (s) { return ov.querySelector(s); }, doa = q('.fj-doa'), salam = q('.fj-salam'), berkat = q('.fj-salam em'), judul = q('.fj-pawai'), skip = q('.cb-skip'), sambut = q('.fj-sambut'), suara = q('.fj-suara'), tj = q('.fj-tj');
     var kiniT = 0, nyata = Date.now(), iDoa = -1, bunyi = 0, tutup = false, stop = function () { };
-    var BUNYI = [[4.2, 'horn'], [14.8, 'bell'], [19.4, 'victory'], [20.6, 'cannon'], [21.5, 'cannon'], [22.4, 'cannon']];
+    var BUNYI = [[20.6, 'cannon'], [21.5, 'cannon'], [22.4, 'cannon']];    // dentum kembang api; suara bernada tidak dipakai supaya tidak bertabrakan dengan lagu
+    var L = lagu, irama = {}, bisu = false; lagu = null; if (L && L.siap()) musikAdmin(true);
+    function gambarSuara() {
+      suara.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="' + (bisu ? 'm16 9 5 6M21 9l-5 6' : 'M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13') + '"/></svg>';
+      suara.setAttribute('aria-label', bisu ? 'Turn music on' : 'Turn music off');
+    }
+    gambarSuara(); suara.onclick = function () { bisu = !bisu; if (L) L.bisu(bisu); gambarSuara(); };
     function gerak(t) {
-      if (tutup) return; kiniT = t;
+      if (tutup) return; kiniT = t; iringi(L, irama, t); suara.classList.toggle('on', t >= 1 && !!L && L.siap() && suaraGame());
       var i = -1; DOA.forEach(function (d, k) { if (t >= d[0] && t < d[1]) i = k; });
       if (i !== iDoa) { iDoa = i; if (i >= 0) doa.textContent = DOA[i][2]; doa.classList.toggle('on', i >= 0); }
       judul.classList.toggle('on', t >= 4.6 && t < 20.6); salam.classList.toggle('on', t >= 19.4); berkat.classList.toggle('on', t >= 20.6);
       skip.classList.toggle('on', t >= 1 && t < 21.6); sambut.classList.toggle('on', t >= 22.2);
-      while (bunyi < BUNYI.length && t >= BUNYI[bunyi][0]) { if (t - BUNYI[bunyi][0] < 1) au(BUNYI[bunyi][1], { vol: 0.5 }); bunyi++; }
+      while (bunyi < BUNYI.length && t >= BUNYI[bunyi][0]) { if (t - BUNYI[bunyi][0] < 1 && !bisu) au(BUNYI[bunyi][1], { vol: 0.35 }); bunyi++; }
     }
     var opts = { pawai: daftar, tick: function (t) { nyata = Date.now(); gerak(t); }, lompat: 0 };
     try { stop = MTCine.play(q('canvas'), 'fajar27', opts) || stop; } catch (e) { console.warn('[Fajar] kanvas', e); }
@@ -168,6 +207,7 @@ var MTFajar = (function () {
     function kunci(e) { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (tj.classList.contains('on')) selesai(); else if (sambut.classList.contains('on')) medali(); else lompat(); }
     function selesai() {
       if (tutup) return; tutup = true; clearInterval(jaga); document.removeEventListener('keydown', kunci, true);
+      if (L) { L.henti(1.2); musikAdmin(false); }
       ov.classList.add('out'); setTimeout(function () { try { stop(); } catch (e) { } ov.remove(); sedang = false; }, 480);
       if (uji) return;
       usai = true; kirim('selesai', 5);
@@ -181,7 +221,8 @@ var MTFajar = (function () {
 
   /* ---------- Panel GM ---------- */
   function uji(pesan) {
-    api('uji', function (r) { muatGambar(r.pawai || [], function () { if (pesan) pesan(''); try { document.getElementById('mtGmPanel').classList.remove('open'); } catch (e) { } putar(r.pawai || [], true); }); },
+    if (window.MTAudio) MTAudio.unlock();
+    api('uji', function (r) { muatBahan(r.pawai || [], function () { if (pesan) pesan(''); try { document.getElementById('mtGmPanel').classList.remove('open'); } catch (e) { } putar(r.pawai || [], true); }); },
       function (e) { if (pesan) pesan((e && e.message) || String(e)); });
   }
   function pasangGm() {
@@ -195,6 +236,6 @@ var MTFajar = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangGm); else pasangGm();
   ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(function (n) { document.addEventListener(n, function () { sentuh = Date.now(); }, { passive: true, capture: true }); });
   setInterval(function () { try { detak(); } catch (e) { console.warn('[Fajar]', e); } }, 1000);
-  return { uji: uji, _: { detak: detak, putar: putar, DOA: DOA, MEDALI: MEDALI } };
+  return { uji: uji, _: { detak: detak, putar: putar, iringi: iringi, PUNCAK: PUNCAK, DOA: DOA, MEDALI: MEDALI } };
 })();
 </script>

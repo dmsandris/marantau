@@ -9821,9 +9821,42 @@ var MTAudio = (function () {
     }
   }
 
+  /* ---------- lagu adegan (berkas musik penuh, mis. sinematik tahun baru) ---------- */
+  // Lewat AudioContext yang sudah dibuka ketukan pertama pemain, jadi bisa mulai sendiri tanpa ketukan baru (iPhone menolak <audio> di situ).
+  // Mengikuti suara utama dan sakelar suara game. ulang: [awal, akhir] detik. Selama lagu berbunyi, gamelan latar diam.
+  function lagu(url, siap) {
+    var buf = null, src = null, g = null, mulaiDi = 0, dariDetik = 0, ulang = null, diam = false, tamat = false;
+    function kuat() { return diam || !prefs.on || !prefs.music ? 0 : prefs.master * (0.55 + 0.45 * prefs.music); }
+    function lepas(s, gg, dtk) { var t = ctx.currentTime; gg.gain.cancelScheduledValues(t); gg.gain.setTargetAtTime(0, t, dtk / 4); try { s.stop(t + dtk); } catch (e) { } s.onended = function () { try { gg.disconnect(); } catch (e) { } }; }
+    function posisi() {
+      if (!src) return -1;
+      var p = dariDetik + ctx.currentTime - mulaiDi;
+      return ulang && p > ulang[1] ? ulang[0] + (p - ulang[0]) % (ulang[1] - ulang[0]) : p;
+    }
+    function setUlang(u) { if (src) { dariDetik = posisi(); mulaiDi = ctx.currentTime; src.loop = !!u; if (u) { src.loopStart = u[0]; src.loopEnd = u[1]; } } ulang = u || null; }
+    function putar(detik, u) {
+      if (!buf || tamat) return false;
+      if (src) lepas(src, g, 0.12);
+      ulang = u || null; src = ctx.createBufferSource(); src.buffer = buf; g = ctx.createGain();
+      g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(kuat(), ctx.currentTime + 0.03);
+      src.connect(g); g.connect(ctx.destination);
+      if (ulang) { src.loop = true; src.loopStart = ulang[0]; src.loopEnd = ulang[1]; }
+      mulaiDi = ctx.currentTime; dariDetik = Math.max(0, detik || 0); src.start(0, dariDetik);
+      duckedMusic = true; applyPrefs(); return true;
+    }
+    function henti(dtk) { if (tamat) return; tamat = true; if (src) { lepas(src, g, dtk || 0.6); duckedMusic = false; applyPrefs(); } src = buf = null; }
+    if (!unlock()) { if (siap) siap(false); }
+    else fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(function (a) { return new Promise(function (ok, no) { ctx.decodeAudioData(a, ok, no); }); })
+      .then(function (b) { if (!tamat) buf = b; if (siap) siap(true); }, function (e) { console.warn('[Lagu]', e); if (siap) siap(false); });
+    return { putar: putar, posisi: posisi, setUlang: setUlang, henti: henti, siap: function () { return !!buf; },
+      bisu: function (b) { diam = !!b; if (src) g.gain.setTargetAtTime(kuat(), ctx.currentTime, 0.05); }, redup: function (dtk) { if (src) g.gain.setTargetAtTime(0, ctx.currentTime, dtk / 4); } };
+  }
+
   return {
     supported: !!AC,
     unlock: unlock,
+    lagu: lagu,
     prefs: function () { return prefs; },
     set: function (k, v) { prefs[k] = v; savePrefs(); applyPrefs(); },
     setScene: function (o) { for (var k in o) if (o[k] !== undefined) scene[k] = o[k]; },
