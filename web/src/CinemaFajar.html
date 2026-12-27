@@ -1,0 +1,207 @@
+<script>
+/* =====================================================================
+ * Sinematik tahun baru "First Dawn of 2027" (0253). Didaftarkan sebagai MTCine 'fajar27'; pemutar dan teks di FajarPertama.html.
+ *   Laut malam -> pawai 10 kapten terkaya (peringkat 10 lebih dulu, peringkat 1 menutup) -> matahari terbit menjadi angka nol pada 2027.
+ *   opts: { pawai: [{nama, look}], tick: fn(detik), lompat: detik tambahan (dipakai tombol Skip) }
+ *   Semua gerak dihitung dari waktu, jadi bisa dilompat. Kapal yang sudah jauh dilukis ke kanvas kecil dan disegarkan bergilir (rupa sama, lebih ringan di HP).
+ * ===================================================================== */
+(function () {
+  if (!window.MTCine || !MTCine.register || !window.MTSky || !window.MTShip) return;
+  var C = MTCine.H, U = C.U, sm = C.sm, POSTER = 21.6;                 // detik semua sudah tenang di tempat
+  MTCine.register('fajar27', function (opts) {
+    opts = opts || {}; var pawai = (opts.pawai || []).slice(0, 10);
+    var MASUK = 4, JEDA = 1.25, LAMA = 6.6;              // kapal pertama masuk, jeda antar kapal, lama berlayar ke tempatnya
+    var TERBIT = [14.6, 20.2];            // matahari naik; semua tenang di tempat
+    var rng = U.rng(2027), i;
+
+    // tempat akhir tiap peringkat: [x layar, kedalaman laut 0 = cakrawala .. 1 = tepi bawah]
+    var HP = [[.46, .66], [.80, .49], [.19, .43], [.86, .26], [.53, .33], [.20, .225], [.83, .15], [.60, .165], [.56, .10], [.37, .115]];
+    var PC = [[.49, .60], [.77, .50], [.25, .47], [.635, .33], [.91, .31], [.09, .30], [.80, .17], [.385, .20], [.70, .12], [.165, .11]];
+
+    var stars = [], glit = MTSky.makeGlitter(U.rng(77)), clouds = MTSky.makeClouds(U.rng(31), 7), lamp = [];
+    for (i = 0; i < 170; i++) stars.push({ x: rng(), y: rng() * .92, r: rng() < .85 ? 1.1 : 1.9, tw: .5 + rng() * 1.6, ph: rng() * 6.3 });
+    clouds.forEach(function (c) { c.y = .12 + c.y * .7; c.a *= .55; });
+    for (i = 0; i < 30; i++) lamp.push({ x: .04 + rng() * .92, t0: 1 + rng() * 12, v: .035 + rng() * .03, s: .5 + rng() * .8, ph: rng() * 6.3 });
+    var L = C.makeLit(), milky = null, milkyKey = '', num = null, numKey = '';
+
+    function angka(ctx, W, H, hy) {                      // 2 (matahari) 2 7 : ukuran dan letak
+      var key = W + 'x' + H; if (key === numKey && num) return num;
+      var f = 100, port = W < H; ctx.font = '900 100px Cinzel, Georgia, serif';
+      var a = ctx.measureText('2').width, b = ctx.measureText('7').width, D = 74, g = 7;
+      var tot = a * 2 + b + D + g * 3, F = Math.min(W * (port ? .84 : .6) / tot * f, H * (port ? .3 : .34)), k = F / f;
+      var x = W / 2 - tot * k / 2, dasar = hy - H * .012;
+      num = { F: F, D: D * k, dasar: dasar, x1: x, sx: x + (a + g + D / 2) * k, sy: dasar - D * k * .49, x2: x + (a + g * 2 + D) * k, x3: x + (a * 2 + g * 3 + D) * k };
+      numKey = document.fonts && !document.fonts.check('900 20px Cinzel') ? '' : key;
+      return num;
+    }
+
+    function pulau(ctx, W, H, hy, p, malam) {            // Sunda bergonjong di kiri, gunung Bjorneo dan mercusuar di kanan
+      var u = Math.min(W * .012, H * .011) * (W < H ? 1.5 : 1.15), col = U.css(U.mix(p.mountain, p.top, .45));
+      ctx.save(); ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(-5, hy + 2); ctx.lineTo(-5, hy - 5 * u);
+      ctx.bezierCurveTo(4 * u, hy - 6 * u, 8 * u, hy - 3 * u, 17 * u, hy + 2); ctx.fill();
+      [[3, 4.6, 1], [7.6, 3.3, .75]].forEach(function (q) {
+        var x = q[0] * u, y = hy - q[1] * u, s = q[2] * u;
+        ctx.fillRect(x - 1.7 * s, y - 1.6 * s, 3.4 * s, 2.4 * s);
+        ctx.beginPath(); ctx.moveTo(x - 2.9 * s, y - 4.4 * s); ctx.quadraticCurveTo(x - 1.2 * s, y - 2.3 * s, x, y - 2.6 * s); ctx.quadraticCurveTo(x + 1.2 * s, y - 2.3 * s, x + 2.9 * s, y - 4.4 * s);
+        ctx.quadraticCurveTo(x + 2.3 * s, y - 1.8 * s, x + 1.9 * s, y - 1.4 * s); ctx.lineTo(x - 1.9 * s, y - 1.4 * s); ctx.quadraticCurveTo(x - 2.3 * s, y - 1.8 * s, x - 2.9 * s, y - 4.4 * s); ctx.fill();
+      });
+      ctx.beginPath(); ctx.moveTo(W + 5, hy + 2); ctx.lineTo(W + 5, hy - 3.4 * u); ctx.lineTo(W - 3 * u, hy - 5 * u); ctx.lineTo(W - 7.2 * u, hy - 10.4 * u); ctx.lineTo(W - 8.6 * u, hy - 10 * u);
+      ctx.quadraticCurveTo(W - 11.5 * u, hy - 4.2 * u, W - 20 * u, hy + 2); ctx.fill();
+      ctx.fillRect(W - 17.4 * u, hy - 3.6 * u, .8 * u, 3.8 * u);
+      if (malam > .05) {
+        [[2.6, 4.9], [3.5, 4.9], [7.3, 3.4], [7.9, 3.4], [11, .9], [12.6, .6]].forEach(function (q) { ctx.fillStyle = 'rgba(255,196,110,' + (.9 * malam).toFixed(3) + ')'; ctx.fillRect(q[0] * u, hy - q[1] * u, .42 * u, .6 * u); });
+        C.glow(ctx, W - 17 * u, hy - 3.8 * u, 4 * u, '255,220,150', .55 * malam);
+      }
+      ctx.restore();
+    }
+
+    var bawaan = { tier: 3, up: { speed: 9, cargo: 9, condition: 9, cannons: 9 }, look: {} };
+    function rupa(r) { try { return MTShip.fromVisual(pawai[r - 1].look || bawaan); } catch (e) { return MTShip.fromVisual(bawaan); } }   // data kapal rusak: kapal polos, pawai tetap utuh
+    function kapal(rank, t, W, H, hy) {                  // rank 1..10; kapal ke-10 masuk lebih dulu, kapten terkaya menutup pawai
+      var k = pawai.length - rank, u = (t - MASUK - k * JEDA) / LAMA; if (u <= 0) return null;
+      var port = W < H, q = (port ? HP : PC)[rank - 1], e = 1 - Math.pow(1 - Math.min(1, u), 2.2), hanyut = Math.max(0, t - MASUK - k * JEDA - LAMA * .8) * .0011;
+      var d0 = Math.min(port ? .84 : .9, q[1] + .42), d = d0 + (q[1] - d0) * e, x = (port ? 1.42 : 1.2) + (q[0] - (port ? 1.42 : 1.2)) * e - hanyut * (.4 + d);
+      var S = port ? W * .00192 : Math.min(W * .00092, H * .00164), s = S * (.13 + .87 * d);
+      var x0 = port ? 1.42 : 1.2, uv = 1 - Math.pow(1 - Math.min(1, (x0 - .97) / (x0 - q[0])), 1 / 2.2);   // uv: saat kapal mulai terlihat
+      return { r: rank, u: u, akhirNama: Math.max(.64, uv + .36), x: x * W, y: hy + (H - hy) * d, s: s, d: d };
+    }
+
+    // kapal yang sudah jauh dilukis ke kanvas kecil, disegarkan bergilir tiap 4 bingkai (hemat di HP, rupa sama)
+    var jauh = {}, bingkai = 0;
+    function lukisJauh(ctx, o, v, bob, W) {
+      var c = jauh[o.r], z = Math.min(3, ctx.getTransform().a), w = 640 * o.s, h = 460 * o.s;
+      if (!c) c = jauh[o.r] = { cv: document.createElement('canvas'), k: '' };
+      var k = W + '|' + z;
+      if (c.k !== k || (bingkai + o.r) % 4 === 0) {
+        if (c.k !== k) { c.k = k; c.s = o.s; c.cv.width = Math.ceil(w * z); c.cv.height = Math.ceil(h * z); }
+        var g = c.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.cv.width, c.cv.height); g.setTransform(z, 0, 0, z, 0, 0);
+        MTShip.draw(g, w * .45, h * .8, o.s, v); c.w = w; c.h = h;
+      }
+      ctx.drawImage(c.cv, o.x - c.w * .45, o.y + bob - c.h * .8, c.cv.width / z, c.cv.height / z);
+    }
+
+    // papan nama: tampil saat kapal lewat, dan lagi di layar akhir; disembunyikan selama tertutup kapal yang lebih dekat supaya tidak salah baca
+    function namaTampil(o, ar, W, t, port) {
+      var a = sm(.1, .2, o.u) * (1 - sm(W * .93, W * 1.05, o.x)) * (1 - sm(o.akhirNama, o.akhirNama + .1, o.u)), akhir = sm(POSTER - .6, POSTER + .6, t), y = o.y + 15 * o.s + 16;
+      if (akhir > 0 && o.r <= (port ? 3 : 6)) a = Math.max(a, akhir);
+      if (a > .02) ar.forEach(function (p) { if (p.d > o.d && y > p.y - 150 * p.s && y < p.y + 14 * p.s) a *= sm(62 * p.s, 62 * p.s + 26, Math.abs(p.x - o.x)); });
+      return a;
+    }
+
+    function papan(ctx, o, W, H, a) {                    // papan nama di air, tepat di bawah lambung
+      if (a <= .02) return;
+      var fs = Math.max(W < H ? 11.5 : 14, Math.min(W < H ? 14 : 18, 26 * o.s)), n = String(o.r), nm = pawai[o.r - 1].nama;
+      ctx.save(); ctx.globalAlpha = a; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.font = '700 ' + fs + 'px Cinzel, Georgia, serif';
+      var wn = Math.max(fs * 1.5, ctx.measureText(n).width + fs * .8), w = wn + ctx.measureText(nm).width + fs * 1.1, h = fs * 1.7;
+      var x = Math.max(8, Math.min(W - w - 8, o.x - w / 2)), y = o.y + 15 * o.s + 7;
+      ctx.fillStyle = 'rgba(9,14,30,.78)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
+      ctx.fillStyle = o.r === 1 ? '#ffd98a' : '#e9c78a'; ctx.beginPath(); ctx.roundRect(x, y, wn, h, [h / 2, 0, 0, h / 2]); ctx.fill();
+      ctx.fillStyle = '#2a1808'; ctx.textAlign = 'center'; ctx.fillText(n, x + wn / 2 + fs * .08, y + h * .53);
+      ctx.fillStyle = '#fff3da'; ctx.textAlign = 'left'; ctx.fillText(nm, x + wn + fs * .45, y + h * .53);
+      ctx.restore();
+    }
+
+    var WARNA = ['255,226,130', '255,250,226', '255,96,104', '120,240,236', '255,150,60'];
+    function kembang(ctx, W, H, t) {
+      for (var n = 0; n < 60; n++) {
+        var t0 = 20 + n * (n < 14 ? .42 : 1.1), a = t - t0; if (a < 0) break; if (a > 2.1) continue;
+        var r = U.rng(900 + n), kiri = n % 2, x = W * (kiri ? .05 + r() * .2 : .75 + r() * .2), y = H * (.06 + r() * .24), R = Math.min(W, H) * (.09 + r() * .07), c = WARNA[n % 5];
+        if (a < .45) { ctx.fillStyle = 'rgba(' + c + ',.9)'; ctx.fillRect(x - 1, y + (1 - a / .45) * H * .3, 2, H * .018); continue; }
+        var b = (a - .45) / 1.65, e = 1 - Math.pow(1 - b, 3), al = Math.pow(1 - b, 1.3);
+        ctx.save(); ctx.lineCap = 'round'; C.glow(ctx, x, y, R * 1.1, c, .3 * al);
+        for (var j = 0; j < 34; j++) {
+          var an = j / 34 * 6.283 + r() * .1, dd = R * e * (j % 2 ? 1 : .62), px = x + Math.cos(an) * dd, py = y + Math.sin(an) * dd + b * b * R * .32, ek = R * .13 * (1 - b);
+          ctx.strokeStyle = 'rgba(' + (j % 2 ? c : '255,248,230') + ',' + al.toFixed(3) + ')'; ctx.lineWidth = Math.max(1.6, R * .026);
+          ctx.beginPath(); ctx.moveTo(px - Math.cos(an) * ek, py - Math.sin(an) * ek); ctx.lineTo(px, py); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function draw(ctx, W, H, waktu, dt) {
+      var t = waktu + (opts.lompat || 0);
+      bingkai++;
+      var port = W < H, hy = H * (port ? .5 : .55), fajar = sm(9.5, 20, t), naik = 1 - Math.pow(1 - U.clamp((t - TERBIT[0]) / (TERBIT[1] - TERBIT[0]), 0, 1), 2.4);
+      var p = MTSky.palette(.93 + fajar * .0845, null, null), N = angka(ctx, W, H, hy);
+      // fajar tahun baru: lebih hangat daripada fajar biasa
+      p.mid = U.mix(p.mid, [226, 120, 104], .5 * fajar); p.hor = U.mix(p.hor, [255, 190, 104], .6 * fajar); p.top = U.mix(p.top, [52, 58, 118], .5 * fajar);
+      p.seaH = U.mix(p.seaH, [236, 158, 112], .45 * fajar); p.seaD = U.mix(p.seaD, [24, 44, 88], .4 * fajar); p.glitter = [255, 226, 160]; p.sun = false; p.moonP = -1;
+      var ky = Math.round(W) + 'x' + Math.round(hy); if (ky !== milkyKey) { milky = MTSky.makeMilky(W, hy); milkyKey = ky; }
+      MTSky.paintSky(ctx, W, hy, p, t, stars, milky);
+
+      // matahari 2027: naik dari laut, berhenti sebagai angka nol
+      var R = N.D * .5, sy = N.sy + (1 - naik) * (hy - N.sy + R * 1.25), cahaya = sm(TERBIT[0] - 3.5, TERBIT[1] - 1, t);
+      if (cahaya > 0) {
+        C.glow(ctx, N.sx, Math.min(sy, hy), Math.max(W, H) * .62, '255,176,96', .42 * cahaya);
+        C.glow(ctx, N.sx, Math.min(sy, hy), R * 3.4, '255,226,160', .6 * cahaya);
+      }
+      if (naik > .05) {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hy); ctx.clip(); ctx.translate(N.sx, sy);
+        for (var j = 0; j < 16; j++) {
+          var an = j / 16 * 6.283 + t * .03, len = Math.max(W, H) * (j % 2 ? .75 : .5), g = ctx.createRadialGradient(0, 0, R, 0, 0, len);
+          g.addColorStop(0, 'rgba(255,232,176,' + (.2 * naik).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,232,176,0)'); ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(an - .07) * len, Math.sin(an - .07) * len); ctx.lineTo(Math.cos(an + .07) * len, Math.sin(an + .07) * len); ctx.fill();
+        }
+        ctx.restore();
+      }
+      MTSky.paintClouds(ctx, W, hy * .9, p, clouds, dt, 1.5);
+      kembang(ctx, W, H, t);
+
+      // lampion doa
+      for (var i = 0; i < lamp.length; i++) {
+        var q = lamp[i], a = t - q.t0; if (a < 0) continue;
+        var ly = hy - a * q.v * H, lx = q.x * W + Math.sin(t * .5 + q.ph) * W * .012, al = Math.min(1, a / 1.2) * (1 - sm(TERBIT[0] + 2, TERBIT[1] + 1, t)) * sm(-20, H * .12, ly), z = Math.min(W, H) * .013 * q.s * (1 - .3 * a / 20);
+        if (al < .02) continue;
+        ctx.save(); ctx.globalAlpha = al; C.glow(ctx, lx, ly, z * 5, '255,170,80', .5);
+        var lg = ctx.createLinearGradient(0, ly - z * 1.5, 0, ly + z * 1.2); lg.addColorStop(0, '#d9702e'); lg.addColorStop(1, '#ffe3a0'); ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.moveTo(lx - z * .75, ly + z * 1.2); ctx.quadraticCurveTo(lx - z * 1.3, ly - z * 1.5, lx, ly - z * 1.6); ctx.quadraticCurveTo(lx + z * 1.3, ly - z * 1.5, lx + z * .75, ly + z * 1.2); ctx.fill(); ctx.restore();
+      }
+
+      pulau(ctx, W, H, hy, p, 1 - sm(13, 18.5, t));
+
+      // 2 _ 2 7 naik bersama matahari
+      if (naik > 0) {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hy + 1); ctx.clip();
+        var sg = ctx.createRadialGradient(N.sx - R * .25, sy - R * .3, R * .1, N.sx, sy, R); sg.addColorStop(0, '#fffdf0'); sg.addColorStop(.6, '#ffe9a8'); sg.addColorStop(1, '#ffc65a');
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(N.sx, sy, R, 0, 6.3); ctx.fill();
+        var dy = (1 - naik) * N.F * 1.05, y = N.dasar + dy;
+        ctx.font = '900 ' + N.F + 'px Cinzel, Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        var ng = ctx.createLinearGradient(0, y - N.F * .74, 0, y); ng.addColorStop(0, '#fffaf0'); ng.addColorStop(.55, '#ffe6b0'); ng.addColorStop(1, '#f0a850');
+        ctx.shadowColor = 'rgba(70,16,30,.55)'; ctx.shadowBlur = N.F * .09; ctx.shadowOffsetY = N.F * .015; ctx.fillStyle = ng;
+        ctx.fillText('2', N.x1, y); ctx.fillText('2', N.x2, y); ctx.fillText('7', N.x3, y); ctx.restore();
+      }
+
+      p._sunX = cahaya > .1 ? N.sx : null; p._moonX = null;
+      MTSky.paintSea(ctx, W, H, hy, p, t, { glitter: glit, rough: .8, drift: -9 });
+      if (cahaya > 0) {                                  // jalan cahaya di air
+        var jg = ctx.createLinearGradient(0, hy, 0, H); jg.addColorStop(0, 'rgba(255,220,150,' + (.62 * cahaya * Math.max(.25, naik)).toFixed(3) + ')'); jg.addColorStop(1, 'rgba(255,190,120,0)'); ctx.fillStyle = jg;
+        for (var b = 0; b < 26; b++) { var bd = Math.pow(b / 26, 1.5), bw = R * (.75 + bd * 1.9) * (.7 + .3 * Math.sin(t * 1.7 + b * 2.3)); ctx.fillRect(N.sx - bw + Math.sin(t * 1.2 + b) * R * .12, hy + bd * (H - hy), bw * 2, 1.5 + bd * 7); }
+      }
+
+      // pawai
+      L.set(U.mix(U.mix(p.tint, [255, 214, 176], .35 * fajar), [150, 160, 200], .35 * (1 - fajar)));
+      var ar = []; for (var r = pawai.length; r >= 1; r--) { var o = kapal(r, t, W, H, hy); if (o) ar.push(o); }
+      ar.sort(function (a, b) { return a.d - b.d; });
+      ar.forEach(function (o) {
+        var v = rupa(o.r), bob = Math.sin(t * 1.2 + o.r * 1.7) * o.s * 2.6, jalan = .35 + .65 * (1 - Math.min(1, o.u));
+        v.dir = -1; v.t = t + o.r * 3; v.lit = L; v.furl = 0; v.roll = Math.sin(t * .85 + o.r) * .018; v.lanterns = 1 - .85 * fajar; v.move = jalan;
+        if (o.d > .3) { ctx.save(); ctx.globalAlpha = .16; v.reflect = true; try { MTShip.draw(ctx, o.x, o.y + bob + 3, o.s, v); } catch (e) { } ctx.restore(); v.reflect = false; }
+        try {
+          if (o.r > 3 && o.u > .75) lukisJauh(ctx, o, v, bob, W); else MTShip.draw(ctx, o.x, o.y + bob, o.s, v);
+          MTShip.foam(ctx, o.x, o.y + bob, o.s, -1, t, jalan, .8);
+        } catch (e) { if (!o.gagal) console.warn('[Fajar] kapal', o.r, e); }
+      });
+      ar.forEach(function (o) {
+        var a = namaTampil(o, ar, W, t, port);
+        papan(ctx, o, W, H, a);
+      });
+      C.vignette(ctx, W, H, .34 - .16 * fajar);
+      if (t < 1) { ctx.fillStyle = 'rgba(4,7,18,' + (1 - sm(0, 1, t)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+      if (opts.tick) opts.tick(t);
+    }
+    return { draw: draw, intro: POSTER };
+  });
+})();
+</script>
