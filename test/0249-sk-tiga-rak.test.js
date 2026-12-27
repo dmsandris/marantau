@@ -39,7 +39,8 @@ const gagal = async (fn, re, m) => {
   await H.sql(`update game.players set gold = 200000000 where player_id in ($1, $2)`, [G.id, B.id]);
 
   // 1. Gerbang tertutup: kartu tidak tampil, tidak bisa dibeli (termasuk oleh GM)
-  ok((await one(`select value v from game.config where key = 'SkRak3Open'`)).v === '0', 'gerbang bawaan tertutup');
+  ok((await one(`select value v from game.config where key = 'SkRak3Open'`)).v === '1', 'dibuka untuk semua sejak 0257');
+  await H.sql(`select game.cfg_set('SkRak3Open', '0')`);
   for (const [bk, rak] of BUKU) {
     await kota(G, rak);
     const lib = await G.call('api_getLibrary', []);

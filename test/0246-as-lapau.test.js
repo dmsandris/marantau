@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path'), ok = (c, m) => { if (!c) { con
   const lapau = async () => ((await H.sql(`select game.s5_view($1) v`, [P.id]))[0].v || {}).lapau;
   const tolak = async (p, m) => { try { await p; } catch (e) { return; } ok(false, 'harus ditolak: ' + m); };
 
-  ok((await H.sql(`select game.cfg('AsLapauOpen') v`))[0].v === '0', 'bawaan tertutup');
+  ok((await H.sql(`select game.cfg('AsLapauOpen') v`))[0].v === '1', 'dibuka untuk semua sejak 0257'); await set('AsLapauOpen', '0');
   await set('AsLapauOpen', '1'); ok(!(await lapau()), 'belum tamat Saga 5: tidak ada lapau');
   await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 's5', 70, '{"tamat":true}') on conflict (player_id, quest_id) do update set step = 70, data = excluded.data`, [P.id]);
   let l = await lapau(); ok(l && Number(l.lapis) === 250000 && Number(l.asah) === 250000, 'tamat + terbuka: ' + JSON.stringify(l));
