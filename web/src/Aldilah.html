@@ -1,0 +1,310 @@
+<style>
+  /* ================= Side quest "Pria di Pojok" (0256) ================= */
+  .ald-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
+  .ald-wrap .s5k { margin: 0; }
+  .ald-box { padding: 12px 14px; border-radius: 12px; font: 400 15px/1.5 Georgia, serif; color: #3a2a18; overflow-wrap: anywhere;
+    background: linear-gradient(180deg, rgba(255,250,238,.92), rgba(244,232,206,.92)); border: 1px solid rgba(120,90,50,.42); }
+  .ald-box p { margin: 0; }
+  .ald-box .aksi { display: flex; justify-content: flex-end; margin-top: 10px; }
+  .ald-box small { display: block; margin-top: 6px; opacity: .75; }
+
+  .ald-tamu { display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(#5a3a1c 40%, #2a180a); }
+  .ald-tamu canvas { height: 50%; filter: sepia(.72) saturate(1.2) hue-rotate(-8deg) contrast(1.04); }
+  .ald-tamu::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at 50% 24%, rgba(36,20,6,0) 40%, rgba(36,20,6,.5)); }
+  .ald-atas { position: absolute; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .ald-atas .judul { padding: 7px 12px; border-radius: 12px; background: rgba(28,16,8,.72); border: 1px solid rgba(232,196,106,.5); color: #fff1cf; font: 700 13px/1.3 "Cinzel", Georgia, serif; }
+  .ald-atas .judul small { display: block; font: 400 13px/1.3 Georgia, serif; color: #f0dcb0; }
+  .ald-atas button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(232,196,106,.6); background: rgba(28,16,8,.78); color: #fff1cf; font: 700 14px Georgia, serif; cursor: pointer; }
+  .ald-lembar { position: relative; z-index: 2; box-sizing: border-box; width: min(620px, calc(100% - 24px)); height: 51%; margin: 0 auto max(12px, env(safe-area-inset-bottom)); padding: 12px; overflow-y: auto; overscroll-behavior: contain; border-radius: 16px;
+    display: grid; gap: 12px; align-content: start; background: linear-gradient(180deg, #fbf1d8, #ecdcb4); border: 1px solid rgba(140,100,40,.6); box-shadow: 0 14px 40px rgba(20,10,2,.5); color: #3a2a18; }
+  .ald-lembar > * { min-width: 0; margin: 0; }
+  .ald-tab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ald-tab button { min-height: 44px; padding: 6px 8px; border-radius: 12px; border: 1px solid rgba(120,90,50,.45); background: rgba(255,255,255,.5); color: #3a2a18; font: 700 14px/1.25 Georgia, serif; cursor: pointer; }
+  .ald-tab button[aria-selected=true] { background: #3a2a14; color: #fbe3a6; border-color: #3a2a14; }
+  .ald-lembar .s5k { opacity: 1; transform: none; box-shadow: none; }
+  .ald-lembar .s5k-bd { min-height: 0; cursor: default; } .ald-lembar .s5k-bd p:last-child { margin: 0; }
+  .ald-lembar .psl-list { margin: 0; gap: 8px; }
+  .ald-emas { font: 400 14px/1.4 Georgia, serif; }
+  .ald-kabar { padding: 9px 12px; border-radius: 10px; font: 400 14px/1.45 Georgia, serif; background: rgba(163,54,30,.12); border: 1px solid rgba(163,54,30,.4); color: #7a2412; }
+  .ald-kabar.baik { background: rgba(60,110,50,.12); border-color: rgba(60,110,50,.45); color: #2c5522; }
+  .ald-kabar[hidden] { display: none; }
+  .ald-uji { font: 400 12.5px/1.4 Georgia, serif; opacity: .75; }
+  @media (orientation: landscape) and (max-height: 520px) { .ald-tamu canvas { height: 100%; } .ald-lembar { width: 52%; height: auto; max-height: calc(100% - 84px); margin-right: 12px; } }
+  @media (min-width: 900px) and (min-height: 521px) { .ald-tamu canvas { height: 100%; } .ald-lembar { width: 430px; height: auto; max-height: calc(100% - 110px); margin-right: 24px; margin-bottom: 24px; } .ald-atas { left: 24px; right: 24px; top: 20px; } }
+</style>
+<script>
+/* =====================================================================
+ * Side quest "Pria di Pojok" (server: 0256-aldilah.sql, api_aldilah)
+ *   state.aldilah = { step 0..4, siap, minta? (gold), menit? (sisa tunggu), uji, buku[]?, nansy? }; tidak ada = tidak berhak / selesai.
+ *   Lapau Sowtour: tiga kali memberi (hari game berbeda) -> bertamu ke 40 tahun lalu (layar penuh di klien; server tetap zaman kini)
+ *   -> buku Pustaka Agung & Pancing Fajar (PS12) -> pulang -> Bu Ningsih. Kunjungan terbuka lagi sendiri sesudah muat ulang.
+ *   Sinematik (CinemaAldilah.html) yang terputus di tengah diputar lagi: penanda mt_ald_tunda dihapus saat adegan selesai.
+ *   Harus di-include SESUDAH modul yang membungkus setModal_ / rumors_ / npc_.
+ * ===================================================================== */
+var ALD = (function () {
+  if (!window.S5Kartu || !window.MTFace || typeof wrap_ !== 'function') return {};
+  var KOTA = 'sowtour', GOSIP = 'Di kota yang menaranya dari cermin, ada orang yang menjual hari kemarin. Mahal, katanya.';
+
+  function st() { return (window.state && state.aldilah) || null; }
+  function cid() { try { return state && state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function docked() { return !(window.state && state.voyage && state.voyage.inTransit); }
+  function uname() { try { return String(state.username || ''); } catch (e) { return ''; } }
+  function gold() { try { return Number(state.player.gold) || 0; } catch (e) { return 0; } }
+  function rp(n) { return Number(n || 0).toLocaleString('id-ID'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function au(n) { try { if (window.MTAudio && MTAudio.sfx) MTAudio.sfx(n); } catch (e) { } }
+  var memo = {};
+  function baca(k) { try { return localStorage.getItem(k) || memo[k] || ''; } catch (e) { return memo[k] || ''; } }
+  function tulis(k, v) { memo[k] = v; try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { } }
+  function kunciTunda() { return 'mt_ald_tunda:' + uname(); }
+
+  /* ---------- tokoh ---------- */
+  function wajah(ap, bg) { try { return MTFace.svg(ap, { bgColors: bg || ['#5a3a24', '#1a0e08'] }); } catch (e) { return ''; } }
+  function apOf(seed, role, fem, over) { var a = {}; try { a = MTFace.npc(seed, role, fem); } catch (e) { } Object.keys(over || {}).forEach(function (k) { a[k] = over[k]; }); return a; }
+  // Penampilannya ikut "biaya perbaikan": hari ke-2 topi baru, hari ke-3 topi dan jas baru, hari ke-4 kembali seperti semula
+  function aldilah(step) {
+    var o = { age: 0.5, hair: 0, hairStyle: 1, facial: 1, eye: 'none', ear: 'none', neck: 'scarf', head: 'none', outfit: 'rompi' };
+    if (step === 1) o.head = 'brim'; if (step === 2) { o.head = 'brim'; o.outfit = 'mantel'; }
+    return { nama: 'Senyor Aldilah', gelar: 'Pria di pojok Kedai Lonceng', wajah: wajah(apOf('senyor-aldilah-pojok', 'saudagar', 0, o)) };
+  }
+  function ningsih() {
+    var n = null; try { if (cid() === KOTA) n = npc_('lapau'); } catch (e) { }
+    return { nama: 'Bu Ningsih', gelar: 'Kedai Lonceng', wajah: n ? n.svg || wajah(n.ap) : wajah(apOf('sowtour|lapau', 'lapau', 1)) };
+  }
+  function wira() { return { nama: 'Tuan Wiradarma', gelar: 'Arsiparis Pustaka Agung', wajah: wajah(apOf('wiradarma-pustaka-agung', 'pustakawan', 0, { age: 0.72, eye: 'glasses', head: 'blangkon', facial: 2 }), ['#8a6a34', '#2e1c0a']) }; }
+  function nansy() { return { nama: 'Miss Nansy', gelar: 'Memancing sejak sebelum fajar', wajah: wajah(apOf('nansy-muda-sudyrman', 'saudagar', 1, { age: 0.15, hair: 3 }), ['#d89a54', '#5a341a']) }; }
+
+  /* ---------- gosip di lapau lain: hanya sebelum ia ditemui, kira-kira satu dari tiga kota per hari game ---------- */
+  function gosipKini() {
+    var s = st(); if (!s || s.step !== 0 || !docked() || cid() === KOTA) return false;
+    var k = cid() + '|ald|' + ((window.state && state.gameDay) || 0), h = 0, i; for (i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return h % 3 === 0;
+  }
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') window.rumors_ = function () { var out = origRumors.apply(this, arguments) || []; if (gosipKini()) out.unshift(GOSIP); return out; };
+
+  /* ---------- server ---------- */
+  function segar() { try { if (typeof loadState === 'function') loadState(); } catch (e) { } }
+  var sedang = false;
+  function call(args, ok, gagal) {
+    if (sedang) return; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {};
+      if (window.state) { if (r.aldilah) state.aldilah = r.aldilah; else delete state.aldilah; }
+      if (r.newGold != null && typeof patchGold_ === 'function') { try { patchGold_(Number(r.newGold)); if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+      try { ok(r); } catch (e) { console.warn('[ALD]', args[0], e); }
+    }).withFailureHandler(function (e) {
+      sedang = false; var m = (e && e.message) || String(e);
+      if (gagal) gagal(m); else { showToast(m, 'error'); segar(); }
+    }).api_aldilah.apply(null, args);
+  }
+
+  /* ---------- lapau Sowtour ---------- */
+  function modalTerbuka() { var ov = document.getElementById('modalOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function host() {
+    var c = document.getElementById('modalContent'); if (!c) return null;
+    var old = c.querySelector('.ald-wrap'); if (old) old.remove();
+    var anchor = c.querySelector('.npc') || c.querySelector('.ph'), w = document.createElement('div'); w.className = 'ald-wrap';
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(w, anchor.nextSibling); else c.insertBefore(w, c.firstChild);
+    return w;
+  }
+  function kotak(teks, label, fn, catatan) {
+    var w = host(); if (!w) return;
+    w.innerHTML = '<div class="ald-box"><p>' + teks + '</p>' + (catatan ? '<small>' + catatan + '</small>' : '') + (label ? '<div class="aksi"><button type="button" class="btn btn-gold">' + label + '</button></div>' : '') + '</div>';
+    if (label) w.querySelector('button').onclick = function () { fn(w); };
+  }
+  var LIRIK = ['<i>Di meja pojok, seorang pria memutar-mutar bandul kuningan. Ia melirikmu, lalu pura-pura membaca daftar menu yang terbalik.</i>',
+    '<i>Pria di pojok melambai. Topinya baru.</i>', '<i>Pria di pojok melambai lebih tinggi. Topinya baru, jasnya juga.</i>',
+    '<i>Pria di pojok duduk tegak dengan rompi lamanya. Bandul di tangannya menyala perak.</i>'];
+  function dekor() {
+    var s = st(); if (!s || currentPanel !== 'tavern' || cid() !== KOTA || !docked() || s.step > 3) return;
+    // kartu cerita lain (Om Baayu) didahulukan; dilihat dari layar, karena S5Kartu.aktif() masih menyebut kartu yang panelnya sudah ditutup
+    if (document.querySelector('#modalContent .s5k')) return;
+    if (!s.siap) { kotak('<b>Senyor Aldilah:</b> "Besok, Kapten. Waktu tak bisa ditawar. Percayalah, saya sudah mencoba."', '', null, 'Kembalilah dalam ± ' + S5Kartu.menitLabel(s.menit) + '.'); return; }
+    kotak(LIRIK[s.step], s.step ? 'Hampiri' : 'Temui pria di pojok', temui);
+  }
+  var KATA = [
+    ['"Sst. Kapten. Duduk. Anda punya wajah orang yang pernah berkata \'nanti saja\', lalu menyesal."',
+      '"Saya menemukan ini di jaring nelayan, sesudah badai besar. <b>Aiofagamoto</b>. Jangan disentuh. Dengan ini, waktu bisa diputar balik."',
+      '"Tentu ada biayanya. Rantainya putus. <b>{n} gold</b>, dan besok Anda bertemu hari kemarin."'],
+    ['"Rantainya sempurna! Tapi sekarang kacanya retak. Topi ini? Kebetulan saja, Kapten."', '"<b>{n} gold</b> untuk kaca. Besok. Sungguh-sungguh besok."'],
+    ['"Kapten kembali! Biasanya orang berhenti di sini. Mereka pulang sambil menyebut saya penipu."', '"Yang terakhir memang paling mahal. <b>{n} gold</b>. Kali ini bukan untuk bandulnya."', '"Ini untuk saya. Sesudah ini, saya tak bisa menjualnya lagi kepada siapa pun."'],
+    ['"Anda datang. Baik. Pasirnya cukup untuk <b>satu perjalanan</b>. Satu, Kapten. Tidak ada yang kedua."', '"Bawa emas secukupnya. Di sana ada pustaka yang tak menerima janji, dan tak ada bank yang mengenal Anda."', '"Dan jangan ceritakan masa depan kepada siapa pun. Mereka sedang bahagia."']
+  ];
+  var SUDAH = ['"Pilihan bijak. Kembalilah besok. Saya tidak akan ke mana-mana. Kalaupun ke mana-mana, saya kembali."', '"Kacanya datang besok. Percayalah, saya sama tidak sabarnya dengan Anda."', '"Besok, Kapten. Kali ini benar-benar besok."'];
+  function p_(t) { return '<p>' + t + '</p>'; }
+  function kartu(o) { o.tutup = false; o.onTutup = null; S5Kartu.buka(o); }
+  function singkat(id, w, teks, tokoh) { S5Kartu.lupa(id); S5Kartu.buka({ id: id, host: w, tokoh: tokoh || aldilah(0), halaman: [p_(teks)], tutup: true, onTutup: dekor }); }
+  function temui(w) {
+    var s = st(); if (!s) return; var k = s.step, tk = aldilah(k); w.innerHTML = '';
+    var hal = KATA[k].map(function (t) { return p_(t.replace('{n}', rp(s.minta))); });
+    function nanti() { singkat('ald-nanti', w, k === 3 ? '"Tentu. Hari kemarin tidak akan ke mana-mana."' : '"Nah. Itu dia kata-katanya."', tk); }
+    if (k < 3) {
+      kartu({ id: 'ald-minta-' + k, host: w, tokoh: tk, halaman: hal, pilihan: [
+        { label: 'Beri ' + rp(s.minta) + ' gold' + (s.uji ? ' (uji GM, tidak dipotong)' : ''), fn: function () {
+          if (!s.uji && gold() < s.minta) { singkat('ald-kurang', w, '"Kantong Anda lebih ringan daripada penyesalan Anda, Kapten. <b>Bank Cermin</b> ada di seberang jalan."', tk); return; }
+          call(['bayar', k + 1], function () { au('coin'); singkat('ald-besok-' + k, w, SUDAH[k], tk); }, function (m) { showToast(m, 'error'); dekor(); });
+        } },
+        { label: 'Nanti saja', fn: nanti }] });
+      return;
+    }
+    hal[hal.length - 1] += '<p><i>Di tanganmu ada ' + rp(gold()) + ' gold.</i></p>';
+    kartu({ id: 'ald-putar', host: w, tokoh: tk, halaman: hal, pilihan: [
+      { label: 'Putar waktu', fn: function () { call(['berangkat'], function () { tulis(kunciTunda(), 'pergi'); try { closeModal(); } catch (e) { } lanjutkan(); }, function (m) { showToast(m, 'error'); dekor(); }); } },
+      { label: 'Belum siap', fn: nanti }] });
+  }
+
+  /* ---------- sinematik ---------- */
+  var ADEGAN = {
+    pergi: ['ald_pergi', ['Pasir perak naik dari bandul, melawan beratnya sendiri. Lonceng kedai berdentang <b>mundur</b>.', 'Empat puluh tahun terlipat dalam satu tarikan napas. Lampu kota itu <b>menyala sampai ke tengah laut</b>.']],
+    ikan: ['ald_ikan', ['Miss Nansy membuka buku di pangkuannya, lalu menulis <b>namamu</b>. Tintanya masih basah saat matahari naik.']],
+    pulang: ['ald_pulang', ['Emas di langit memudar. Butir pasir terakhir jatuh, dan bandul itu kosong.', 'Kedai Lonceng, hari ini. Kursi di pojok <b>sudah kosong</b>.']]
+  };
+  var cineOn = false;
+  function cine(nama, cb) {
+    var A = ADEGAN[nama], slides = A[1];
+    function beres() { if (baca(kunciTunda()) === nama) tulis(kunciTunda(), ''); cb(); }
+    if (!window.MTCine) { beres(); return; }
+    cineOn = true; var usai = false, i = 0, stop = function () { }, ov = document.createElement('div'); ov.className = 'qt-cine cb-cine';
+    ov.innerHTML = '<canvas></canvas><button class="cb-skip" type="button">Lewati &nbsp;&#8250;&#8250;</button><div class="qt-cap"><div class="qt-captext"></div><div class="qt-capbtn"><button class="btn btn-gold">Lanjut</button></div></div>';
+    document.body.appendChild(ov); window.S5CS = { i: -1, ms: performance.now() };
+    try { stop = MTCine.play(ov.querySelector('canvas'), A[0]) || stop; } catch (e) { console.warn('[ALD] cine', e); }
+    var txt = ov.querySelector('.qt-captext'), b = ov.querySelector('.qt-capbtn .btn'), skip = ov.querySelector('.cb-skip');
+    function tampil() { window.S5CS = { i: i, ms: performance.now() }; txt.classList.remove('in'); void txt.offsetWidth; txt.innerHTML = slides[i]; txt.classList.add('in'); if (i === 0) au(nama === 'ikan' ? 'splash' : 'bell'); }
+    function selesai() { if (usai) return; usai = true; document.removeEventListener('keydown', kunci); beres(); ov.classList.add('out'); setTimeout(function () { try { stop(); } catch (e) { } ov.remove(); cineOn = false; }, 450); }
+    function kunci(e) { if (e.key === 'Escape' && skip.classList.contains('on')) { e.preventDefault(); selesai(); } }
+    document.addEventListener('keydown', kunci);
+    b.onclick = function () { if (i < 0) return; au('page'); if (++i < slides.length) tampil(); else selesai(); };
+    skip.onclick = function () { if (skip.classList.contains('on')) selesai(); };
+    setTimeout(function () { skip.classList.add('on'); }, 1000);
+    requestAnimationFrame(function () { ov.classList.add('show'); });
+    setTimeout(function () { if (!usai) tampil(); }, 700);
+  }
+
+  /* ---------- bertamu: 40 tahun lalu ---------- */
+  var T = null;    // { ov, sc, tab, kabar, menang }
+  var TEMPAT = { pustaka: { kota: 'ikn__lampau', tipe: 'FallenCapital', frac: 0.70, nama: 'Pustaka Agung, IKN' }, karang: { kota: 'sudyrman_pelabuhan', tipe: 'PsPelabuhan', frac: 0.262, nama: 'Karang Sudyrman, fajar' } };
+  function kartuDiam(t, teks) { return '<div class="s5k"><div class="s5k-hd">' + (t.wajah ? '<div class="f">' + t.wajah + '</div>' : '') + '<div class="nm">' + t.nama + '<small>' + t.gelar + '</small></div></div><div class="s5k-bd">' + p_(teks) + '</div></div>'; }
+  function tamu() {
+    if (T || !st() || st().step !== 4) return;
+    var ov = document.createElement('div'); ov.className = 'qt-cine ald-tamu'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '40 tahun lalu');
+    ov.innerHTML = '<canvas aria-hidden="true"></canvas><div class="ald-atas"><div class="judul">40 Tahun Lalu<small></small></div><button type="button">Pulang</button></div><div class="ald-lembar"></div>';
+    document.body.appendChild(ov); T = { ov: ov, sc: null, tab: 'pustaka', kabar: null, menang: false, pulang: false };
+    try { if (window.MTScene) { T.sc = MTScene.create(ov.querySelector('canvas')); arah(); T.sc.start(); } } catch (e) { console.warn('[ALD] latar', e); }
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(8); } catch (e) { }
+    T.ukur = function () { try { if (T && T.sc) T.sc.layout(); } catch (e) { } }; window.addEventListener('resize', T.ukur);
+    ov.querySelector('.ald-atas button').onclick = function () { T.pulang = !T.pulang; T.kabar = null; lembar(); };
+    requestAnimationFrame(function () { ov.classList.add('show'); }); lembar();
+  }
+  function arah() { var p = TEMPAT[T.tab], v = null; try { v = shipVisual_(); } catch (e) { } if (T.sc) T.sc.configure({ mode: 'port', cityId: p.kota, cityType: p.tipe, fixedFrac: p.frac, weather: null, ship: v }); }
+  function tutupTamu() {
+    if (!T) return; var t = T; T = null; window.removeEventListener('resize', t.ukur); t.ov.classList.add('out');
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(1); } catch (e) { }
+    setTimeout(function () { try { if (t.sc) t.sc.stop(); } catch (e) { } t.ov.remove(); }, 450);
+  }
+  function kabar(teks, baik) { if (T) { T.kabar = teks ? [teks, baik] : null; lembar(true); } }
+  function sisaBuku() { return (st().buku || []).filter(function (b) { return !b.owned; }).length; }
+  function lembar(tetap) {
+    var s = st(); if (!T || !s) return; var L = T.ov.querySelector('.ald-lembar'), top = L.scrollTop, h, ps = TEMPAT[T.tab];
+    T.ov.querySelector('.judul small').textContent = ps.nama; T.ov.querySelector('.ald-atas button').textContent = T.pulang ? 'Belum' : 'Pulang';
+    h = (s.uji ? '<div class="ald-uji">Uji GM: gold, buku, dan Buku Legenda tidak berubah.</div>' : '') + '<div class="ald-kabar' + (T.kabar && T.kabar[1] ? ' baik' : '') + '" role="status"' + (T.kabar ? '' : ' hidden') + '>' + (T.kabar ? esc(T.kabar[0]) : '') + '</div>';
+    if (T.pulang) {
+      var a = []; if (!s.nansy) a.push('Miss Nansy masih menunggu di karang'); if (sisaBuku()) a.push(sisaBuku() + ' buku masih di rak Pustaka Agung');
+      h += '<div class="s5k"><div class="s5k-bd">' + p_('<i>Pasir di bandul tinggal selapis.</i> ' + (a.length ? '<b>' + a.join(', dan ') + '.</b> ' : 'Tak ada lagi yang tertinggal di sini. ') + 'Kau tak akan bisa kembali lagi. Pulang sekarang?') + '</div><div class="s5k-ft"><button type="button" data-a="belum">Belum</button><button type="button" class="utama" data-a="pulang">Pulang</button></div></div>';
+    } else {
+      h += '<div class="ald-tab" role="tablist">' + ['pustaka', 'karang'].map(function (k) { return '<button type="button" role="tab" data-t="' + k + '" aria-selected="' + (T.tab === k) + '">' + (k === 'pustaka' ? 'Pustaka Agung' : 'Karang Sudyrman') + '</button>'; }).join('') + '</div>';
+      if (T.tab === 'pustaka') {
+        h += kartuDiam(wira(), sisaBuku() ? '"Kapten lagi. Buku yang kemarin Anda tinggalkan masih di rak. Buku memang lebih sabar daripada pembacanya."' : '"Semua buku ini sudah Anda miliki, Kapten? Rak saya jadi malu. Silakan duduk, tehnya masih hangat."') +
+          '<div class="ald-emas">Emas di tangan: <b>' + rp(gold()) + ' gold</b></div><div class="psl-list">' + (s.buku || []).map(function (b) {
+            var bisa = s.uji || gold() >= b.price;
+            return '<div class="psl-it' + (b.owned ? ' own' : '') + '"><div class="ico">' + ic('book') + '</div><div><div class="n">' + esc(b.name) + '</div><div class="d">' + esc(b.desc) + '</div><div class="pr">' + rp(b.price) + ' gold (emas ditimbang)</div></div>' +
+              (b.owned ? '<span class="muted small">Dimiliki</span>' : '<button type="button" class="btn ' + (bisa ? 'btn-gold' : 'btn-ghost-ink') + '" data-b="' + esc(b.id) + '"' + (bisa ? '' : ' disabled') + '>Beli</button>') + '</div>';
+          }).join('') + '</div>';
+      } else if (T.menang && !s.nansy) h += kartuDiam(nansy(), '"Tunggu, penaku kering. Sebutkan namamu sekali lagi."') + '<div class="s5k-ft"><button type="button" class="utama" data-a="nama">Sebutkan nama</button></div>';
+      else if (s.nansy) h += kartuDiam(nansy(), '"Namamu sudah di bukuku, Kapten. Duduk saja. Fajar tidak harus selalu menghasilkan ikan."');
+      else h += kartuDiam(nansy(), '"Nah, kau datang juga. Kukira kau tipe yang bilang \'lain kali\'. Ambil jorannya, mataharinya tidak menunggu."') + '<div class="s5k-ft"><button type="button" class="utama" data-a="pancing">Ambil joran</button></div>';
+    }
+    L.innerHTML = h; L.scrollTop = tetap && !T.kabar ? top : 0;
+    if (tetap && T.kabar && T.tab === 'pustaka') L.scrollTop = 0;
+    L.onclick = klik;
+  }
+  function klik(e) {
+    var b = e.target.closest && e.target.closest('button'); if (!b || b.disabled || !T || sedang) return;
+    var t = b.getAttribute('data-t'), id = b.getAttribute('data-b'), a = b.getAttribute('data-a');
+    if (t) { if (t !== T.tab) { T.tab = t; T.kabar = null; au('page'); try { arah(); } catch (x) { } lembar(); } return; }
+    if (id) { b.disabled = true; call(['buku', id], function () { au('coin'); kabar('Buku baru di rakmu: ' + ((st().buku || []).filter(function (x) { return x.id === id; })[0] || {}).name + '.', true); }, function (m) { kabar(m); }); return; }
+    if (a === 'belum') { T.pulang = false; lembar(); }
+    else if (a === 'pancing') { b.disabled = true; call(['pancing'], mancing, function (m) { kabar(m); }); }
+    else if (a === 'nama') { b.disabled = true; catat(); }
+    else if (a === 'pulang') { b.disabled = true; call(['pulang'], function () { tulis(kunciTunda(), 'pulang'); lanjutkan(); }, function (m) { kabar(m); }); }
+  }
+  function mancing() {
+    if (!window.PS12 || !PS12._pancing) { kabar('Jorannya belum siap. Muat ulang game, Kapten.'); return; }
+    if (T) { T.kabar = null; lembar(); }
+    PS12._pancing(function (win) { if (win) { if (T) T.menang = true; catat(); } });
+  }
+  function catat() {
+    call(['nansy'], function (r) {
+      tulis(kunciTunda(), 'ikan'); if (T) T.menang = false;
+      cine('ikan', function () { kabar('Buku Pancing Legenda: Matahari Penari tercatat' + (st() && st().uji ? ' (uji GM).' : ' (' + r.halaman + '/21).'), true); });
+      lembar();
+    }, function (m) { kabar(m); });
+  }
+  function penutup() {
+    tutupTamu();
+    var h; try { currentPanel = null; setModal_(panelHeader_('cup', 'Kedai Lonceng', 'Kota Sowtour')); var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; } document.getElementById('modalOverlay').classList.add('open'); h = host(); } catch (e) { segar(); return; }
+    S5Kartu.lupa('ald-tamat');
+    S5Kartu.buka({ id: 'ald-tamat', host: h, tokoh: ningsih(), halaman: [p_('<i>Bu Ningsih mengelap meja pojok. Bandul kuningan tertinggal di sana, tanpa sebutir pasir pun.</i>'), p_('"Senyor siapa, Kapten? Kursi di pojok itu kosong sejak kedai ini buka lagi."')], tutup: true,
+      onTutup: function () { try { closeModal(); } catch (e) { } segar(); } });
+  }
+
+  /* ---------- otomatis: melanjutkan yang terputus ---------- */
+  // dipanggil sesudah aksi berhasil dan setiap state baru dimuat
+  function lanjutkan() {
+    if (cineOn) return; var tunda = baca(kunciTunda()), s = st();
+    if (tunda === 'pulang' && !s) { cine('pulang', penutup); tutupTamu(); return; }
+    if (!s || s.step !== 4) { if (T) tutupTamu(); return; }
+    if (tunda === 'pergi') { cine('pergi', tamu); return; }
+    if (T) return;
+    tamu();
+    if (tunda === 'ikan') cine('ikan', function () { });
+  }
+  function sibuk() {
+    if (sedang || cineOn || modalTerbuka() || document.querySelector('.qt-cine, .pr-cine, .ps-pancing')) return true;
+    try { if (typeof combatSceneOpen !== 'undefined' && combatSceneOpen) return true; if (state.voyage && state.voyage.encounterPending) return true; } catch (e) { }
+    return false;
+  }
+  function cek() { if (!window.state || !docked() || (!T && sibuk())) return; if (T && st()) return; if (st() || baca(kunciTunda()) === 'pulang') lanjutkan(); }
+
+  wrap_('setModal_', function () { try { dekor(); } catch (e) { console.warn('[ALD]', e); } });
+  wrap_('applyFreshState_', function () { setTimeout(function () { try { cek(); } catch (e) { console.warn('[ALD]', e); } }, 400); });
+  wrap_('closeModal', function () { setTimeout(function () { try { cek(); } catch (e) { } }, 800); });
+
+  /* ---------- Panel GM ---------- */
+  function pasangGm() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || document.getElementById('aldGm')) return;
+    var sec = document.createElement('div'), hint = box.querySelector(':scope > .mtp-hint:last-child'); sec.id = 'aldGm'; sec.setAttribute('data-k', 'aldilah');
+    sec.innerHTML = '<h4>Senyor Aldilah<span class="mtp-sum" id="aldSum"></span></h4><div class="gmj-note" id="aldKet"></div><div class="mtp-acts"><button type="button" class="alt" data-a="gm_hari">Lewati tunggu</button><button type="button" class="alt" data-a="gm_reset">Ulangi dari awal</button><button type="button" class="red" data-a="gm_buka"></button></div><div class="mtp-msg" id="aldMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    var buka = false;
+    function jalan(args, pesan) {
+      google.script.run.withSuccessHandler(function (r) {
+        buka = !!r.buka; if (window.state) { if (r.aldilah) state.aldilah = r.aldilah; else delete state.aldilah; }
+        document.getElementById('aldSum').textContent = buka ? 'Terbuka' : 'Tertutup';
+        document.getElementById('aldKet').textContent = 'Lapau Kota Sowtour. Akun GM selalu mode uji: gold, buku, dan Buku Legenda tidak berubah. Langkahmu: ' + (r.aldilah ? r.aldilah.step + ' dari 4' : 'selesai') + '. Kapten lain: ' + r.jalan + ' berjalan, ' + r.tamat + ' selesai.';
+        sec.querySelector('[data-a=gm_buka]').textContent = buka ? 'Tutup untuk kapten baru' : 'Buka untuk semua'; document.getElementById('aldMsg').textContent = pesan || '';
+      }).withFailureHandler(function (e) { document.getElementById('aldMsg').textContent = (e && e.message) || String(e); }).api_aldilah.apply(null, args);
+    }
+    sec.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button'), a = b && b.getAttribute('data-a'); if (!a) return;
+      if (a === 'gm_buka') { if (!buka && !confirm('Munculkan Senyor Aldilah untuk SEMUA kapten yang tamat Saga 4?')) return; jalan(['gm_buka', buka ? '0' : '1'], buka ? 'Ditutup. Kapten yang sudah memberi tetap bisa melanjutkan.' : 'Terbuka untuk semua.'); return; }
+      if (a === 'gm_reset') tulis(kunciTunda(), '');
+      jalan([a], a === 'gm_reset' ? 'Diulang. Temui dia di lapau Sowtour.' : 'Tunggu dilewati.');
+    });
+    var btn = document.getElementById('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) jalan(['gm_status']); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangGm); else pasangGm();
+
+  return { cek: cek, gosip: GOSIP, _: { KATA: KATA, SUDAH: SUDAH, ADEGAN: ADEGAN, aldilah: aldilah, tamu: tamu, cine: cine, temui: temui, dekor: dekor, penutup: penutup } };
+})();
+</script>
