@@ -163,6 +163,12 @@ begin
     end if;
   exception when others then raise warning '[besi] state: %', sqlerrm;
   end;
+  -- Pria di Pojok (0256): key 'aldilah' hanya untuk yang berhak dan belum selesai
+  begin
+    v_sv := game.ald_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('aldilah', v_sv); end if;
+  exception when others then null;
+  end;
   -- Raja Minyak (0139): key 'rm' hanya bila pemain terlibat (calon, Kapten Utama, armada, hasil, Raja Minyak)
   begin
     v_sv := game.rm_view(v_pid);
