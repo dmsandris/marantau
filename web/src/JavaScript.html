@@ -783,7 +783,7 @@
     if (voyage.encounterPending) {
       row.innerHTML = '<div id="voyageCard" data-mode="' + mode + ':' + esc_(voyage.destinationCityId) + '" class="glass danger">' +
         '<div class="danger-title">' + esc_(voyage.encounter ? voyage.encounter.enemyName : 'Kapal misterius') + '</div>' +
-        '<div class="danger-sub">' + (voyage.encounter && voyage.encounter.ps && voyage.encounter.bossTitle ? esc_(voyage.encounter.bossTitle) + '.' : 'Bendera hitam berkibar &mdash; mereka menghadang jalurmu ke ' + esc_(destName) + '!') + '</div>' +
+        '<div class="danger-sub">' + (voyage.encounter && voyage.encounter.ps && voyage.encounter.bossTitle ? esc_(voyage.encounter.bossTitle) + '.' : voyage.encounter && voyage.encounter.s5 ? esc_(voyage.encounter.greet || 'Sesuatu yang besar menghadang jalurmu ke ' + destName + '!') : 'Bendera hitam berkibar &mdash; mereka menghadang jalurmu ke ' + esc_(destName) + '!') + '</div>' +
         '<button class="btn btn-danger btn-lg" onclick="openCombatScene_()">' + ic('swords') + '&nbsp; Hadapi Sekarang</button></div>';
     } else {
       var pct = Math.round((voyage.progress || 0) * 100);
@@ -1066,7 +1066,7 @@
       if (!cached) showModalError(err);
     }).api_getCargoState(cityId);
     // harga jual di kota ini untuk kolom untung/rugi (diam-diam, tanpa menunggu)
-    if (cityId && !(state.voyage && state.voyage.inTransit) && !panelCache['market:' + cityId]) {
+    if (cityId && !/^s5_/.test(cityId) && !(state.voyage && state.voyage.inTransit) && !panelCache['market:' + cityId]) {
       google.script.run.withSuccessHandler(function (mk) {
         if (!mk || mk.closed) return;
         recordPrices_(cityId, mk.items); mk._at = Date.now(); panelCache['market:' + cityId] = mk;
@@ -1131,7 +1131,7 @@
   /** Rincian palka: jumlah, modal rata-rata, total modal, dan (di pelabuhan) nilai jual di sini + untung/rugi. */
   function cargoDetailHtml_(cargo, inTransit) {
     var cid = state.city ? state.city.CityId : null;
-    var mk = !inTransit && cid ? ((marketCache && marketCache.cityId === cid) ? marketCache : panelCache['market:' + cid]) : null;
+    var asgard = /^s5_/.test(cid || ''), mk = !inTransit && cid && !asgard ? ((marketCache && marketCache.cityId === cid) ? marketCache : panelCache['market:' + cid]) : null;
     var tCost = 0, tVal = 0, known = true, anyVal = false;
     var rows = cargo.map(function (c) {
       var it = mk ? (mk.items || []).filter(function (x) { return x.commodityId === c.commodityId; })[0] : null;
@@ -1148,7 +1148,7 @@
       (mk ? '<td class="r">' + (anyVal ? formatGold(tVal) : '&mdash;') + '</td><td class="r">' + (anyVal && known ? plSpan_(tVal - tCost, tCost) : '') + '</td>' : '') + '</tr>';
     return '<div class="card cargo-detail"><div class="bar-label-row" style="margin-bottom:6px;"><span>' + ic('coins') + ' Rincian muatan &amp; modal</span></div>' +
       '<div class="cd-scroll"><table class="cd-table">' + head + rows + foot + '</table></div>' +
-      '<p class="muted small" style="margin:6px 0 0;">Modal = rata-rata harga beli barang yang masih di palka.' + (mk ? ' "Jual di sini" sudah memperhitungkan harga yang turun per unit.' : ' Buka di pelabuhan untuk melihat nilai jual.') + (known ? '' : ' * Barang lama (sebelum fitur ini) belum tercatat modalnya.') + '</p></div>';
+      '<p class="muted small" style="margin:6px 0 0;">Modal = rata-rata harga beli barang yang masih di palka.' + (mk ? ' "Jual di sini" sudah memperhitungkan harga yang turun per unit.' : asgard ? '' : ' Buka di pelabuhan untuk melihat nilai jual.') + (known ? '' : ' * Barang lama (sebelum fitur ini) belum tercatat modalnya.') + '</p></div>';
   }
 
   function renderWarehouseSection_(warehouseItems, cargo) {
@@ -5200,6 +5200,9 @@
   }
 
   /* ---- dok kanan: online + chat ---- */
+  // obrolan cepat; di Asgard tanpa dagang, duel, dan bajak laut
+  var SAPA_ = { mare: ['Salam, Kapten!', 'Ada yang mau dagang?', 'Siap duel?', 'Harga bagus di sini!', 'Hati-hati bajak laut!', 'Terima kasih!'],
+    seberang: ['Salam, Kapten!', 'Dari pulau mana, Kapten?', 'Mau berlayar ke mana?', 'Hati-hati monster laut!', 'Selamat sampai tujuan!', 'Terima kasih!'] };
   function buildMpDock_() {
     if (document.getElementById('mpDock')) return;
     var host = document.getElementById('scene'); if (!host) return;
@@ -5211,7 +5214,7 @@
       '<div id="mpChat" class="scene-layer">' +
         '<div class="mpc-head"><button data-t="c" class="on">Pelabuhan</button><button data-t="g">Dunia</button><button data-t="o">Kapten</button><button data-t="p" style="display:none">Pesan</button><button class="mpc-x" title="Tutup">' + ic('x') + '</button></div>' +
         '<div id="mpcList"></div>' +
-        '<div class="mpc-quick">' + ['Salam, Kapten!', 'Ada yang mau dagang?', 'Siap duel?', 'Harga bagus di sini!', 'Hati-hati bajak laut!', 'Terima kasih!'].map(function (q) { return '<button>' + q + '</button>'; }).join('') + '</div>' +
+        '<div class="mpc-quick">' + SAPA_.mare.map(function (q) { return '<button>' + q + '</button>'; }).join('') + '</div>' +
         '<form id="mpcForm" onsubmit="return false;"><input id="mpcInput" maxlength="140" placeholder="Tulis pesan&hellip;" autocomplete="off"><button type="submit" title="Kirim">' + ic('send') + '</button></form>' +
       '</div>');
     document.getElementById('mpChatBtn').addEventListener('click', function () { toggleChat_(); });
@@ -5224,6 +5227,8 @@
   function chatOpen_() { var c = document.getElementById('mpChat'); return !!(c && c.classList.contains('open')); }
   function toggleChat_(on, tab) {
     var c = document.getElementById('mpChat'); if (!c) return;
+    var sapa = SAPA_[state && state.s5 && state.s5.dunia === 'seberang' ? 'seberang' : 'mare'];
+    c.querySelectorAll('.mpc-quick button').forEach(function (b, i) { if (b.textContent !== sapa[i]) b.textContent = sapa[i]; });
     if (tab) MPc.tab = tab;
     var want = on == null ? !c.classList.contains('open') : on;
     c.classList.toggle('open', want);
@@ -5430,7 +5435,8 @@
       (MPc.pm.ok && !p.gm ? '<h3>' + ic('chat') + 'Kirim Pesan</h3><div class="card cap-pm"><form id="capPmForm" onsubmit="return false;"><input id="capPmTx" maxlength="140" placeholder="Tulis pesan untuk ' + esc_(p.n) + '&hellip;" autocomplete="off"><button class="btn" type="submit" id="capPmSend">' + ic('send') + '&nbsp; Kirim</button></form>' +
         '<button class="btn cap-pm-open" id="capPmOpen" type="button">' + ic('chat') + '&nbsp; Buka percakapan</button></div>' : '') +
       '<div id="capEtalase"></div>' +
-      '<h3>' + ic('gift') + 'Kirim Gold</h3><div class="card cap-gift"><input type="number" id="capGiftAmt" min="1" step="50" value="100"><button class="btn" id="capGift">' + ic('gift') + '&nbsp; Kirim</button></div>');
+      (window.state && state.s5 && state.s5.dunia === 'seberang' ? '' :   // bursa dan kiriman gold hanya di Mare
+        '<h3>' + ic('gift') + 'Kirim Gold</h3><div class="card cap-gift"><input type="number" id="capGiftAmt" min="1" step="50" value="100"><button class="btn" id="capGift">' + ic('gift') + '&nbsp; Kirim</button></div>'));
     // Dermaga Tamu: Etalase Kapal (rupa + bendera) untuk kapten yang bersandar di pelabuhan yang sama
     try { var gv = sameCity && scene && scene.guestVis ? scene.guestVis(p.id) : null; if (gv && gv.vis && window.KD && KD.etalase) KD.etalase(document.getElementById('capEtalase'), gv); } catch (e) { console.warn('[etalase]', e); }
     var stake = 100;
@@ -5461,7 +5467,7 @@
     }
     if (d1) d1.addEventListener('click', function () { duelClick_(d1, 'naval', dmax.kapal); });
     if (d2) d2.addEventListener('click', function () { duelClick_(d2, 'dice', dmax.dadu); });
-    document.getElementById('capGift').addEventListener('click', function () {
+    var gf = document.getElementById('capGift'); if (gf) gf.addEventListener('click', function () {
       var amt = Math.floor(Number(document.getElementById('capGiftAmt').value) || 0);
       if (amt <= 0) return;
       if (amt > state.player.gold) { showToast('Gold tidak cukup.', 'error'); return; }
@@ -5980,6 +5986,7 @@
       google.script.run.withSuccessHandler(function (r) { pg.disabled = false; if (r && r.token) MTNet.setToken(r.token, user); m.innerHTML = '<span class="tip-good">Sandi diganti.</span>'; document.getElementById('pwOld').value = document.getElementById('pwNew').value = ''; })
         .withFailureHandler(function (e) { pg.disabled = false; m.innerHTML = '<span class="tip-bad">' + esc_(e.message) + '</span>'; }).api_authChangePassword(o, n);
     });
+    if (state && state.s5 && state.s5.dunia === 'seberang') return;   // tak ada duel di seberang titian
     google.script.run.withSuccessHandler(function (rows) {
       var el = document.getElementById('pvpBoard'); if (!el) return;
       if (!rows || !rows.length) { el.innerHTML = '<div class="empty-state">' + ic('swords') + 'Belum ada duel. Tantang kapten lain di pelabuhan!</div>'; return; }
