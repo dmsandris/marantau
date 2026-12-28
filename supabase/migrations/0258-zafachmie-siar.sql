@@ -1,6 +1,6 @@
 -- Kabar zafachmie (0258): selama Panggung Agung diserbu (lumbung putus, dinding masih berdiri), zafachmie memanggil
--- kapten lewat Obrolan Dunia sekali per hari game, lengkap dengan sisa HP Colosseum (permintaan pemilik 27 Des 2026;
--- khusus kabar ini aturan "tanpa angka HP di chat" tidak dipakai). Pemicu malas lewat jd_cek (tanpa pg_cron).
+-- kapten lewat Obrolan Dunia sekali per hari game (permintaan pemilik 27-28 Des 2026; tanpa angka HP).
+-- Pemicu malas lewat jd_cek (tanpa pg_cron).
 -- Hanya kabar terbarunya yang tersisa di chat; dinding runtuh = satu pamit; event usai = semua kabarnya disapu.
 -- Gerbang config: JdSiarOn (bawaan '0', dinyalakan GM dari panel).
 
@@ -9,9 +9,7 @@ insert into game.config(key, value) values ('JdSiarOn', '0') on conflict (key) d
 create or replace function game.jd_siar_teks() returns text
 language sql stable as $$
   select 'Kapten semua! Belum lapor? Temui aku di Balai Gubernur TooGood, lalu bantu serang Panggung Agung. ' ||
-         'Yang sudah lapor, terus hantam! Sisa HP Colosseum: ' ||
-         replace(to_char(greatest(0, round(g.col_hp)), 'FM999,999,999'), ',', '.') || ' (' || game.jd_col_pct() || '%).'
-  from game.jd_global g where g.id = 1
+         'Yang sudah lapor, terus hantam!'
 $$;
 
 -- hanya baris kabar buatan zafachmie (pengirim sistem); obrolan kapten tidak tersentuh

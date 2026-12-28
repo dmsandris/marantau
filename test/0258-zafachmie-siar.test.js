@@ -29,15 +29,15 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await cek(); await cek();
   let k = await kabar();
   assert(k.length === 1 && k[0].p === 'sys' && k[0].city === 'toogood', 'satu kabar');
-  assert(/TooGood/.test(k[0].tx) && k[0].tx.includes('787.495 (99%)'), 'ajakan dan sisa HP: ' + k[0].tx);
+  assert(/TooGood/.test(k[0].tx) && /Panggung Agung/.test(k[0].tx) && !/HP|787|%/.test(k[0].tx), 'ajakan tanpa angka HP: ' + k[0].tx);
+  const idLama = k[0].id;
   assert(k[0].tx.length <= 220, 'muat satu halaman');
 
-  // hari game baru: HP terbaru, kabar lama diganti, obrolan lain tetap
+  // hari game baru: kabar lama diganti, obrolan lain tetap
   await H.sql(`select game.sys_chat('Kabar Laut', 'penanda lain')`);
-  await H.sql(`update game.jd_global set col_hp = 400000 where id = 1`);
   await hariGame(6); await cek();
   k = await kabar();
-  assert(k.length === 1 && k[0].tx.includes('400.000 (50%)'), 'diganti kabar baru');
+  assert(k.length === 1 && k[0].id > idLama, 'diganti kabar baru');
   assert(Number((await H.sql(`select count(*) n from game.mp_chat where channel = 'g' and msg ->> 'tx' = 'penanda lain'`))[0].n) === 1, 'obrolan lain utuh');
 
   // dinding runtuh: satu pamit, lalu diam
