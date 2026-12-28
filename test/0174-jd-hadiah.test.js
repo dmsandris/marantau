@@ -41,7 +41,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // 1. Config bawaan dan kolom
   // =========================================================================
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
-  for (const [k, v] of [['JdHadiahOn', '0'], ['JdHadiahGold', '30000000'], ['JdHadiahKeping', '10000'], ['JdHadiahBobot', '1']]) assert(await c(k) === v, k + ' bawaan');
+  for (const [k, v] of [['JdHadiahOn', '0'], ['JdHadiahGold', '30000000'], ['JdHadiahKeping', '50000'], ['JdHadiahBobot', '1']]) assert(await c(k) === v, k + ' bawaan');
   const kol = await sql(`select column_name from information_schema.columns where table_schema = 'game' and table_name = 'jd_peserta' and column_name in ('hadiah_at','hadiah_gold','hadiah_keping')`);
   assert(kol.length === 3, 'kolom hadiah ada: ' + JSON.stringify(kol));
 
@@ -119,7 +119,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // 6. Pratinjau GM sesudah beku: Σ <= kolam, sisa pembulatan, penanda ganjil
   // =========================================================================
   pr = (await gm.call('api_gmJd', ['hadiah_pratinjau'])).hadiah;
-  const gMaks = K.reduce((a, u) => a + bagian(u.kb, 30000000), 0n), kMaks = K.reduce((a, u) => a + bagian(u.kb, 10000), 0n);
+  const gMaks = K.reduce((a, u) => a + bagian(u.kb, 30000000), 0n), kMaks = K.reduce((a, u) => a + bagian(u.kb, 50000), 0n);
   assert(pr.beku === true && pr.penerima === 5 && pr.totalKontribusi === Number(SW), 'pratinjau beku: ' + JSON.stringify(pr));
   assert(BigInt(pr.sumGold) === gMaks && BigInt(pr.sumKeping) === kMaks, 'Σ pratinjau = Σ lantai: ' + pr.sumGold + ' vs ' + gMaks);
   assert(pr.sumGold <= pr.kolamGold && pr.sumKeping <= pr.kolamKeping && pr.sisaGold === pr.kolamGold - pr.sumGold && pr.sisaKeping === pr.kolamKeping - pr.sumKeping, 'Σ tak melebihi kolam; sisa dilaporkan');
@@ -158,7 +158,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 
   let totG = 0n, totK = 0n;
   for (let i = 0; i < K.length; i++) {
-    const u = K[i], eg = bagian(u.kb, 30000000), ek = bagian(u.kb, 10000), s0 = sebelum[i];
+    const u = K[i], eg = bagian(u.kb, 30000000), ek = bagian(u.kb, 50000), s0 = sebelum[i];
     const kt = await akhir(u, 'kartu');
     assert(BigInt(kt.gold) === eg && BigInt(kt.keping) === ek && kt.sudah === false, `kartu ${u.kp}: ${JSON.stringify(kt)} harap ${eg}/${ek}`);
     assert((await saldo(u)).g === s0.g, 'melihat kartu tidak mengkredit');
@@ -173,7 +173,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
     assert((await view(u)).kartuAkhir === false, 'kartuAkhir hilang setelah diambil');
     totG += eg; totK += ek;
   }
-  assert(totG <= 30000000n && totK <= 10000n && 30000000n - totG < 5n && 10000n - totK < 5n, `Σ dibayar ${totG}/${totK} <= kolam, sisa < jumlah penerima`);
+  assert(totG <= 30000000n && totK <= 50000n && 30000000n - totG < 5n && 50000n - totK < 5n, `Σ dibayar ${totG}/${totK} <= kolam, sisa < jumlah penerima`);
   const baris = await q1(`select count(*)::int n, coalesce(sum(hadiah_gold), 0)::float8 g, coalesce(sum(hadiah_keping), 0)::float8 k from game.jd_peserta where hadiah_at is not null`);
   assert(baris.n === 5 && BigInt(baris.g) === totG && BigInt(baris.k) === totK, 'jd_peserta mencatat bagian yang dibayar');
   const logn = await q1(`select count(*)::int n from game.player_log where player_id = $1 and message ilike '%Syahbandar menyerahkan bagianmu%'`, [K[0].id]);
