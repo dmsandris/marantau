@@ -1,7 +1,7 @@
 -- 0260 · Tentara galangan (permintaan pemilik 28 Des 2026). Selama Panggung Agung diserbu, tukang galangan di delapan
 -- pelabuhan Mare Nusantara bisa direkrut: 500 Beras + 100 Arak (palka), dinding terkikis 5% HP penuh, dicatat sebagai
 -- kontribusi Colosseum kapten. Tiap tukang hanya sekali untuk seluruh server (siapa cepat dia dapat); sesudahnya kartunya
--- kembali biasa. Gerbang config: JdTentaraOn (bawaan '0', dibuka GM dari panel). JdTentaraMaks = jatah per kapten (0 = bebas).
+-- kembali biasa. Gerbang config: JdTentaraOn (bawaan '0', dibuka GM dari panel). JdTentaraMaks = jatah per kapten per hari game (0 = bebas).
 -- Sekaligus: kolam keping penutup Murka JD 10.000 -> 50.000 (gold tetap 30 juta, rumus bagi tetap).
 
 insert into game.config(key, value) values
@@ -19,6 +19,7 @@ create table if not exists game.jd_tentara (
   city_id   text primary key,                                   -- satu tukang per pelabuhan, sekali saja
   player_id uuid references game.players(player_id) on delete set null on update cascade,
   dmg       bigint not null default 0,
+  hari      bigint not null default 0,                          -- hari game saat direkrut (dasar jatah)
   at        timestamptz not null default now()
 );
 alter table game.jd_tentara enable row level security;
@@ -39,14 +40,21 @@ begin
   return null;
 end $$;
 
+-- jatah hari game ini sudah terpakai?
+create or replace function game.jd_tentara_jatah_habis(p_pid uuid) returns boolean
+language sql stable as $$
+  select game.cfg_num('JdTentaraMaks', 1) > 0
+     and (select count(*) from game.jd_tentara where player_id = p_pid and hari = game.game_day()) >= game.cfg_num('JdTentaraMaks', 1)
+$$;
+
 create or replace function game.jd_tentara_view(p_pid uuid, p_gm boolean) returns jsonb
 language plpgsql stable as $$
-declare v_on boolean := coalesce(game.cfg('JdTentaraOn'), '0') = '1'; v_city text; v_maks int := greatest(0, game.cfg_num('JdTentaraMaks', 1))::int;
+declare v_on boolean := coalesce(game.cfg('JdTentaraOn'), '0') = '1'; v_city text;
 begin
   if not game.jd_tentara_serbu() or not (v_on or p_gm) then return jsonb_build_object('tampil', false); end if;
   v_city := game.jd_tentara_kota(p_pid);
   if v_city is null or exists (select 1 from game.jd_tentara where city_id = v_city)
-     or (v_on and (game.jd_step(p_pid) < 8 or (v_maks > 0 and (select count(*) from game.jd_tentara where player_id = p_pid) >= v_maks))) then
+     or (v_on and (game.jd_step(p_pid) < 8 or game.jd_tentara_jatah_habis(p_pid))) then
     return jsonb_build_object('tampil', false);
   end if;
   return jsonb_build_object('tampil', true, 'uji', not v_on, 'kota', v_city,
@@ -57,7 +65,6 @@ end $$;
 create or replace function game.jd_tentara_rekrut(p_pid uuid) returns jsonb
 language plpgsql as $$
 declare g game.jd_global; v_city text; v_dmg bigint;
-        v_maks int := greatest(0, game.cfg_num('JdTentaraMaks', 1))::int;
         v_beras int := greatest(0, game.cfg_num('JdTentaraBeras', 500))::int;
         v_arak int := greatest(0, game.cfg_num('JdTentaraArak', 100))::int;
 begin
@@ -68,10 +75,10 @@ begin
   if game.jd_step(p_pid) < 8 then raise exception 'Lapor dulu pada zafachmie, Kapten.'; end if;
   v_city := game.jd_tentara_kota(p_pid);
   if v_city is null then raise exception 'Tidak ada tentara galangan di sini, Kapten.'; end if;
-  if v_maks > 0 and (select count(*) from game.jd_tentara where player_id = p_pid) >= v_maks then
-    raise exception 'Jatah tentara galanganmu sudah terpakai, Kapten. Beri kapten lain kesempatan.';
+  if game.jd_tentara_jatah_habis(p_pid) then
+    raise exception 'Satu tentara saja tiap hari game, Kapten. Tunggu hari game berikutnya.';
   end if;
-  insert into game.jd_tentara(city_id, player_id) values (v_city, p_pid) on conflict (city_id) do nothing;
+  insert into game.jd_tentara(city_id, player_id, hari) values (v_city, p_pid, game.game_day()) on conflict (city_id) do nothing;
   if not found then raise exception 'Tukang galangan di sini sudah berangkat bersama kapten lain.'; end if;
   if game.item_qty(p_pid, 'beras') < v_beras or game.item_qty(p_pid, 'rum') < v_arak then
     raise exception 'Bekal belum cukup, Kapten: perlu % Beras dan % Arak di palka.', v_beras, v_arak;
@@ -103,6 +110,7 @@ $$;
 
 revoke all on function game.jd_tentara_serbu() from public, anon, authenticated;
 revoke all on function game.jd_tentara_kota(uuid) from public, anon, authenticated;
+revoke all on function game.jd_tentara_jatah_habis(uuid) from public, anon, authenticated;
 revoke all on function game.jd_tentara_view(uuid, boolean) from public, anon, authenticated;
 revoke all on function game.jd_tentara_rekrut(uuid) from public, anon, authenticated;
 revoke all on function game.jd_tentara_gm() from public, anon, authenticated;

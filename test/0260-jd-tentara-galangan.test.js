@@ -1,4 +1,5 @@
-// Tentara galangan (0260) dan kolam keping 50.000. Keadaan quest dipaksa di tabel; jam lewat DtClockOffset. Tidak ada acak.
+// Tentara galangan (0260) dan kolam keping 50.000. Keadaan quest dipaksa di tabel; jam lewat DtClockOffset; hari game dipaksa
+// lewat WorldStartTimestamp dengan hari sangat panjang, jadi tidak ada batas yang terlewati. Tidak ada acak.
 const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } };
 (async () => {
   const H = await require('./harness').create();
@@ -14,11 +15,13 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const kontrib = async (u) => Number(((await q1('select dmg_col d from game.jd_peserta where player_id = $1', [u.id])) || { d: 0 }).d);
   const tolak = async (p, re, m) => { let pesan = ''; try { await p; } catch (e) { pesan = e.message; } assert(re.test(pesan), m + ': ' + pesan); };
   const tg = (u, ...a) => u.call('api_jdTentara', a);
+  const HARI = 100000 * 60000;
+  const hariGame = (n) => cfg('WorldStartTimestamp', String(Math.floor(Date.now() - (n + 0.5) * HARI)));
 
   assert((await q1(`select value from game.config where key = 'JdHadiahKeping'`)).value === '50000', 'kolam keping 50.000');
   assert((await q1(`select value from game.config where key = 'JdHadiahGold'`)).value === '30000000', 'gold tetap 30 juta');
 
-  await cfg('JdOn', '1'); await cfg('DtClockOffset', String(Date.parse('2026-12-28T12:00:00+07:00') - Date.now()));
+  await cfg('JdOn', '1'); await cfg('GameDayLengthRealMinutes', '100000'); await hariGame(5); await cfg('DtClockOffset', String(Date.parse('2026-12-28T12:00:00+07:00') - Date.now()));
   await H.sql(`update game.jd_global set umpan_at = now(), lumbung_putus_at = now(), col_maks = 800855, col_hp = 600000 where id = 1`);
   for (const u of [A, B]) {
     await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 'jd', 8, '{}') on conflict (player_id, quest_id) do update set step = 8`, [u.id]);
@@ -52,13 +55,20 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await tolak(tg(B, 'rekrut'), /sudah berangkat/, 'siapa cepat dia dapat');
   assert(await punya(B, 'beras') === 600, 'yang kalah cepat tidak kehilangan bekal');
 
-  // jatah 1 per kapten; GM bisa membebaskan
-  await di(A, 'bjorneo'); await bekal(A, 600, 150);
-  assert((await tg(A, 'status')).tampil === false, 'jatah terpakai');
-  await tolak(tg(A, 'rekrut'), /Jatah/, 'jatah');
-  await tg(GM, 'maks', '0');
+  // jatah 1 per kapten per hari game; hari game berikutnya boleh lagi; GM bisa membebaskan
+  await di(A, 'bjorneo'); await bekal(A, 1200, 300);
+  assert((await tg(A, 'status')).tampil === false, 'jatah hari ini terpakai');
+  await tolak(tg(A, 'rekrut'), /tiap hari game/, 'jatah');
+  assert(await punya(A, 'beras') === 1200, 'ditolak tanpa potong bekal');
+  await hariGame(6);
+  assert((await tg(A, 'status')).tampil === true, 'hari game baru: ditawarkan lagi');
   await tg(A, 'rekrut');
-  assert(await kontrib(A) === 80086, 'bebas: boleh lagi');
+  assert(await kontrib(A) === 80086, 'hari game baru: boleh lagi');
+  await tg(GM, 'maks', '0');
+  await di(A, 'joungjava');
+  await tg(A, 'rekrut');
+  assert(await kontrib(A) === 120129, 'bebas: tanpa jatah');
+  await tg(GM, 'maks', '1');
 
   // belum lapor dan kota di luar daftar ditolak
   await H.sql(`update game.player_quests set step = 7 where player_id = $1 and quest_id = 'jd'`, [B.id]);
