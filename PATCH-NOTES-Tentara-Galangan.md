@@ -5,7 +5,10 @@
 - Syarat: 500 Beras + 100 Arak di palka, dan sudah lapor pada zafachmie.
 - Dinding terkikis 5% HP penuh (40.043), dicatat sebagai kontribusi Colosseum kapten. Tidak ikut digandakan oleh pertahanan separuh.
 - Tiap tukang sekali saja untuk seluruh server. Sesudahnya kartunya kembali biasa. Jatah bawaan **1 per kapten per hari game** (3 jam).
-- **Bawaan tertutup.** Saat tertutup hanya GM yang melihat pratinjau kartu. Buka: panel GM → Tentara Galangan → Buka tentara (pertama kali diumumkan di Obrolan Dunia).
+- **0261: langsung menyala, tanpa pengumuman.** Siapa cepat dia dapat.
+- Begitu dinding runtuh (atau event usai): tawaran hilang, gerbang menutup sendiri, dan bagiannya di panel GM disembunyikan.
+- GM masih bisa menutup lebih awal dari panel GM → Tentara Galangan.
+- Perbaikan: panel GM tidak lagi ditolak saat kapal GM berada di seberang titian.
 - "Jadikan bebas" di panel yang sama menghapus jatah itu.
 
 ## Hadiah penutup Murka JD
