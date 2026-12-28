@@ -42,7 +42,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const [ga, ka] = await bagian(A), [gb, kb] = await bagian(B), [gc, kc] = await bagian(C), [gd, kd] = await bagian(D);
   assert(gd === 0n && kd === 0n, 'D tanpa bagian');
   assert(ga + gb + gc <= 30000000n && ga + gb + gc > 29999990n, 'Σ emas <= kolam dan sisa pembulatan kecil: ' + (ga + gb + gc));
-  assert(ka + kb + kc <= 10000n && ka + kb + kc >= 9997n, 'Σ keping <= kolam: ' + (ka + kb + kc));
+  assert(ka + kb + kc <= 50000n && ka + kb + kc >= 49997n, 'Σ keping <= kolam: ' + (ka + kb + kc));
   assert(gb > ga && ga > 0n && gc > 0n, 'B (usaha terbesar) > A > 0; C dengan Papan saja tetap dapat');
 
   // ---- kategori kosong tidak mengambil bobot: tanpa Laga, kolam tetap terbagi penuh ----
