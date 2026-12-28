@@ -23,5 +23,5 @@ Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lew
 
 Semua desain orisinal. Gambar 3D: `tools/render-rupa-dek.py` (`web/gambar/dek/`) dan `tools/render-drakula.py` (`web/gambar/drakula/`), baru diunduh bila dipakai.
 
-## 28 Des 2026: Maung dibuka
-- Penghuni Maung Biru (2.500 keping) terlihat dan bisa dibeli semua kapten (migrasi 0261, sekali jalan). Kelinci Pesulap, Set Drakula, dan Set Ninja Bulan masih khusus penguji.
+## 28 Des 2026: Maung dan Kelinci dibuka
+- Penghuni Maung Biru dan Kelinci Pesulap (masing-masing 2.500 keping) terlihat dan bisa dibeli semua kapten (migrasi 0261, sekali jalan). Set Drakula dan Set Ninja Bulan masih khusus penguji.

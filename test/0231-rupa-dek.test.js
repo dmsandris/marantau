@@ -95,12 +95,14 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(await saldo() === 3000, 'tidak dikembalikan dua kali');
   await H.sql(`update game.players set keping = 16000 where player_id = $1`, [P.id]);
 
-  // 0261: sekali jalan membuka Maung saja; GM yang menutup lagi tidak tertimpa
-  ok(!(await maung(P)), '0261 yang diulang tidak menimpa gerbang yang ditutup GM');
-  await H.sql(`delete from game.config where key = 'RupaMaungDibuka'`);
-  await run('0261-buka-maung.sql');
-  ok((await maung(P)) && (await terlihat(P)).length === 0, '0261 membuka Maung untuk semua, Drakula tetap tertutup');
-  ok(await beli(P, 'penghuni_maung') === null, 'pemain biasa bisa membeli Maung');
+  // 0261: sekali jalan membuka Maung dan Kelinci saja; GM yang menutup lagi tidak tertimpa
+  ok(!(await maung(P)) && (await tokoNinja(P)).length === 0, '0261 yang diulang tidak menimpa gerbang yang ditutup GM');
+  await H.sql(`delete from game.config where key in ('RupaMaungDibuka', 'RupaKelinciDibuka')`);
+  await run('0261-buka-maung-kelinci.sql');
+  const buka = await tokoNinja(P);
+  ok((await maung(P)) && buka.length === 1 && buka[0].id === 'penghuni_kelinci_sulap', '0261 membuka Maung dan Kelinci untuk semua');
+  ok((await terlihat(P)).length === 0, 'Drakula tetap tertutup');
+  for (const id of ['penghuni_maung', 'penghuni_kelinci_sulap']) ok(await beli(P, id) === null, 'pemain biasa bisa membeli ' + id);
   await H.sql(`update game.players set keping = 16000 where player_id = $1`, [P.id]);
 
   await H.sql(`update game.config set value = '1' where key in ('RupaMaungOpen', 'RupaDrakulaOpen', 'RupaKelinciOpen', 'RupaNinjaOpen')`);
