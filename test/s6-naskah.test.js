@@ -47,5 +47,13 @@ langkah.forEach((d, i) => {
   }
   sinema.forEach(c => { ok(cine.includes(`register('${c.kind}'`), w + 'sinematik tidak terdaftar: ' + c.kind); ok(c.slides.length <= 4, w + 'subtitel terlalu banyak'); });
 });
+
+// Masa kehilangan (sebelum kapal keluar dari kabut di langkah 60): tidak ada kalimat yang menjanjikan atau menenangkan soal kapal, muatan, gold, atau jalan pulang ke Mare
+const JANJI = /\butuh\b|tidak akan berkurang|tidak berkurang|(tak|tidak) ada yang hilang|dikembalikan|akan kembali|kembali (untuk|kepada)|kapalmu (aman|kembali)|disegel|tidak disentuh|dibekukan|tidak putus|pulang ke mare|kisah ini/i;
+const teks = v => JSON.stringify(v, (k, x) => typeof x === 'function' ? (k === 'opts' ? x('ikan') : String(x)) : x);
+for (let n = 27; n < 60; n++) { const m = polos(teks(T[n])).match(JANJI); ok(!m, 'langkah ' + n + ' membocorkan: ' + (m && m[0])); }
+ok(!JANJI.test(T[60].judul), 'judul langkah 60 membocorkan'); for (const n of [690, 691]) ok(!JANJI.test(teks(S.cegat(n))), 'patroli membocorkan: ' + n);
+const lembar = baca('S6Sampan').match(/function lembar\(\)[\s\S]*?classList\.add\('open'\)/); ok(lembar && !JANJI.test(lembar[0]) && !/ConditionPct/.test(lembar[0]), 'lembar kapal sitaan membocorkan');
+
 console.log('OK s6-naskah (' + langkah.length + ' langkah)');
 process.exit(0);

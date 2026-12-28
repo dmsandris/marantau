@@ -16,6 +16,15 @@
   .s5k-bd { min-height: 4.6em; transition: opacity .25s ease; cursor: pointer; }
   .s5k-bd.fade { opacity: 0; }
   .s5k-bd p { margin: 0 0 .5em; }
+  /* situasi (yang terjadi) dan ucapan (kata-kata tokoh) dibedakan bentuk dan warnanya */
+  .s5k-bd > .sit, .s5k-bd > .ucap { margin: 0 0 12px; transition: opacity .15s ease; } .s5k-bd > .kosong { opacity: 0; }
+  .s5k-bd > :last-child { margin-bottom: 0; } .s5k-bd > .sit p:last-child, .s5k-bd > .ucap p:last-child { margin-bottom: 0; }
+  .s5k-bd > .sit { padding: 0 4px; font-style: italic; font-size: 14.5px; color: #6d5637; }
+  .s5k-bd > .ucap { padding: 10px 12px; border-radius: 4px 14px 14px 14px; font-size: 16px; color: #2c1c0c; background: rgba(255,255,255,.72); border: 1px solid rgba(150,110,50,.35); border-left: 3px solid #b98a2e; }
+  .s5k-bd > .ucap i { font-size: .9em; color: #7a6444; }
+  .s5k.tema-seberang .s5k-bd > .sit { color: #aab6d2; }
+  .s5k.tema-seberang .s5k-bd > .ucap { color: #fff3d6; background: rgba(240,212,140,.1); border-color: rgba(214,176,92,.28); border-left-color: #e2b85c; }
+  .s5k.tema-seberang .s5k-bd > .ucap i { color: #b9c2d8; }
   .s5k-ptj { margin-top: 8px; padding: 8px 11px; border-radius: 10px; font-style: italic; background: rgba(36,71,122,.1);
     border: 1px dashed rgba(36,71,122,.45); color: #17335e; opacity: 0; transition: opacity .3s ease; }
   .s5k.tema-seberang .s5k-ptj { background: rgba(214,176,92,.1); border-color: rgba(214,176,92,.45); color: #f1d58e; }
@@ -30,8 +39,9 @@
   .s5k-ft button[disabled] { opacity: .4; cursor: default; }
   .s5k-ft button:active:not([disabled]) { transform: scale(.98); }
   .s5k-ft .hal { margin-right: auto; align-self: center; font-size: 12px; opacity: .6; }
-  .s5k-opts { display: grid; gap: 8px; margin-top: 10px; }
-  .s5k-opts button { text-align: left; padding: 10px 12px; border-radius: 12px; font: 400 15px/1.4 Georgia, serif; cursor: pointer;
+  .s5k-opts { display: grid; gap: 12px; margin-top: 12px; }
+  .s5k-opts button::before { content: '\203A'; position: absolute; left: 12px; top: 8px; font-weight: 700; font-size: 18px; line-height: 1.2; color: #b98a2e; }   /* jawabanmu, bukan ucapan tokoh */
+  .s5k-opts button { position: relative; text-align: left; padding: 10px 12px 10px 30px; border-radius: 12px; font: 400 15px/1.4 Georgia, serif; cursor: pointer;
     background: rgba(255,255,255,.5); color: inherit; border: 1px solid rgba(120,90,50,.38); }
   .s5k.tema-seberang .s5k-opts button { background: rgba(255,255,255,.05); border-color: rgba(214,176,92,.4); }
   @media (prefers-reduced-motion: reduce) { .s5k, .s5k-bd, .s5k-ptj { transition: none; } .s5k { transform: none; } }
@@ -56,6 +66,7 @@
  *   S5Kartu.tutup()       -> fade-out 0,25 dtk
  *   S5Kartu.aktif()       -> id kartu yang terbuka / null
  *
+ * Isi halaman: situasi ditulis <p><i>...</i></p>, ucapan <p>"..."</p>. gaya() membedakan keduanya (teks miring redup dan balon ucapan).
  * Aturan: kartu tidak pernah ditutup oleh waktu atau sinematik; tidak ada auto-lanjut;
  * kartu S5 selalu paling atas, kartu berikutnya mengantre.
  * ===================================================================== */
@@ -81,6 +92,29 @@ var S5Kartu = (function () {
     return c || document.body;
   }
 
+  // Pisahkan situasi dari ucapan. Paragraf berisi kutipan = ucapan; paragraf yang seluruhnya miring = situasi.
+  // Kalimat miring utuh di dalam paragraf ucapan ("..." <i>Ia menoleh.</i>) ikut dipisah; keterangan pendek (<i>katanya.</i>) tetap menempel.
+  function gaya(html) {
+    html = String(html == null ? '' : html);
+    function teks(h) { return h.replace(/<[^>]+>/g, '').replace(/&quot;|&ldquo;|&rdquo;|[\u201c\u201d]/g, '"').replace(/&hellip;/g, '\u2026').trim(); }
+    function kutip(h) { return teks(h).split('"').length - 1; }
+    var keluar = '', buka = '';
+    function taruh(jenis, h) { if (buka !== jenis) { keluar += (buka ? '</div>' : '') + (jenis ? '<div class="' + jenis + '">' : ''); buka = jenis; } keluar += h; }
+    html.split(/(<p>[\s\S]*?<\/p>)/).forEach(function (blok) {
+      var m = blok.match(/^<p>([\s\S]*)<\/p>$/); if (!m) { if (blok.trim()) taruh('', blok); return; }
+      var bagian = [], n = 0;
+      m[1].split(/(<i>[\s\S]*?<\/i>)/).forEach(function (x) {
+        if (!x) return; var t = teks(x), akhir = bagian[bagian.length - 1], j;
+        if (!t && akhir) { akhir.h += x; return; }
+        j = /^<i>/.test(x) && n % 2 === 0 && /^[A-Z\u00c0-\u00dd]/.test(t) && /[.!?:\u2026]$/.test(t) ? 'sit' : 'ucap'; if (j === 'ucap') n += kutip(x);
+        if (akhir && akhir.j === j) akhir.h += x; else bagian.push({ j: j, h: x });
+      });
+      if (!bagian.some(function (b) { return b.j === 'sit' || kutip(b.h); })) { taruh('', blok); return; }   // teks biasa: apa adanya
+      bagian.forEach(function (b) { taruh(b.j === 'ucap' && !kutip(b.h) ? 'sit' : b.j, '<p>' + b.h.trim() + '</p>'); });
+    });
+    return keluar + (buka ? '</div>' : '');
+  }
+
   // Ketik HTML tanpa memecah tag: tampilkan node teks bertahap (<= 1,2 dtk total)
   function ketik(el, html, done) {
     el.innerHTML = html;
@@ -88,10 +122,12 @@ var S5Kartu = (function () {
     var nodes = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), n, total = 0;
     while ((n = w.nextNode())) { nodes.push({ n: n, t: n.nodeValue }); total += n.nodeValue.length; n.nodeValue = ''; }
     if (!total) { done(); return function () { }; }
-    var shown = 0, selesai = false, iv;
+    var shown = 0, selesai = false, iv, blok = [].slice.call(el.querySelectorAll('.sit, .ucap'));
+    blok.forEach(function (b) { b.classList.add('kosong'); });
     function render(k) {
       var sisa = k;
       nodes.forEach(function (x) { var take = Math.max(0, Math.min(x.t.length, sisa)); x.n.nodeValue = x.t.slice(0, take); sisa -= take; });
+      blok.forEach(function (b) { b.classList.toggle('kosong', !b.textContent.trim()); });
     }
     function full() { if (selesai) return; selesai = true; clearInterval(iv); render(total); done(); }
     var per = Math.max(1, Math.ceil(total / (T_KETIK_MAKS / 16)));
@@ -163,7 +199,7 @@ var S5Kartu = (function () {
     function tampil() {
       lbl.textContent = hal.length > 1 ? (i + 1) + '/' + hal.length : '';
       bersihTombol();
-      penuh = ketik(bd, hal[i], function () {
+      penuh = ketik(bd, gaya(hal[i]), function () {
         penuh = null;
         if (i < hal.length - 1) tombol('Lanjut', 'utama', function () {
           bd.classList.add('fade');
@@ -238,7 +274,7 @@ var S5Kartu = (function () {
   }
 
   return {
-    buka: buka, ganti: ganti, tutup: tutup, menitLabel: menitLabel,
+    buka: buka, ganti: ganti, gaya: gaya, tutup: tutup, menitLabel: menitLabel,
     aktif: function () { return cur ? cur.o.id || '' : null; },
     lupa: function (id) { delete dibaca[id]; simpan(); }
   };
