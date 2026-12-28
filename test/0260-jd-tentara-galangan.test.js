@@ -29,6 +29,12 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   }
   await di(GM, 'sunda_empire');
 
+  // 0261: menyala sendiri, tanpa pengumuman, dan panel GM serta tentara lolos dari pagar seberang titian
+  assert((await q1(`select value from game.config where key = 'JdTentaraOn'`)).value === '1', 'bawaan menyala');
+  const izin = async (f) => (await q1('select game.s5_rpc_izin($1) i', [f])).i;
+  assert(await izin('api_gmjd') && await izin('api_jdtentara') && !(await izin('api_jd')), 'pagar seberang');
+  await cfg('JdTentaraOn', '0');
+
   // tertutup: pemain biasa tak melihat apa pun, GM melihat pratinjau, tak seorang pun bisa merekrut
   assert((await tg(A, 'status')).tampil === false, 'tertutup');
   const pr = await tg(GM, 'status');
@@ -38,8 +44,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
 
   let g = await tg(GM, 'on', '1');
   assert(g.on && g.maks === 1 && g.daftar.length === 8 && g.daftar.every((d) => !d.dipakai), 'delapan tentara menunggu');
-  await tg(GM, 'on', '0'); await tg(GM, 'on', '1');
-  assert(Number((await q1(`select count(*) n from game.mp_chat where channel = 'g' and msg ->> 'tx' like '%Siapa cepat%'`)).n) === 1, 'diumumkan sekali');
+  assert(Number((await q1(`select count(*) n from game.mp_chat where channel = 'g' and msg ->> 'tx' ilike '%tukang galangan%'`)).n) === 0, 'tanpa pengumuman');
 
   // bekal kurang: ditolak, tukang tetap tersedia
   await bekal(A, 499, 150);
@@ -86,5 +91,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(Number(s.h) === 0 && s.n !== null && await kontrib(B) === 1000, 'runtuh tepat');
   await di(B, 'toogood');
   assert((await tg(B, 'status')).tampil === false, 'sesudah runtuh tak ada tawaran');
+  g = await tg(GM, 'gm');
+  assert(g.usai === true && g.on === false, 'menutup sendiri sesudah dinding runtuh: ' + JSON.stringify([g.usai, g.on]));
   console.log('OK 0260 tentara galangan');
 })().catch((e) => { console.error(e); process.exit(1); });
