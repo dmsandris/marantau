@@ -38,7 +38,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // 1. Config bawaan dan kolom dasar
   // =========================================================================
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
-  for (const [k, v] of [['JdGerbangJam', '20:00'], ['JdGerbangTunggu', '30'], ['JdGerbangBuka', '150'], ['JdTarikPerOrang', '25'], ['JdTarikMaks', '6'], ['JdTarikJedaMs', '800'], ['JdColHp', '800855']]) {
+  for (const [k, v] of [['JdGerbangJam', '20:00'], ['JdGerbangTunggu', '30'], ['JdGerbangBuka', '150'], ['JdTarikPerOrang', '25'], ['JdTarikMaks', '6'], ['JdTarikJedaMs', '800'], ['JdColHp', '800855'], ['JdColDef', '0.5']]) {
     assert(await c(k) === v, k + ' bawaan');
   }
   let g = await glob();
@@ -123,14 +123,14 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(JSON.stringify(r).indexOf('100000') < 0 && JSON.stringify(r).indexOf('800855') < 0 && !('maks' in r.arena), 'arena tanpa angka HP Colosseum');
   const SA = r.sesi; const dmgku = r.arena.dmg;
   await H.expectError(() => A.call('api_jd', ['serbu_mulai', 'col']), /masih dalam serbuan/);
-  const kali = 0.22;
+  const kali = 0.22 / 0.5;   // JdDmgKali dibagi pertahanan dinding JdColDef (0259)
   const capRaw = (row) => { const el = Math.min((Number(row.akhir_ms) - Number(row.mulai_ms)) / 1000, Math.max(0, (Number(row.kena_ms) - Number(row.mulai_ms)) / 1000) + 1.5); return dmgku * 2 / 2.6 * 1.35 * el + dmgku * 2.2; };
   r = await A.call('api_jd', ['serbu_hit', SA, { h: 1e9 }]);
   assert(r.selesai === false && typeof r.col === 'number' && r.col <= 100, 'laporan 1: lanjut');
   let row = await serbuRow(SA);
   const cap1 = capRaw(row);
   assert(Math.abs(row.r - cap1) < 1e-6, 'raw = pagar DPS (' + row.r + ' vs ' + cap1 + ')');
-  assert(Number.isInteger(row.d) && Math.abs(row.d - Math.round(cap1 * kali)) <= 1, 'damage efektif BULAT = raw x JdDmgKali (' + row.d + ')');
+  assert(Number.isInteger(row.d) && Math.abs(row.d - Math.round(cap1 * kali)) <= 1, 'damage efektif BULAT = raw x JdDmgKali / JdColDef (' + row.d + ')');
   g = await glob();
   assert(g.maks - g.hp === row.d && (await kontrib(A)) === row.d, 'HP Colosseum berkurang tepat sebesar damage efektif; kontribusi pribadi sama');
   const d1 = row.d;
