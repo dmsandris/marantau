@@ -95,6 +95,14 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   ok(await saldo() === 3000, 'tidak dikembalikan dua kali');
   await H.sql(`update game.players set keping = 16000 where player_id = $1`, [P.id]);
 
+  // 0261: sekali jalan membuka Maung saja; GM yang menutup lagi tidak tertimpa
+  ok(!(await maung(P)), '0261 yang diulang tidak menimpa gerbang yang ditutup GM');
+  await H.sql(`delete from game.config where key = 'RupaMaungDibuka'`);
+  await run('0261-buka-maung.sql');
+  ok((await maung(P)) && (await terlihat(P)).length === 0, '0261 membuka Maung untuk semua, Drakula tetap tertutup');
+  ok(await beli(P, 'penghuni_maung') === null, 'pemain biasa bisa membeli Maung');
+  await H.sql(`update game.players set keping = 16000 where player_id = $1`, [P.id]);
+
   await H.sql(`update game.config set value = '1' where key in ('RupaMaungOpen', 'RupaDrakulaOpen', 'RupaKelinciOpen', 'RupaNinjaOpen')`);
   ok((await maung(P)) && (await terlihat(P)).length === 9 && await setTampil(P), 'sesudah dibuka semua melihat');
   ok(await beli(P, ids[0]) === null, 'sesudah dibuka bisa dibeli');

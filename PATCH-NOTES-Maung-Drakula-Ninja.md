@@ -22,3 +22,6 @@ Semua barang baru hanya terlihat oleh penguji (`FiturPenguji`) sampai dibuka lew
 - Tuan Bangsawan Malam dan Penjaga Ninja Bulan tidak dijual lagi dan dilepas dari kapal serta lemari. Catatan kepemilikan tidak dihapus. Keping yang sudah dibayar dikembalikan otomatis, sekali saja (abuy: 1.800).
 
 Semua desain orisinal. Gambar 3D: `tools/render-rupa-dek.py` (`web/gambar/dek/`) dan `tools/render-drakula.py` (`web/gambar/drakula/`), baru diunduh bila dipakai.
+
+## 28 Des 2026: Maung dibuka
+- Penghuni Maung Biru (2.500 keping) terlihat dan bisa dibeli semua kapten (migrasi 0261, sekali jalan). Kelinci Pesulap, Set Drakula, dan Set Ninja Bulan masih khusus penguji.
