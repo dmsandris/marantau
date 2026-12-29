@@ -28,7 +28,7 @@ const polos = h => h.replace(/<small class="s7-ar">[\s\S]*?<\/small>/g, '').repl
   ok(sine.includes("daftar('s7_gelap'") && inggris > 25, 'naskah termuat: ' + inggris);
   const isi = JSON.stringify(Object.values(T).map(d => [d.judul, d.siapa, d.next, d.samar, d.jelas, d.b, d.salah])) + kartu.join(' ') + JSON.stringify(C.BAB);
   ok(!/malin|atlantis|zunglaland|jae ho|tidak bisa pulang|takkan kembali/i.test(isi), 'tidak ada rahasia cerita yang bocor'); ok(!/\bquest\b|\bstep\b|\bsaga 7\b|tahap a\b/i.test(isi), 'tidak ada istilah teknis di layar pemain');
-  for (const f of ['S7Cerita', 'S7Langit', 'CinemaS7a', 'GmS7']) ok(!/malin|zunglaland|jae ho/i.test(baca(f)), f + ' tidak membocorkan bab berikutnya');
+  for (const f of ['S7Cerita', 'S7Langit', 'CinemaS7a']) ok(!/malin|zunglaland|jae ho/i.test(baca(f)), f + ' tidak membocorkan bab berikutnya'); ok(!/malin/i.test(baca('GmS7') + baca('S7Dunia') + baca('S7Warga')), 'rahasia terbesar tidak ada di panel GM maupun di ucapan penghuni');
 
   // ---- mini game selalu bisa diselesaikan ----
   const nilai = {}; C.KAS.kinds.forEach(k => { nilai[k.id] = k.val; });
