@@ -25,6 +25,7 @@ const JAWAB = {
   async function kisah(nama, akhir) {   // akhir: ambil pilihan bebas terakhir (true) atau pertama (false)
     const P = await H.user('s6e2e_' + nama.toLowerCase()); await P.call('api_createCharacter', ['Kapten ' + nama, 'merchant']); const satu = async (q, a) => (await H.sql(q, a || [P.id]))[0];
     await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 's5', 70, '{"tamat":true,"s70":1}') on conflict (player_id, quest_id) do update set step = 70, data = excluded.data`, [P.id]);
+    for (const [n, c] of [[1, 'sowtour'], [2, 'bjorneo']]) { await H.sql(`select game.s5_pindah($1, 'mare', $2)`, [P.id, c]); await P.call('api_s6', ['prolog', n]); }
     await H.sql(`select game.s5_pindah($1, 'seberang', 's5_p1')`, [P.id]); const g0 = Number((await satu(`select gold g from game.players where player_id = $1`)).g);
     const loc = () => satu(`select city_id c, destination_city_id d, pending_encounter e from game.player_location where player_id = $1`), lihat = async () => (await P.call('api_s6', ['status'])).s6, jejak = [];
     const ubah = (o) => H.sql(`update game.player_location set pending_encounter = pending_encounter || $2::jsonb where player_id = $1`, [P.id, JSON.stringify(o)]);
