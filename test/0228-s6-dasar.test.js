@@ -25,10 +25,10 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   for (const b of [null, [1, 2], [1, 2, 8], [1, 2, -1], [1, 2, 1.5], [1, 2, '3'], [1, 2, 3, 4]]) await tolak(G.call('api_s6', ['putar', 'timur', b]), JSON.stringify(b));
   ok((await G.call('api_s6', ['tabung', 'timur'])).jeda === 0, 'masukan tidak sah: tanpa jeda');
 
-  // satu kali salah = jeda 10 menit; jawaban benar pun ditolak selama jeda; hanya tabung itu yang terkunci
+  // satu kali salah = jeda 8 menit (0263); jawaban benar pun ditolak selama jeda; hanya tabung itu yang terkunci
   let j = await jawab(G.id, 'timur'); const salah = [(j[0] + 1) % 8, j[1], j[2]];
   v = await G.call('api_s6', ['putar', 'timur', salah]);
-  ok(v.benar === false && v.jeda > 590 && v.jeda <= 600, 'jeda 10 menit sesudah sekali gagal: ' + v.jeda);
+  ok(v.benar === false && v.jeda > 470 && v.jeda <= 480, 'jeda 8 menit sesudah sekali gagal: ' + v.jeda);
   ok(!/jawab|cocok/.test(JSON.stringify(v)), 'gagal tidak memberi tahu apa yang benar');
   v = await G.call('api_s6', ['putar', 'timur', j]);
   ok(v.benar === false && v.ditolak === true && v.terbuka === false, 'selama jeda tidak dinilai');

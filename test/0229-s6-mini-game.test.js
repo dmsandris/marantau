@@ -56,13 +56,13 @@ function selesaiPesta(P) {   // pemain rajin: tungku selalu menyala, sajikan beg
     const v = (await H.sql(`select game.mg_${k}_judge($1::jsonb, $2::jsonb, 60000) v`, [JSON.stringify(q), JSON.stringify(menang[k](q))]))[0].v; ok(v.won, 'bantuan ' + as + ' ' + k);
   }
 
-  // gagal = jeda 10 menit, hanya permainan itu
+  // gagal = jeda 8 menit (0263), hanya permainan itu
   const kalah = { tupai: p => ({ ulang: [p.seq.slice(0, p.ronde[0]).map(x => (x + 1) % 6)] }), batu: () => ({ taruh: [[0, 1]] }), tali: () => ({ jalur: [] }), kadet: p => ({ lempar: p.sasaran.map(() => null) }), pesta: () => ({ aksi: [] }) };
   for (const k of Object.keys(kalah)) {
     const pre = k === 'tupai' ? 'deret' : 'biasa', r = await main(k, pre, kalah[k]);
-    ok(r.h.status === 'lost' && r.h.efek.jeda > 590 && r.h.efek.jeda <= 600, k + ' gagal kena jeda');
-    ok(/10 menit lagi/.test(await tolak(G.call('api_mg_start', [k, 'trial', pre, '']), k + ' saat jeda')), 'pesan jeda ' + k);
-    ok((await G.call('api_s6', ['mg_jeda', k, pre])).jeda > 590, 'sisa jeda terbaca');
+    ok(r.h.status === 'lost' && r.h.efek.jeda > 470 && r.h.efek.jeda <= 480, k + ' gagal kena jeda');
+    ok(/8 menit lagi/.test(await tolak(G.call('api_mg_start', [k, 'trial', pre, '']), k + ' saat jeda')), 'pesan jeda ' + k);
+    ok((await G.call('api_s6', ['mg_jeda', k, pre])).jeda > 470, 'sisa jeda terbaca');
   }
   ok((await main('tupai', 'deret_sulit', menang.tupai)).h.status === 'won', 'preset lain tidak ikut terkunci');
   await lewat();
@@ -87,7 +87,7 @@ function selesaiPesta(P) {   // pemain rajin: tungku selalu menyala, sajikan beg
   const kata = (await H.sql(`select kata from game.s6_sumur where player_id = $1`, [G.id]))[0].kata; ok(/^[A-Z]{5}$/.test(kata), 'kata lima huruf');
   await tolak(G.call('api_s6', ['sumur_tebak', 'uji', 'ABC']), 'bukan lima huruf');
   for (let i = 0; i < 6; i++) { v = await G.call('api_s6', ['sumur_tebak', 'uji', 'QQQQQ']); ok(!JSON.stringify(v).includes(kata), 'kata tidak bocor'); }
-  ok(v.gagal && v.jeda > 590, 'enam salah = jeda'); v = await G.call('api_s6', ['sumur_tebak', 'uji', kata]); ok(!v.benar && !v.selesai, 'selama jeda tidak dinilai');
+  ok(v.gagal && v.jeda > 470, 'enam salah = jeda'); v = await G.call('api_s6', ['sumur_tebak', 'uji', kata]); ok(!v.benar && !v.selesai, 'selama jeda tidak dinilai');
   await lewat(); v = await G.call('api_s6', ['sumur_tebak', 'uji', kata.toLowerCase()]); ok(v.benar && v.kata === kata, 'tebakan benar');
   ok((await H.sql(`select count(*)::int n from unnest(game.s6_sumur_bank()) k where length(k) = 5`))[0].n >= 40, 'bank kata cukup');
   ok((await G.call('api_s6', ['gm_status'])).gm.gerbang.a === '0', 'api_s6 lama tetap jalan');

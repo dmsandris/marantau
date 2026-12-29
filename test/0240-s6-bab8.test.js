@@ -16,7 +16,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 54: ketiga petunjuk selatan, urut cincin; kode tabungnya tidak ikut dikirim
   let v = await lihat(); ok(v.d.n === 54 && v.sita && JSON.stringify(v.sisip) === JSON.stringify([await lambang(2), await lambang(5), await lambang(7)]), 'tiga petunjuk sesuai urutan cincin'); ok(!JSON.stringify(v).includes('selatan'), 'tanpa kode tabung');
-  await tolak(P.call('api_s6', ['maju', 54, 'x']), 'muatan belum beres'); v = await P.call('api_s6', ['gagal', 54]); ok(v.s6.jeda > 590, 'gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 54, 'ok']);
+  await tolak(P.call('api_s6', ['maju', 54, 'x']), 'muatan belum beres'); v = await P.call('api_s6', ['gagal', 54]); ok(v.s6.jeda > 470, 'gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 54, 'ok']);
 
   // 55: Palung
   await tolak(P.call('api_s6', ['maju', 55, 'ok']), 'masih di Kabutheim'); await pindah('s5_t3'); v = await P.call('api_s6', ['maju', 55, 'ok']); ok(v.s6.d.n === 56 && v.s6.d.c === 's5_p6' && v.s6.sisip === null, 'langkah 56 tanpa petunjuk');
