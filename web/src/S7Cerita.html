@@ -22,7 +22,7 @@
  *     next = petunjuk; lanjut = langkah berikutnya di tempat yang sama; samar/jelas = petunjuk langkah yang dicari sendiri.
  *   Kalimat Inggris Teplon Mask ditulis E('english', 'terjemahan'). {nama} = nama kapten.
  *   Kartu terbuka sendiri saat tiba, kecuali langkah 1 (di dalam lapau) dan langkah cari (saat bangunan yang benar dibuka).
- *   aPilih = babak penutup menurut jawaban; g juga bisa { tahan } (MTTahan), { pintu } (S7Pintu), atau { mg: 'dengar' }; arah = penunjuk dari penghuni yang salah alamat.
+ *   aPilih = babak penutup menurut jawaban; g juga bisa { tahan } (MTTahan), { pintu } (S7Pintu), { wahana } (S7Wahana), { khusus: fungsi(n, alat) }, atau { mg: 'dengar' }; arah = penunjuk dari penghuni yang salah alamat.
  *   Bab berikutnya mendaftar lewat S7Cerita.tambah({ bab, langkah, tokoh, benda }).
  * ===================================================================== */
 var S7Cerita = (function () {
@@ -287,7 +287,7 @@ var S7Cerita = (function () {
   function babak(id, list, akhir, n) {
     var i = 0, tema = (T[n] || {}).tema; (function maju() {
       var b = list[i], ujung = i === list.length - 1, w = wadah(n), k; if (!w) return; if (window.S5Kartu.aktif()) S5Kartu.tutup(null, true);
-      var o = { id: id + '-' + i, host: w, tokoh: tokoh(b[0]), halaman: b[1].map(isi), tutup: true }; if (tema) o.tema = tema; function terus() { i++; if (b[3] && !sudah('bab' + b[3])) kartuBab(b[3], maju); else maju(); }
+      var o = { id: id + '-' + i, host: w, tokoh: b[4] ? Object.assign({}, tokoh(b[0]), { gelar: b[4] }) : tokoh(b[0]), halaman: b[1].map(isi), tutup: true }; if (tema) o.tema = tema; function terus() { i++; if (b[3] && !sudah('bab' + b[3])) kartuBab(b[3], maju); else maju(); }
       if (ujung) for (k in akhir) o[k] = akhir[k]; else if (b[2] && b[2].length > 1) o.pilihan = b[2].map(function (l) { return { label: teks(isi(l)), fn: terus }; }); else o.aksi = { label: b[2] ? teks(isi(b[2][0])) : 'Lanjut', fn: terus };
       S5Kartu.buka(o);
     })();
@@ -323,6 +323,8 @@ var S7Cerita = (function () {
     if (g.tahan) {   // satu tombol yang ditahan; tidak bisa gagal
       A.close(); A.setSibuk(true); MTTahan.main(g.tahan, function (r) { A.setSibuk(false); if (r && r.win) maju(n); else { baris(); segarkan(); } }); return;
     }
+    if (g.khusus) { g.khusus(n, { maju: maju, jalankan: jalankan, call: call, babak: babak, st: st, A: A }); return; }
+    if (g.wahana) { A.close(); A.setSibuk(true); S7Wahana.main(g.wahana, g.opts || {}, function (r) { A.setSibuk(false); if (r && r.selesai) maju(n); else jalankan(n, true); }); return; }
     if (g.pintu) { A.close(); A.setSibuk(true); S7Pintu.main(g.pintu, function (r) { A.setSibuk(false); if (r && r.selesai) maju(n); else jalankan(n, true); }); return; }
     if (g.mg === 'dengar') {   // dinilai server
       A.close(); A.setSibuk(true); MTGames9.main({ ctx: 'quest', preset: g.preset, step: 700 + n, kicker: teks(g.kicker), title: teks(g.title) }, function (r) {
@@ -360,7 +362,7 @@ var S7Cerita = (function () {
     function penutup() {
       if (d.langsung) { if (d.tutupKartu) { A.close(); toast(cari(n + 1) ? petunjuk(n + 1) : d.next); setTimeout(function () { baris(); segarkan(); }, 60); } else jalankan(n + 1); return; }   // ceritanya menyambung tanpa jeda
       if (!d.sesudah) { babak('s7-a' + n, balas, akhir(), n); return; }
-      babak('s7-a' + n, balas, { aksi: { label: 'Lanjut', fn: function () { A.cine(Object.assign({}, d.sesudah, { sekali: false }), function () { A.close(); var v = st(); if (v && v.d && v.d.n === n + 1) jalankan(n + 1); else segarkan(); }); } }, tutup: false }, n);
+      babak('s7-a' + n, balas, { aksi: { label: 'Lanjut', fn: function () { A.cine(Object.assign({}, d.sesudah, { sekali: false }), function () { if (d.z) { babak('s7-z' + n, d.z, akhir(), n); return; } A.close(); var v = st(); if (v && v.d && v.d.n === n + 1) jalankan(n + 1); else segarkan(); }); } }, tutup: false }, n);
     }
     if (d.post) A.cine(Object.assign({}, d.post, { sekali: false }), penutup); else penutup();
   }
@@ -455,6 +457,6 @@ var S7Cerita = (function () {
   }
 
   function tambah(o) { var k; for (k in (o.bab || {})) BAB[k] = o.bab[k]; for (k in (o.langkah || {})) T[k] = o.langkah[k]; for (k in (o.tokoh || {})) ASLI[k] = o.tokoh[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); }); }
-  return { T: T, BAB: BAB, GOSIP: GOSIP, RAK: RAK, KAS: KAS, KATALOG: KATALOG, aktif: aktif, jalankan: jalankan, jejak: jejak, baris: baris, sapaan: sapaan, arah: arah, sudah: sudah, tokoh: tokoh, tambah: tambah, E: E, S: S, K: K, H: H, lupa: function () { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s7x_/.test(k)) localStorage.removeItem(k); }); } catch (e) { } tiba = terbuka = ''; }, main: function (n) { var g = T[n].g; if (!g) return; if (g.tahan) MTTahan.main(g.tahan, function () { }); else if (g.pintu) S7Pintu.main(g.pintu, function () { }); else if (g.mg === 'dengar') MTGames9.main({ ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else if (g.mg) MTS6.main({ jenis: g.mg, ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, T[n], function () { }); } };
+  return { T: T, BAB: BAB, GOSIP: GOSIP, RAK: RAK, KAS: KAS, KATALOG: KATALOG, aktif: aktif, jalankan: jalankan, jejak: jejak, baris: baris, alat: A, sapaan: sapaan, arah: arah, sudah: sudah, tokoh: tokoh, tambah: tambah, E: E, S: S, K: K, H: H, lupa: function () { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s7x_/.test(k)) localStorage.removeItem(k); }); } catch (e) { } tiba = terbuka = ''; }, main: function (n) { var g = T[n].g; if (!g) return; if (g.tahan) MTTahan.main(g.tahan, function () { }); else if (g.pintu) S7Pintu.main(g.pintu, function () { }); else if (g.wahana) S7Wahana.main(g.wahana, g.opts || {}, function () { }); else if (g.khusus) return; else if (g.mg === 'dengar') MTGames9.main({ ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else if (g.mg) MTS6.main({ jenis: g.mg, ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, T[n], function () { }); } };
 })();
 </script>
