@@ -6,6 +6,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   const P = await H.user('s6_cari'); await P.call('api_createCharacter', ['Kapten Cari', 'merchant']); const G = await H.user('s6_gmcari'); await G.call('api_createCharacter', ['Kapten GM', 'merchant']);
   for (const [k, v] of [['S5aOpen', '1'], ['S5bOpen', '1'], ['S5cOpen', '1'], ['FiturPenguji', ''], ['S6aOpen', '1'], ['S6bOpen', '1'], ['S5MonsterChance', '0'], ['S6JedaHari', '0'], ['GmUsernames', 's6_gmcari']]) await set(k, v);
   for (const u of [P, G]) await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 's5', 70, '{"tamat":true,"s70":1}') on conflict (player_id, quest_id) do update set step = 70, data = excluded.data`, [u.id]);
+  for (const u of [P, G]) await H.sql(`insert into game.player_quests(player_id, quest_id, step) values ($1, 's6p', 2) on conflict (player_id, quest_id) do nothing`, [u.id]);   // prolognya diuji di 0264
   const pindah = (c) => H.sql(`select game.s5_pindah($1, 'seberang', $2)`, [P.id, c]), lihat = async () => (await P.call('api_s6', ['status'])).s6, langkah = (n) => H.sql(`update game.player_quests set step = $2 where player_id = $1 and quest_id = 's6'`, [P.id, n - 1]);
   ok((await H.sql(`select game.cfg('CariSendiri') v`))[0].v === '1', 'bawaan nyala');
 

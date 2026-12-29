@@ -14,7 +14,8 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   const lewat = () => H.sql(`delete from game.s6_jeda`);
   const st = async u => (await u.call('api_s6', ['status'])).s6;
 
-  // syarat masuk
+  // syarat masuk (prolognya diuji di 0264)
+  for (const u of [P, B]) await H.sql(`insert into game.player_quests(player_id, quest_id, step) values ($1, 's6p', 2) on conflict (player_id, quest_id) do nothing`, [u.id]);
   await tamat(P, 10); await pindah(P, 's5_p6');
   await tolak(P.call('api_s6', ['status']), 'gerbang tertutup');
   await H.sql(`select game.cfg_set('S6aOpen', '1')`);
