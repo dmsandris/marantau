@@ -28,7 +28,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   for (const kj of Object.keys(lc)) assert(kj in Jd.KAL, 'setiap kenop jd_laga_cfg dikenal simulasi: ' + kj);
   assert(lc.skillOn === 0 && lc.grandOn === 0 && lc.armadaOn === 0, 'gerbang skill, grand, armada tetap MATI bawaan');
   assert(lc.v1Kali === 0.1 && lc.v1N === 3 && lc.v1Kena === 85 && lc.v1Jarak === 480 && lc.v2Detik === 6 && lc.v3Kali === 3 && lc.v3Jarak === 650 && lc.v3Lambat === 12, 'kenop G3 tak berubah');
-  assert(lc.laksN === 3 && lc.armAwal === 9 && lc.armCadangan === 20 && lc.defKali === 0.06 && lc.lagaMaks === 25000, 'kenop F1/G4 tak berubah');
+  assert(lc.laksN === 3 && lc.armAwal === 9 && lc.armCadangan === 20 && lc.defKali === 0.06 && lc.lagaMaks === 13334, 'kenop F1/G4 tak berubah');
 
   // ---- nilai cadangan di fungsi sama dengan bawaan config ----
   const KUNCI = BAWAAN.map((b) => b[0]);

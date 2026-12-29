@@ -1,0 +1,68 @@
+<!-- Hitung mundur Tarik Gerbang (0262): kartu kecil zafachmie di bawah HUD untuk SEMUA kapten, sejak dinding runtuh
+     sampai gerbang terbuka. Data: state.jd.gerbang; sesudah jamnya lewat, keadaan ditanyakan lagi tiap 10 dtk. -->
+<style>
+  #jdHitung { position: absolute; left: 50%; transform: translateX(-50%); z-index: 30; box-sizing: border-box;
+    width: min(360px, calc(100% - 2 * var(--ui-gap, 12px))); display: flex; align-items: center; gap: var(--ui-gap, 12px);
+    padding: 10px var(--ui-gap, 12px); border-radius: 14px; background: rgba(22,15,8,.92); color: #f6e7c4;
+    border: 1px solid rgba(211,163,66,.6); box-shadow: 0 10px 24px rgba(0,0,0,.45); font-size: 12.5px; line-height: 1.35; }
+  #jdHitung[hidden] { display: none; }
+  #jdHitung .jh-w { flex: 0 0 44px; height: 44px; border-radius: 50%; overflow: hidden; }
+  #jdHitung .jh-w svg { width: 100%; height: 100%; display: block; }
+  #jdHitung .jh-t { flex: 1; min-width: 0; }
+  #jdHitung .jh-n { font-weight: 700; color: #ffd98a; }
+  #jdHitung .jh-n small { font-weight: 400; opacity: .75; }
+  #jdHitung .jh-j { flex: 0 0 auto; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
+<script>
+(function () {
+  'use strict';
+  var el = null, skew = 0, lihat = 0, tanyaAt = 0;
+  function sj() { return (window.state && state.jd) || null; }
+  function sekarang() { return Date.now() + skew; }
+  function jam(ms) { var d = new Date(Number(ms) + 7 * 3600000); return ('0' + d.getUTCHours()).slice(-2) + '.' + ('0' + d.getUTCMinutes()).slice(-2); }
+  function mundur(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + s % 60).slice(-2);
+  }
+  function buat() {
+    if (el && el.isConnected) return el;
+    var induk = document.getElementById('mainArea'); if (!induk) return null;
+    el = document.createElement('div'); el.id = 'jdHitung'; el.hidden = true;
+    var ap = null, muka = '';
+    try { ap = MTFace.npc('zafachmie-toogood', 'kapten', 0); ap.age = 0.5; ap.head = 'kapten'; ap.outfit = 'mantel'; muka = MTFace.svg(ap, { bgColors: ['#3a2a1a', '#140e08'] }); } catch (e) { }
+    el.innerHTML = '<div class="jh-w">' + muka + '</div><div class="jh-t"><div class="jh-n">zafachmie <small>· Balai Gubernur TooGood</small></div><div class="jh-k"></div></div><div class="jh-j"></div>';
+    induk.appendChild(el);
+    return el;
+  }
+  // gerbang dibuka server secara malas: sesudah jamnya lewat, tanyakan lagi supaya kartu tidak tertinggal
+  function tanya() {
+    if (Date.now() - tanyaAt < 10000 || document.hidden) return;
+    tanyaAt = Date.now();
+    google.script.run.withSuccessHandler(function (r) {
+      var s = sj(); if (!s || !r) return;
+      if (r.now) skew = Number(r.now) - Date.now();
+      if (r.gerbang) s.gerbang = r.gerbang;
+    }).withFailureHandler(function () { }).api_jd('status');
+  }
+  function gambar() {
+    var s = sj(), g = s && s.gerbang;
+    if (s && s.now && s.now !== lihat) { lihat = s.now; skew = Number(s.now) - Date.now(); }   // jam server, bukan jam HP
+    if (!g || g.selesai || !g.jadwal || s.fase === 'selesai' || s.fase === 'off') { if (el) el.hidden = true; return; }
+    var k = buat(); if (!k) return;
+    var sisa = Number(g.mulai || g.jadwal) - sekarang(), buka = sisa <= 0 && sekarang() < Number(g.akhir || Number(g.jadwal) + 150000);
+    var lapor = !!(s.q && s.q.peserta && s.q.step >= 8);
+    var kata = buka ? (lapor ? 'Sekarang, Kapten! Tarik bersama-sama!' : 'Gerbang sedang ditarik, Kapten.')
+      : sisa > 0 ? 'Kita tarik gerbang bersama pukul ' + jam(g.mulai || g.jadwal) + ' WIB.' + (lapor ? '' : ' Lapor dulu padaku di TooGood.')
+      : 'Menunggu kabar dari gerbang…';
+    var t = k.querySelector('.jh-k'); if (t.textContent !== kata) t.textContent = kata;
+    k.querySelector('.jh-j').textContent = sisa > 0 ? mundur(sisa) : '';
+    var hud = document.getElementById('hudTop'), induk = k.parentNode;
+    var atas = hud ? Math.max(0, hud.getBoundingClientRect().bottom - induk.getBoundingClientRect().top) : 0;
+    k.style.top = (atas + 12) + 'px';
+    k.hidden = false;
+    if (sisa <= 0) tanya();
+  }
+  if (typeof wrap_ === 'function') wrap_('applyFreshState_', function () { gambar(); });
+  setInterval(function () { try { gambar(); } catch (e) { } }, 1000);
+})();
+</script>

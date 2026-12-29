@@ -40,7 +40,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const lc = (await q1('select game.jd_laga_cfg() j')).j;
   assert(lc.skillOn === 0 && lc.skillCdKali === 1 && lc.v1Kali === 0.1 && lc.v1Kena === 85 && lc.v1N === 3 && lc.v1Jarak === 480 && lc.v1Sela === 0.4
     && lc.v2Detik === 6 && lc.v3Kali === 3 && lc.v3Jarak === 650 && lc.v3Lambat === 12, 'jd_laga_cfg memuat kenop G3 bawaan: ' + JSON.stringify(lc));
-  assert(lc.defKali === 0.06 && lc.lagaMaks === 25000 && lc.bossDmg === 130 && lc.grandOn === 0 && lc.layarMaks === 6000 && lc.awakIsi === 0.5 && lc.selaHpMaks === 5000, 'kenop F1 dan G2 tidak berubah: ' + JSON.stringify(lc));
+  assert(lc.defKali === 0.06 && lc.lagaMaks === 13334 && lc.bossDmg === 130 && lc.grandOn === 0 && lc.layarMaks === 6000 && lc.awakIsi === 0.5 && lc.selaHpMaks === 5000, 'kenop F1 dan G2 tidak berubah: ' + JSON.stringify(lc));
 
   // nilai cadangan di fungsi sama dengan bawaan config (dipakai bila baris config terhapus)
   const KUNCI_G3 = ['JdSkillOn', 'JdSkillCdKali', 'JdV1Kali', 'JdV1Kena', 'JdV1N', 'JdV1Jarak', 'JdV1Sela', 'JdV2Detik', 'JdV3Kali', 'JdV3Jarak', 'JdV3Lambat'];

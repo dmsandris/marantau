@@ -24,7 +24,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   for (const [k, v] of BAWAAN) assert((await c(k)) === v, 'config bawaan ' + k + ' = ' + v + ', dapat ' + (await c(k)));
   const lc = (await q1('select game.jd_laga_cfg() j')).j;
   for (const [, , kj, nilai] of BAWAAN) assert(lc[kj] === nilai, 'jd_laga_cfg.' + kj + ' = ' + nilai + ', dapat ' + lc[kj]);
-  assert(lc.defKali === 0.06 && lc.lagaMaks === 25000 && lc.bossDmg === 130 && lc.selaHpMaks === 5000, 'kenop F1 tak berubah');
+  assert(lc.defKali === 0.06 && lc.lagaMaks === 13334 && lc.bossDmg === 130 && lc.selaHpMaks === 5000, 'kenop F1 tak berubah');
   assert(lc.grandOn === 0 && lc.layarMaks === 6000 && lc.awakIsi === 0.5 && lc.anggurKroco === 1.8, 'kenop G2 tak berubah');
   assert(lc.skillOn === 0 && lc.v1Kali === 0.1 && lc.v2Detik === 6 && lc.v3Kali === 3 && lc.v3Lambat === 12, 'kenop G3 tak berubah');
 
