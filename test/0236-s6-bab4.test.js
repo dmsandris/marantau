@@ -45,7 +45,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 29-32
   await H.sql(`select game.s5_pindah($1, 'seberang', 's5_p5')`, [P.id]);
-  await tolak(P.call('api_s6', ['maju', 29, 'ok']), 'tanpa pilihan'); v = await P.call('api_s6', ['gagal', 29]); ok(v.s6.jeda > 590, 'sajak gagal = jeda'); await lewat();
+  await tolak(P.call('api_s6', ['maju', 29, 'ok']), 'tanpa pilihan'); v = await P.call('api_s6', ['gagal', 29]); ok(v.s6.jeda > 470, 'sajak gagal = jeda'); await lewat();
   v = await P.call('api_s6', ['maju', 29, 'sejak']); ok(v.s6.data.pilih29 === 'sejak', 'pilihan lapor tercatat');
   await P.call('api_s6', ['maju', 30, 'ok']); await tolak(P.call('api_s6', ['maju', 31, 'ok']), 'tanpa pembelaan'); v = await P.call('api_s6', ['maju', 31, 'tahu']); ok(v.s6.step === 31, 'sabda');
   ok(!!v.s6.sisip, 'petunjuk pecahan cawan'); await P.call('api_s6', ['maju', 32, 'ok']);

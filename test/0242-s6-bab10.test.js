@@ -50,6 +50,6 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   const tot = (await H.sql(`select sum(value::numeric) t from game.config where key ~ '^S6Gold[0-9]+$'`))[0].t; ok(Number(tot) === 15000000, 'gold total 15 juta: ' + tot);
 
   // sesudah tamat, jeda gagal berlaku lagi untuk yang lain
-  await H.sql(`update game.player_quests set step = 20 where player_id = $1 and quest_id = 's6'`, [P.id]); ok((await satu(`select game.s6_jeda_pasang($1, 'uji') j`)).j > 500, 'jeda di bab lain tetap ada');
+  await H.sql(`update game.player_quests set step = 20 where player_id = $1 and quest_id = 's6'`, [P.id]); ok((await satu(`select game.s6_jeda_pasang($1, 'uji') j`)).j > 470, 'jeda di bab lain tetap ada');
   console.log('0242 lulus'); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

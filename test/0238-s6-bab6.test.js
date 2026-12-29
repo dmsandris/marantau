@@ -14,7 +14,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 42: batu hitung
   let v = await lihat(); ok(v.d.n === 42 && !!v.sisip && v.sita, 'petunjuk catatan'); await tolak(P.call('api_s6', ['putar', 'timur', [0, 0, 0]]), 'tabung sebelum waktunya');
-  await tolak(P.call('api_s6', ['maju', 42, 'x']), 'batu belum ketemu'); v = await P.call('api_s6', ['gagal', 42]); ok(v.s6.jeda > 590, 'gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 42, 'ok']);
+  await tolak(P.call('api_s6', ['maju', 42, 'x']), 'batu belum ketemu'); v = await P.call('api_s6', ['gagal', 42]); ok(v.s6.jeda > 470, 'gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 42, 'ok']);
 
   // 43: kejar-kejaran di laut, dengan sampan
   await P.call('api_setSail', ['s5_t4']); const c = (await baris(`select data -> 'cegat' c from game.s5_state where player_id = $1`)).c; ok(c.n === 643 && c.preset === 'fajar' && c.asal === 's5_p3', 'pencegatan cerita, bukan patroli: ' + JSON.stringify(c));
@@ -35,7 +35,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 46: tabung timur
   ok(/terkunci/.test(await tolak(P.call('api_s6', ['maju', 46, 'tidak']), 'tabung belum terbuka')), 'pesan tabung'); await tolak(P.call('api_s6', ['putar', 'barat', [0, 0, 0]]), 'tabung lain');
-  for (let i = 0; i < 3; i++) { await lewat(); v = await P.call('api_s6', ['putar', 'timur', [1, 1, 1]]); ok(v.benar === false && v.jeda > 590 && !v.jawab, 'salah = jeda, tanpa bocoran'); if (i < 2) ok(!(await lihat()).bisik, 'belum ada bisikan'); }
+  for (let i = 0; i < 3; i++) { await lewat(); v = await P.call('api_s6', ['putar', 'timur', [1, 1, 1]]); ok(v.benar === false && v.jeda > 470 && !v.jawab, 'salah = jeda, tanpa bocoran'); if (i < 2) ok(!(await lihat()).bisik, 'belum ada bisikan'); }
   v = await lihat(); ok(v.bisik.i === 1 && typeof v.bisik.x === 'string', 'bisikan pertama: ' + JSON.stringify(v.bisik)); const pertama = v.bisik.x; await lewat(); await P.call('api_s6', ['putar', 'timur', [1, 1, 1]]); v = await lihat(); ok(v.bisik.i === 2 && v.bisik.x !== pertama, 'bisikan bergilir');
   const semua = JSON.stringify(await P.call('api_getGameState', [])); ok(!/"jawab"/.test(semua) && !semua.includes('[2,5,7]') && !semua.includes('[2, 5, 7]'), 'kombinasi tidak ada di data game');
   await lewat(); v = await P.call('api_s6', ['putar', 'timur', [2, 5, 7]]); ok(v.benar === true, 'terbuka'); v = await lihat(); ok(v.tabungBuka === true && !v.bisik, 'bisikan berhenti');

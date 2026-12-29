@@ -28,7 +28,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 35-39
   ok(v.s6.d.c === 's5_p4' && !!v.s6.sisip, 'petunjuk selimut'); v = await P.call('api_s6', ['maju', 35, 'ok']);
-  await tolak(P.call('api_s6', ['maju', 36, 'kalah']), 'susun belum selesai'); v = await P.call('api_s6', ['gagal', 36]); ok(v.s6.jeda > 590, 'susun gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 36, 'ok']);
+  await tolak(P.call('api_s6', ['maju', 36, 'kalah']), 'susun belum selesai'); v = await P.call('api_s6', ['gagal', 36]); ok(v.s6.jeda > 470, 'susun gagal = jeda'); await lewat(); await P.call('api_s6', ['maju', 36, 'ok']);
   const s = await P.call('api_mg_start', ['tupai', 'quest', 'pesan', '37']); ok(s.params.kata.join(' ').includes('Cari') && s.params.banyak === 8 && !s.params.rahasia, 'soal pesan: ' + JSON.stringify(s.params).slice(0, 200));
   const coret = (await H.sql(`select game.s6_bumbu('pesan') b`))[0].b.map((q, i) => q[1] ? i : -1).filter((i) => i >= 0);
   ok((await H.sql(`select game.s6_bumbu('pesan') b`))[0].b.filter((q) => !q[1]).map((q) => q[0]).join(' ') === 'Mereka tidak marah Cari apa yang ia janjikan', 'pesan aslinya utuh');

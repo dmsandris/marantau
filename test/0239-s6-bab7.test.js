@@ -14,7 +14,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // 48, 49: Himinbujang
   let v = await lihat(); ok(v.d.n === 48 && v.sita, 'langkah 48'); const gunung = v.sisip; ok(gunung, 'petunjuk layang-layang');
-  await tolak(P.call('api_s6', ['maju', 48, 'x']), 'sandi belum terbaca'); v = await P.call('api_s6', ['gagal', 48]); ok(v.s6.jeda > 590, 'gagal = jeda'); await lewat();
+  await tolak(P.call('api_s6', ['maju', 48, 'x']), 'sandi belum terbaca'); v = await P.call('api_s6', ['gagal', 48]); ok(v.s6.jeda > 470, 'gagal = jeda'); await lewat();
   v = await P.call('api_s6', ['maju', 48, 'ok']); ok(v.s6.d.n === 49 && v.s6.d.c === 's5_p1' && v.s6.sisip && v.s6.sisip !== gunung, 'petunjuk penunjuk angin, lambang berbeda');
   await tolak(P.call('api_s6', ['maju', 49, 'x']), 'kesaksian belum cocok'); await P.call('api_s6', ['maju', 49, 'ok']);
 

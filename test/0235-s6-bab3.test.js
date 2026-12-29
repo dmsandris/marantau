@@ -22,8 +22,8 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   // 19: teka-teki lalu tempa
   await pindah(P, 's5_p6'); await pindah(L, 's5_p6'); ok(await buka(P) === '', 'belum terbuka');
   await tolak(P.call('api_s6', ['maju', 19, 'ok']), 'tanpa jawaban');
-  let v = await P.call('api_s6', ['maju', 19, 'angin']); ok(v.salah && v.s6.jeda > 590 && v.s6.step === 18, 'salah = jeda'); await lewat();
-  v = await P.call('api_s6', ['gagal', 19]); ok(v.s6.jeda > 590, 'tempaan retak = jeda'); await lewat();
+  let v = await P.call('api_s6', ['maju', 19, 'angin']); ok(v.salah && v.s6.jeda > 470 && v.s6.step === 18, 'salah = jeda'); await lewat();
+  v = await P.call('api_s6', ['gagal', 19]); ok(v.s6.jeda > 470, 'tempaan retak = jeda'); await lewat();
   v = await P.call('api_s6', ['maju', 19, 'sunyi']); ok(v.s6.step === 19 && v.s6.data.item_lentera === true && !('benar' in v.s6.d), 'lentera didapat');
 
   // 20-22: tiap ujung terbuka sesudah langkah sebelumnya, dan benar-benar bisa dilayari

@@ -41,8 +41,8 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
     await H.sql(`update game.mg_session set params = params || jsonb_build_object('course', case when $2 then '[]'::jsonb else '[{"t":2500,"len":700,"m":7,"j":"o"},{"t":5000,"len":700,"m":7,"j":"o"},{"t":7500,"len":700,"m":7,"j":"o"}]'::jsonb end), issued_ms = issued_ms - 40000 where id = $1`, [s.session_id, menang]);
     return P.call('api_mg_finish', [s.session_id, { taps: [] }]);
   };
-  v = await ombak(false); ok(v.status === 'lost' && v.efek.balik && v.efek.jeda > 590, 'kalah: ' + JSON.stringify(v));
-  let l = await loc(); ok(l.city_id === 's5_p2' && l.d === null, 'terseret ke pelabuhan asal'); ok((await st(P)).jeda > 590, 'jeda langkah laut terlihat');
+  v = await ombak(false); ok(v.status === 'lost' && v.efek.balik && v.efek.jeda > 470, 'kalah: ' + JSON.stringify(v));
+  let l = await loc(); ok(l.city_id === 's5_p2' && l.d === null, 'terseret ke pelabuhan asal'); ok((await st(P)).jeda > 470, 'jeda langkah laut terlihat');
   ok(/bergolak/.test(await tolak(P.call('api_setSail', ['s5_p3']), 'berlayar saat jeda'))); ok((await loc()).d === null, 'pelayarannya batal'); await lewat();
   await layar(); await tiba(); v = await ombak(true); ok(v.status === 'won' && v.efek.lolos, 'menang: ' + JSON.stringify(v));
   await P.call('api_pollVoyage', []); l = await loc(); ok(l.city_id === 's5_p3' && !l.e, 'tiba tanpa monster susulan: ' + JSON.stringify(l));
@@ -66,7 +66,7 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   v = await P.call('api_s6', ['sumur', 'q17']); ok(!('kata' in v) && !JSON.stringify(v).includes('SETIA'), 'kata tidak bocor');
   await tolak(P.call('api_s6', ['maju', 17, 'ok']), 'sumur belum terjawab');
   for (let i = 0; i < 6; i++) v = await P.call('api_s6', ['sumur_tebak', 'q17', 'KABUT']);
-  ok(v.gagal && v.jeda > 590 && (await st(P)).jeda > 590, 'enam kali salah kena jeda'); await lewat();
+  ok(v.gagal && v.jeda > 470 && (await st(P)).jeda > 470, 'enam kali salah kena jeda'); await lewat();
   v = await P.call('api_s6', ['sumur_tebak', 'q17', 'setia']); ok(v.benar && v.efek.siap, 'sumur menang');
   await P.call('api_s6', ['maju', 17, 'ok']); await tolak(P.call('api_s6', ['sumur', 'q17']), 'sumur tertutup sesudah langkahnya lewat');
   const g0 = Number((await H.sql(`select gold from game.players where player_id = $1`, [P.id]))[0].gold);

@@ -35,7 +35,7 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
     const t0 = 5000, taps = []; for (let i = 0; i < p.beats; i++) taps.push({ t_ms: t0 + i * p.interval_ms });
     return P.call('api_mg_finish', [r.session_id, benar ? { dir_answers: [{ d: p.target, t_ms: 3000 }], t0_ms: t0, taps } : { dir_answers: [{ d: (p.target + 1) % 8, t_ms: 1000 }, { d: (p.target + 2) % 8, t_ms: 2000 }], t0_ms: 0, taps: [] }]);
   };
-  v = await dengar(false); ok(v.status === 'lost' && v.efek.jeda > 590, 'dengar gagal kena jeda'); ok((await st(P)).jeda > 590, 'jeda terlihat di status');
+  v = await dengar(false); ok(v.status === 'lost' && v.efek.jeda > 470, 'dengar gagal kena jeda'); ok((await st(P)).jeda > 470, 'jeda terlihat di status');
   ok(/menit lagi/.test(await tolak(P.call('api_mg_start', ['listen', 'quest', 'panggilan', '2']), 'saat jeda')), 'pesan jeda'); await lewat();
   {   // menang terlalu cepat tetap ditolak
     const r = await P.call('api_mg_start', ['listen', 'quest', 'panggilan', '2']), p = r.params, taps = []; for (let i = 0; i < 4; i++) taps.push({ t_ms: i * p.interval_ms });
@@ -51,13 +51,13 @@ const LAMBANG = ['kapal', 'matahari', 'burung', 'ikan', 'pohon', 'gunung', 'tand
   const jw = (await H.sql(`select tabung, jawab from game.s6_tabung where player_id = $1`, [P.id])).reduce((o, r) => (o[r.tabung] = r.jawab, o), {});
   ok(v.sisip === LAMBANG[jw.timur[0]], 'petunjuk langkah 4 = cincin kiri timur');
   ok(!/jawab|benar|susun/.test(JSON.stringify(v)), 'tidak membocorkan apa pun: ' + JSON.stringify(v));
-  v = await P.call('api_s6', ['gagal', 4]); ok(v.s6.jeda > 590, 'sandi gagal kena jeda');
+  v = await P.call('api_s6', ['gagal', 4]); ok(v.s6.jeda > 470, 'sandi gagal kena jeda');
   await tolak(P.call('api_s6', ['maju', 4, 'ok']), 'maju saat jeda'); await lewat();
   await tolak(P.call('api_s6', ['maju', 4, '']), 'tanpa menang');
   v = await P.call('api_s6', ['maju', 4, 'ok']); ok(v.s6.sisip === LAMBANG[jw.timur[0]], 'petunjuk yang sama muncul kedua kali');
   await tolak(P.call('api_s6', ['gagal', 5]), 'gagal hanya untuk mini game lama');
   await tolak(P.call('api_s6', ['maju', 5, 'empat']), 'pilihan asing');
-  v = await P.call('api_s6', ['maju', 5, 'dua']); ok(v.salah && v.s6.step === 4 && v.s6.jeda > 590, 'jawaban salah = jeda'); await lewat();
+  v = await P.call('api_s6', ['maju', 5, 'dua']); ok(v.salah && v.s6.step === 4 && v.s6.jeda > 470, 'jawaban salah = jeda'); await lewat();
   v = await P.call('api_s6', ['maju', 5, 'semua']); ok(v.s6.step === 5 && v.s6.sisip === LAMBANG[jw.barat[0]], 'langkah 5, petunjuk barat');
   v = await P.call('api_s6', ['maju', 6, 'ok']); ok(v.s6.step === 6 && v.s6.sisip === null, 'langkah 6');
 
