@@ -1,0 +1,103 @@
+<script>
+/* =====================================================================
+ * S7Langit - yang melintas di langit Mare. Server: 0267 (state.s5.s7, api_s7).
+ *   Pertanda  tiga pelayaran sesudah Saga 6 tamat, satu lintasan 6-10 detik tiap pelayaran: jauh, sedang, lalu dekat
+ *             (bayangannya jatuh ke geladak, disusul satu lagi yang gelap). Tanpa teks, tanpa notifikasi, tanpa jurnal.
+ *             Arah, tinggi, dan waktunya ditentukan jam berangkat, jadi HP dan PC melihat hal yang sama.
+ *             Waktu lintasan hanya berjalan selama langitnya benar-benar terlihat; dicatat sesudah tiga perempatnya lewat.
+ *   Jelaga    langkah 2: butiran hitam turun ke geladak selama berlayar.
+ *   Gambar    kapal udara digambar MTKD_FX.udara (KedaiRupa.html). Didaftarkan: MTShip.khusus.airship_gelap (pencegat langkah 19)
+ *             dan MTSembunyi rupa 'langit' (menyelinap di antara sapuan lampu sorot).
+ * SceneEngine memanggil langit() sesudah awan dan geladak() sesudah kapal kapten.
+ * ===================================================================== */
+var S7Langit = (function () {
+  'use strict';
+  var U = window.MTUtil, TAU = 6.2832, L = { k: '', u: 0, mulai: 0, kirim: false, kini: null }, JELAGA = null, dikirimLaut = '';
+  function st() { try { return (state.s5 && state.s5.s7) || null; } catch (e) { return null; } }
+  function layar() { try { var v = state.voyage, s = state.s5; return v && v.inTransit && !v.encounterPending && (!s.dunia || s.dunia === 'mare') ? v : null; } catch (e) { return null; } }
+  function acak(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return function () { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+  function lit(p, k) { return function (h, a) { return U.css(U.mix(U.mul(U.hex(h), p.tint), p.hor, k), a); }; }
+  function kapal(ctx, x, y, s, v, o, t, l) { if (window.MTKD_FX && MTKD_FX.udara) MTKD_FX.udara(ctx, x, y, s, v, o, { t: t, L: l, s: s, sail: '#efe4cc' }); }
+
+  function panggil(a) { try { google.script.run.withSuccessHandler(function (r) { if (r && r.s7 && window.state && state.s5) state.s5.s7 = r.s7; }).withFailureHandler(function () { }).api_s7(a); } catch (e) { } }
+  function terlihat() { if (document.hidden) return false; var m = document.getElementById('modalOverlay'), c = document.getElementById('combatOverlay'), j = document.getElementById('titleScreen'); return !(m && m.classList.contains('open')) && !(c && c.classList.contains('open')) && !(j && !j.classList.contains('hidden')) && !document.querySelector('.qt-cine, .s6m'); }
+
+  /** Rencana lintasan untuk satu pelayaran. ke = 1, 2, 3. Total detik pelayaran menentukan kapan ia muncul. */
+  function rencana(kunci, ke, total) {
+    var r = acak(kunci + '|' + ke), d = 6 + r() * 4; if (ke === 3) d = 9 + r();
+    return { ke: ke, lama: d, mulai: Math.max(2.5, Math.min(total - d - 5, total * (0.26 + 0.34 * r()))), arah: r() < 0.5 ? 1 : -1, tinggi: r(), naik: (r() - 0.5) * 0.08, ph: r() * 6 };
+  }
+  /** Tempat lintasan: pita langit di antara HUD dan cakrawala, supaya tidak pernah lewat di balik kartu-kartu atas atau tenggelam di laut. */
+  function letak(R, W, hy) {
+    var atas = hy * (W < 700 ? 0.5 : 0.25), dasar = hy * 0.97, s3 = (dasar - atas) / 135 * 1.12, s = s3 * [0, 0.17, 0.44, 1][R.ke], a = atas + 68 * s, b = dasar - hy * 0.05 - 67 * s;
+    return { s: s, y: R.ke === 3 ? dasar - 67 * s : a + Math.max(0, b - a) * R.tinggi, atas: atas };
+  }
+  function siapkan(v) {   // pelayaran baru = rencana baru
+    var s = st(); if (!s || s.step > 0 || s.p >= 3 && !(L.kini && L.k === v.departAt)) return null;
+    if (L.k !== v.departAt) {
+      var a = Date.parse(v.departAt), b = Date.parse(v.arriveAt), total = (b - a) / 1000; L = { k: v.departAt, u: 0, kirim: false, kini: total >= 16 ? rencana(v.departAt, s.p + 1, total) : null };
+    }
+    return L.kini;
+  }
+  function lewat(v) { var el = (Date.now() - (v._at || Date.now())) / 1000, total = (Date.parse(v.arriveAt) - Date.parse(v.departAt)) / 1000; return { sudah: (v.progress || 0) * total + el, sisa: (v.etaSeconds || 0) - el }; }
+
+  function langit(inst, ctx, W, H, hy, t, dt, p) {
+    var v = layar(), R = v && siapkan(v); L.tampil = null; if (!R || L.u >= 1) return;
+    var w = lewat(v); if (w.sudah < R.mulai) return; if (L.u === 0 && w.sisa < R.lama + 1.5) return;   // terlalu dekat dermaga untuk lewat utuh: tunggu pelayaran berikutnya
+    if (terlihat()) L.u = Math.min(1, L.u + dt / 1000 / R.lama);
+    if (L.u > 0.74 && !L.kirim) { L.kirim = true; panggil('pertanda'); }
+    var tl = letak(R, W, hy), s = tl.s, hw = 120 * s, x = R.arah > 0 ? U.lerp(-hw, W + hw, L.u) : U.lerp(W + hw, -hw, L.u), jauh = [0, 0.62, 0.36, 0.1][R.ke], y = tl.y + Math.sin(t * 1.1 + R.ph) * 5 * s + hy * R.naik * (L.u - 0.5);
+    ctx.save(); ctx.globalAlpha = [0, 0.8, 0.92, 1][R.ke] * (p.mood === 'gloom' ? 0.7 : 1);
+    kapal(ctx, x, y + 60 * s, s, 'teplon', { dir: R.arah, lanterns: Math.max(0.35, p.lights || 0), moving: 1, roll: Math.sin(t * 1.4 + R.ph) * 0.07 }, t, lit(p, jauh)); ctx.restore();
+    L.tampil = { x: x, y: y, s: s, R: R, atas: tl.atas };
+  }
+  function geladak(inst, ctx, W, H, hy, t, dt, p) {
+    var q = L.tampil, v = layar(), s = st();
+    if (q && q.R.ke === 3) {   // yang ketiga: bayangannya menyapu laut dan geladak, lalu yang gelap menyusul tanpa lampu
+      var k = inst._shipScreen || { x: W * 0.4, y: hy + (H - hy) * 0.6, s: 1 }, bx = q.x + q.R.arah * 6, a = 0.34 * (1 - 0.5 * (p.night || 0));
+      ctx.save(); ctx.fillStyle = 'rgba(6,10,20,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(bx, k.y + 6 * k.s, 96 * q.s, 13 * q.s, 0, 0, TAU); ctx.fill();
+      var d = Math.abs(bx - k.x) / (120 * q.s); if (d < 1) { ctx.globalCompositeOperation = 'multiply'; var g = ctx.createRadialGradient(bx, k.y - 40 * k.s, 0, bx, k.y - 40 * k.s, 130 * k.s); g.addColorStop(0, 'rgba(70,74,100,' + (0.75 * (1 - d)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(bx - 140 * k.s, k.y - 190 * k.s, 280 * k.s, 210 * k.s); } ctx.restore();
+      var u2 = (L.u - 0.4) / 0.6; if (u2 > 0) { var s2 = q.s * 0.8, h2 = 130 * s2, x2 = q.R.arah > 0 ? U.lerp(-h2, W * 0.86 + h2, u2) : U.lerp(W + h2, W * 0.14 - h2, u2); ctx.save(); ctx.globalAlpha = 0.95 * Math.min(1, (1 - u2) * 5); kapal(ctx, x2, q.atas + 104 * s2 + Math.sin(t * 0.8) * 3 * s2, s2, 'gelap', { dir: q.R.arah, moving: 1, roll: 0 }, t, lit(p, 0.12)); ctx.restore(); }
+    }
+    if (v && s && s.d && s.d.laut) {
+      if (dikirimLaut !== v.departAt && !(s.data && s.data.laut)) { dikirimLaut = v.departAt; panggil('laut'); }
+      jelaga(ctx, W, H, t, dt, 1);
+    }
+  }
+  function jelaga(ctx, W, H, t, dt, a) {   // butiran hitam, pelan seperti salju yang salah warna
+    if (!JELAGA) { var r = acak('jelaga'); JELAGA = []; for (var i = 0; i < 64; i++) JELAGA.push([r(), r(), 0.5 + r(), r() * 6]); }
+    ctx.save(); JELAGA.forEach(function (q, i) { if (window.MTKD_LOW && i % 2) return; var y = (q[1] + t * 0.045 * q[2]) % 1, x = (q[0] + Math.sin(t * 0.5 + q[3]) * 0.02 + t * 0.006) % 1, z = 0.9 + q[2] * 1.5; ctx.fillStyle = 'rgba(16,13,14,' + (0.72 * a * Math.sin(Math.min(1, y * 4) * 1.57) * (1 - y * 0.35)).toFixed(3) + ')'; ctx.save(); ctx.translate(x * W, y * H); ctx.rotate(t * q[2] + q[3]); ctx.fillRect(-z, -z * 0.5, z * 2, z); ctx.restore(); }); ctx.restore();
+  }
+
+  /* ---------- pencegat langkah 19: kapal gelap di atas laut, sorotnya mencari geladak kapten ---------- */
+  if (window.MTShip && MTShip.khusus) MTShip.khusus.airship_gelap = {
+    opsi: function () { return { khusus: 'airship_gelap', sizeK: 1 }; }, bentang: { aft: 112, fore: 146, up: 186, down: 6 }, wake: { k0: -40, k1: 40, x0: -40, x1: 40 },
+    draw: function (ctx, x, y, s, o) {
+      var t = o.t || 0, l = o.lit || function (h) { return h; }; if (o.reflect) return;
+      ctx.save(); ctx.fillStyle = 'rgba(4,6,14,.42)'; ctx.beginPath(); ctx.ellipse(x, y + 4 * s, 100 * s, 7 * s, 0, 0, TAU); ctx.fill(); ctx.restore();
+      kapal(ctx, x, y - 66 * s + Math.sin(t * 0.8) * 4 * s, s, 'gelap', { dir: o.dir || 1, moving: 1, roll: Math.sin(t * 0.7) * 0.015, sorot: { x: 128 + 74 * Math.sin(t * 0.55), y: 72, w: 30, a: 0.72 + 0.12 * Math.sin(t * 3) } }, t, l);
+    }
+  };
+
+  /* ---------- menyelinap di antara sapuan lampu sorot ---------- */
+  var KAPALKU = null;
+  function kabut(c, W, H, y, h, S, t, a) { for (var i = 0; i < 9; i++) { var x = ((i * h * 2.6 - S * (0.5 + (i % 3) * 0.2) + t * h * 0.06) % (W + h * 6) + W + h * 6) % (W + h * 6) - h * 3, r = h * (1.3 + (i % 4) * 0.4), g = c.createRadialGradient(x, y + (i % 3) * h * 0.12, 0, x, y + (i % 3) * h * 0.12, r); g.addColorStop(0, 'rgba(158,176,206,' + a + ')'); g.addColorStop(1, 'rgba(158,176,206,0)'); c.save(); c.translate(0, (y + (i % 3) * h * 0.12) * 0.6); c.scale(1, 0.4); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2.6); c.restore(); } }
+  if (window.MTSembunyi && MTSembunyi.RUPA) { var Q = MTSembunyi.alat; MTSembunyi.RUPA.langit = {
+    laut: true, panjang: 26, tiang: 1, ruang: [[0, 'Laut terbuka'], [13, 'Tepi kabut']], tiangGambar: function () { }, tengah: { di: 0.55, teks: 'Kabutnya mulai menelan haluan. Sedikit lagi.', mundur: 0.06 },
+    siapkan: function () { try { KAPALKU = S5CK.KAPAL.me(); } catch (e) { KAPALKU = null; } return {}; },
+    dinding: function (c, S, kota, h, W, gy, t, ub, H) { var hy = Q.langitLaut(c, S, h, W, gy, t, { a: '#060812', b: '#111a34', c: '#2c3a60' }); Q.air(c, S, h, W, H, hy, t, { a2: '#22335c', b2: '#0c1530' }); kabut(c, W, H, hy, h, S, t, Math.min(0.5, 0.14 + 0.36 * S / (26 * h))); },
+    pelaku: function (c, ox, gy, h, G, t) {
+      var o = KAPALKU; if (!o) return; var e = MTShip.extent(o), s = h * 2.05 / ((e.up + e.down) * (o.sizeK || 1)), q = {}, k; for (k in o) q[k] = o[k]; q.dir = 1; q.t = t; q.lanterns = 0; q.moving = G.v; q.furl = 0.15 + 0.7 * G.sem; q.roll = Math.sin(t * 1.1) * 0.02; q.lit = Q.malam(0.3 + 0.6 * G.lihat); MTShip.draw(c, ox, gy + h * 0.14, s, q);
+      if (G.v > 0.1) MTShip.foam(c, ox, gy + h * 0.14, s, 1, t, G.v, 0.5 * G.v);
+    },
+    pengejar: function (c, q) { var s = q.h / 78; kapal(c, q.gx + q.h * 0.5, q.gy - q.h * 1.9 + Math.sin(q.t * 0.8) * q.h * 0.05, s, 'gelap', { dir: 1, moving: 1 }, q.t, Q.malam(0.22)); },
+    cahaya: function (c, q) {
+      var x0 = q.gx + q.h * 0.9, y0 = q.gy - q.h * 2, sapu = q.A > 0.02 ? 1 - q.A : 0, x1 = q.ox + q.h * (2.6 * sapu * Math.cos(q.t * 2)), r = q.h * 1.1, A = Math.max(0.24, q.A); if (q.A <= 0.02) x1 = q.gx - q.h * (0.6 + 0.8 * Math.sin(q.t * 1.3));   // aman: sorotnya mencari di tempat lain
+      var g = c.createLinearGradient(x0, y0, x1, q.gy); g.addColorStop(0, 'rgba(255,250,230,' + (0.72 * A).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,246,216,' + (0.24 * A).toFixed(3) + ')'); c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.moveTo(x0 - 3, y0); c.lineTo(x0 + 3, y0); c.lineTo(x1 + r, q.gy + q.h * 0.16); c.ellipse(x1, q.gy + q.h * 0.16, r, r * 0.22, 0, 0, Math.PI); c.closePath(); c.fill(); c.fillStyle = 'rgba(255,248,222,' + (0.3 * A).toFixed(3) + ')'; c.beginPath(); c.ellipse(x1, q.gy + q.h * 0.16, r, r * 0.22, 0, 0, TAU); c.fill(); c.restore();
+    }
+  }; }
+
+  var WAJAH = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#0b1022"/><g fill="#dfe6ff"><circle cx="16" cy="18" r="1.300"/><circle cx="82" cy="14" r="1.100"/><circle cx="70" cy="76" r="1"/><circle cx="26" cy="82" r="1.300"/><circle cx="90" cy="60" r="1"/></g><path d="M6 44Q40 22 82 40L96 44L82 48Q40 64 6 44Z" fill="#050408" stroke="#5a432a" stroke-width="1.500"/><path d="M10 42L2 28L20 38ZM10 46L2 60L20 50Z" fill="#050408"/><path d="M24 62H72L64 72H32Z" fill="#050408" stroke="#5a432a" stroke-width="1.200"/><path d="M30 56V62M50 58V62M66 56V62" stroke="#5a432a"/><path d="M56 72L74 100H40Z" fill="#fff6da" opacity=".55"/></svg>';
+  return { WAJAH: WAJAH, langit: langit, geladak: geladak, jelaga: jelaga, rencana: rencana, kapal: kapal, lit: lit, st: st, _uji: function () { return L; } };
+})();
+</script>
