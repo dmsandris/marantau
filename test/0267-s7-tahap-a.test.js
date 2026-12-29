@@ -73,7 +73,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // GM
   await tolak(P.call('api_s7', ['gm_status']), 'bukan GM'); ok(!(await s7(G)), 'GM yang belum tamat Saga 6 juga belum punya cerita'); r = await G.call('api_s7', ['gm_langkah', 19]); ok(r.s7.d.n === 19 && r.s7.data.item_flux && !r.s7.data.langit && (await H.sql(`select game.current_city($1) c`, [G.id]))[0].c === 'marie_regal', 'GM melompat ke 19: ' + JSON.stringify(r.s7));
-  r = await G.call('api_s7', ['gm_langkah', 22]); ok(r.s7.d.n === 22 && r.s7.data.langit, 'GM ke 22'); r = await G.call('api_s7', ['gm_pertanda', 0]); ok(r.s7.p === 0 && r.s7.step === 0 && !r.s7.d, 'GM mengulang pertanda'); r = await G.call('api_s7', ['gm_langkah', 26]); ok(!r.s7.d && r.gm.kapten.length >= 1, 'GM ke ujung'); await tolak(G.call('api_s7', ['gm_langkah', 27]), 'di luar batas');
+  r = await G.call('api_s7', ['gm_langkah', 22]); ok(r.s7.d.n === 22 && r.s7.data.langit, 'GM ke 22'); r = await G.call('api_s7', ['gm_pertanda', 0]); ok(r.s7.p === 0 && r.s7.step === 0 && !r.s7.d, 'GM mengulang pertanda'); r = await G.call('api_s7', ['gm_langkah', 26]); ok(!r.s7.d && r.gm.kapten.length >= 1, 'GM ke ujung'); await tolak(G.call('api_s7', ['gm_langkah', r.gm.ada + 2]), 'di luar batas');
   await G.call('api_s7', ['gm_gerbang', '0']); ok(!(await s7(P)) && (await s7(T)), 'gerbang ditutup lagi: hanya penguji');
   // berkas diulang sendirian: tidak memanggil dirinya sendiri, ubahan GM bertahan
   await G.call('api_s7', ['gm_gerbang', '1']); await H.db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/0267-s7-tahap-a.sql'), 'utf8')); ok((await s7(P)).step === 5, 'berkas diulang');
