@@ -6,7 +6,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   const P = await orang('s7c_p', 'Kapten Empat'), G = await orang('s7c_gm', 'Kapten GM');
   for (const [k, v] of [['S5aOpen', '1'], ['S5bOpen', '1'], ['S5cOpen', '1'], ['S6aOpen', '1'], ['S6bOpen', '1'], ['S7aOpen', '1'], ['FiturPenguji', ''], ['GmUsernames', 's7c_gm'], ['S5MgJedaMs', '0']]) await set(k, v);
   for (const u of [P, G]) { await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 's5', 70, '{"tamat":true,"s70":1}') on conflict (player_id, quest_id) do update set step = 70, data = excluded.data`, [u.id]); await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 's6', 75, '{}'), ($1, 's7p', 3, '{}'), ($1, 's7', 25, '{}')`, [u.id]); }
-  const lok = u => satu(`select city_id, destination_city_id, extract(epoch from arrive_at - depart_at)::int lama from game.player_location where player_id = $1`, [u.id]), dunia = async u => (await satu(`select game.s5_dunia($1) d`, [u.id])).d, emas = async u => Number((await satu(`select gold from game.players where player_id = $1`, [u.id])).gold), maju = (u, n, k) => u.call('api_s7', ['maju', n, k || 'ok']);
+  const lok = u => satu(`select city_id, destination_city_id from game.player_location where player_id = $1`, [u.id]), dunia = async u => (await satu(`select game.s5_dunia($1) d`, [u.id])).d, emas = async u => Number((await satu(`select gold from game.players where player_id = $1`, [u.id])).gold), maju = (u, n, k) => u.call('api_s7', ['maju', n, k || 'ok']);
   await H.sql(`select game.s5_pindah($1, 'mare', 'rantai_lama')`, [P.id]); await H.sql(`update game.players set gold = 1000 where player_id = $1`, [P.id]);
 
   // gerbang tertutup: ceritanya berhenti di langkah 25
@@ -34,8 +34,8 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
 
   // langkah 38: hadiah sekali, lalu hanyut
   r = await maju(P, 38); ok(r.gold === 2500000 && r.newGold === 2501000 && await emas(P) === 2501000, 'hadiah Bab 4'); await tolak(maju(P, 38), 'hadiah dua kali'); ok(await emas(P) === 2501000, 'tetap sekali');
-  let l = await lok(P); ok(l.destination_city_id === 's5_h2' && l.lama === 120, 'hanyut: ' + JSON.stringify(l)); ok(/bab 4 selesai \(\+2500000 gold\)/.test((await satu(`select string_agg(message, '|') m from game.player_log where player_id = $1`, [P.id])).m), 'tercatat di jurnal');
-  await H.sql(`update game.player_location set arrive_at = now() - interval '1 second' where player_id = $1`, [P.id]); await P.call('api_pollVoyage', []); ok((await lok(P)).city_id === 's5_h2' && await emas(P) === 2501000, 'tiba di pulau kedua'); await tolak(P.call('api_setSail', ['s5_h1']), 'pulau pertama tertutup');
+  let l = await lok(P); ok(l.city_id === 's5_h2' && !l.destination_city_id, 'hanyut ke pulau kedua: ' + JSON.stringify(l)); ok(/bab 4 selesai \(\+2500000 gold\)/.test((await satu(`select string_agg(message, '|') m from game.player_log where player_id = $1`, [P.id])).m), 'tercatat di jurnal');
+  await tolak(P.call('api_setSail', ['s5_h1']), 'pulau pertama tertutup');
   ok(await H.sql(`select game.s7_pulangkan($1)`, [P.id]) && (await lok(P)).city_id === 'rantai_lama', 'pintu darurat tetap membawa pulang');
 
   // lompatan GM
@@ -44,7 +44,7 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   const ada = r.gm.ada; r = await G.call('api_s7', ['gm_langkah', 26]); ok(r.s7.d.n === 26 && await dunia(G) === 'mare', 'GM di dermaga'); await tolak(G.call('api_s7', ['gm_langkah', ada + 2]), 'di luar batas'); await tolak(P.call('api_s7', ['gm_langkah', 5]), 'bukan GM');
 
   // aman diulang: sendirian, dan bersama berkas-berkas sebelumnya
-  const ulang = f => H.db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8')), A = '0267-s7-tahap-a.sql', B = '0268-s7-dunia.sql', C = '0269-s7-bab4.sql';
-  for (const urut of [[C], [B, C], [A, B, C], [C]]) { for (const f of urut) await ulang(f); r = await G.call('api_s7', ['gm_langkah', 33]); ok(r.s7.d.n === 33 && r.gm.ada === ada && r.s7.hilang, 'sesudah diulang ' + urut); const x = (await satu(`select game.s6_dengar('lantai_atlantis') a, game.s6_dengar('suara_kelima') b, game.s6_dengar('akar_selatan') c`)); ok(x.a && x.b && !x.c, 'preset lama dan baru'); }
+  const ulang = f => H.db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8')), A = '0267-s7-tahap-a.sql', B = '0268-s7-dunia.sql', C = '0269-s7-bab4.sql', SESUDAH = fs.readdirSync(path.join(__dirname, '../supabase/migrations')).filter(f => /^\d{4}-s7-/.test(f) && f > C).sort();   // bab-bab sesudahnya menggantikan daftar langkahnya
+  for (const urut of [[C], [B, C], [A, B, C], [C]]) { for (const f of urut.concat(SESUDAH)) await ulang(f); r = await G.call('api_s7', ['gm_langkah', 33]); ok(r.s7.d.n === 33 && r.gm.ada === ada && r.s7.hilang, 'sesudah diulang ' + urut); const x = (await satu(`select game.s6_dengar('lantai_atlantis') a, game.s6_dengar('suara_kelima') b, game.s6_dengar('akar_selatan') c`)); ok(x.a && x.b && !x.c, 'preset lama dan baru'); }
   console.log('0269-s7-bab4 lulus'); process.exit(0);
 })().catch(e => { console.error('GAGAL:', String(e.stack || e).slice(0, 900)); process.exit(1); });
