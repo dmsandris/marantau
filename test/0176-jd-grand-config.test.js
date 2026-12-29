@@ -22,7 +22,7 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   }
   const lc = (await q1('select game.jd_laga_cfg() j')).j;
   assert(lc.grandOn === 0 && lc.layarMaks === 6000 && lc.awakMaks === 4000 && lc.rantaiDmg === 0.35 && lc.anggurDmg === 0.3 && lc.awakIsi === 0.5, 'jd_laga_cfg memuat kenop G2 bawaan: ' + JSON.stringify(lc));
-  assert(lc.defKali === 0.06 && lc.lagaMaks === 25000 && lc.bossDmg === 130 && lc.sorotanDmg === 1500 && lc.selaHpMaks === 5000 && lc.ammoIsi === 0.35, 'kenop F1 tidak berubah: ' + JSON.stringify(lc));
+  assert(lc.defKali === 0.06 && lc.lagaMaks === 13334 && lc.bossDmg === 130 && lc.sorotanDmg === 1500 && lc.selaHpMaks === 5000 && lc.ammoIsi === 0.35, 'kenop F1 tidak berubah: ' + JSON.stringify(lc));
 
   // ---- pagar akses ----
   for (const role of ['authenticated', 'anon']) {

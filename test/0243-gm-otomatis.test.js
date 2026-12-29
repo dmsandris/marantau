@@ -29,13 +29,12 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   await oto(); await oto();
   assert(await chat('zafachmie menunggu') === 1, 'kabar lapor sekali');
 
-  // ---- Colosseum jatuh: jam Tarik Gerbang, lalu pengingat ----
+  // ---- Colosseum jatuh: GM otomatis tak lagi menyiarkan jam Gerbang ----
   await H.sql(`update game.jd_global set col_hp = 0, col_nol_at = now(), gerbang_jadwal_at = '2026-12-29T20:00:00+07' where id = 1`);
   await oto(); await oto();
-  assert(await chat('Tarik Gerbang: 29/12 pukul 20.00 WIB') === 1 && await chat('Kurang dari satu jam') === 0, 'jadwal diumumkan sekali');
   await at('2026-12-29T19:30:00');
   await oto(); await oto();
-  assert(await chat('Kurang dari satu jam') === 1, 'pengingat sekali');
+  assert(await chat('Tarik Gerbang:') === 0 && await chat('Kurang dari satu jam') === 0, 'kabar jam Gerbang kini dari zafachmie (0262)');
   assert(await c('JdLagaOn') === '0', 'laga belum dibuka sebelum Gerbang');
 
   // ---- Gerbang terbuka: laga dibuka; dimatikan GM tidak dinyalakan lagi ----

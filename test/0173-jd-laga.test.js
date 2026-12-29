@@ -38,8 +38,9 @@ const Tiket = require(path.join(__dirname, '..', 'deploy', 'selfhost', 'war', 't
   // 1. Config bawaan dan kunci Bab 4
   // =========================================================================
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
-  for (const [k, v] of [['JdLagaOn', '0'], ['JdLagaDurasi', '900'], ['JdLagaMin', '8'], ['JdLagaMaks', '16'], ['JdLagaMalam', '20:00'], ['JdLagaMalamBuka', '15'], ['JdLagaMalamTunggu', '10'],
-    ['JdLagaMalamMin', '6'], ['JdAntreanMin', '6'], ['JdLagaBersamaan', '1'], ['JdLagaDmgMaks', '25000'], ['JdDefKali', '0.06'], ['JdSorotanDmg', '1500']]) assert(await c(k) === v, k + ' bawaan');
+  for (const [k, v] of [['JdLagaOn', '0'], ['JdLagaDurasi', '900'], ['JdLagaMin', '8'], ['JdLagaMaks', '16'], ['JdLagaMalam', 'off'], ['JdLagaMalamBuka', '15'], ['JdLagaMalamTunggu', '10'],
+    ['JdLagaMalamMin', '6'], ['JdAntreanMin', '6'], ['JdLagaBersamaan', '1'], ['JdLagaDmgMaks', '13334'], ['JdDefKali', '0.06'], ['JdSorotanDmg', '1500']]) assert(await c(k) === v, k + ' bawaan');
+  await cfg('JdLagaMalam', '20:00'); await cfg('JdLagaDmgMaks', '25000');   // Pertunjukan Malam tetap didukung; bawaan baru diuji di 0262
   await at('2027-01-02T12:00:00');
   assert((await q1('select game.jd_fase() f')).f === 'serbu' || true, 'fase dasar');
   await sql(`update game.jd_global set umpan_at = now(), lumbung_putus_at = now(), col_hp = 0, col_nol_at = now()`);

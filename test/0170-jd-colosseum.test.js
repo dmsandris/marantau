@@ -27,8 +27,8 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   const kontrib = async (u) => Number((await q1('select coalesce(dmg_col, 0)::float8 d from game.jd_peserta where player_id = $1', [u.id])).d || 0);
   const KAPAN = /hadiah|gold|keping|juta|panji|lentera|imbalan|upah/i;
   const TX_RETAK = 'Dinding Panggung Agung retak.';
-  const TX_RUNTUH = 'Dinding Panggung Agung runtuh. Gerbang akan ditarik malam ini.';
-  const TX_TUNDA = 'Gerbang belum sempat ditarik. Kabarnya ditunda hingga malam berikutnya.';
+  const TX_RUNTUH = 'Dinding Panggung Agung runtuh.';
+  const TX_TUNDA = 'Gerbang belum sempat ditarik. Kita coba lagi sebentar lagi.';
   const TX_BUKA = 'Gerbang Panggung Agung terbuka. Kapal-kapal hitam berbalik ke utara.';
 
   const gm = await H.user('abuy'); await gm.call('api_createCharacter', ['Abuy GM', 'merchant']);
@@ -38,9 +38,10 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   // 1. Config bawaan dan kolom dasar
   // =========================================================================
   const c = async (k) => (await q1('select value from game.config where key = $1', [k])).value;
-  for (const [k, v] of [['JdGerbangJam', '20:00'], ['JdGerbangTunggu', '30'], ['JdGerbangBuka', '150'], ['JdTarikPerOrang', '25'], ['JdTarikMaks', '6'], ['JdTarikJedaMs', '800'], ['JdColHp', '800855'], ['JdColDef', '0.5']]) {
+  for (const [k, v] of [['JdGerbangJam', ''], ['JdGerbangTunggu', '60'], ['JdGerbangBuka', '150'], ['JdTarikPerOrang', '25'], ['JdTarikMaks', '6'], ['JdTarikJedaMs', '800'], ['JdColHp', '800855'], ['JdColDef', '0.5']]) {
     assert(await c(k) === v, k + ' bawaan');
   }
+  await cfg('JdGerbangJam', '20:00'); await cfg('JdGerbangTunggu', '30');   // cara lama (jam tetap) tetap didukung; bawaan baru diuji di 0262
   let g = await glob();
   assert(g.hp === 800855 && g.maks === 800855 && g.titik === 0 && g.col_nol_at === null && g.gerbang_jadwal_at === null && g.tarik_orang === 0, 'jd_global awal: HP Colosseum penuh, belum ada titik');
 
@@ -248,12 +249,12 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(g.hp === 0 && g.col_nol_at !== null && g.nol > 0, 'HP 0 dan col_nol_at terisi');
   assert((await kontrib(B)) === dbSebelum + 30, 'B mendapat tepat sisa HP (30) sebagai kontribusi');
   assert(g.jad === WIB('2026-12-28T20:00:00'), 'jadwal Gerbang: malam ini 20:00 WIB (dihitung dari saat runtuh)');
-  assert(await chat(TX_RUNTUH) + await chat('Dinding Panggung Agung runtuh. Gerbang akan ditarik besok malam.') === 1, 'pengumuman runtuh: sekali, tanpa angka');
+  assert(await chat(TX_RUNTUH) === 1, 'pengumuman runtuh: sekali, tanpa angka');
   const beku = await H.sql('select player_id, dmg_col::float8 d, kontribusi_beku::float8 k from game.jd_peserta where dmg_col > 0');
   assert(beku.length >= 5 && beku.every((x) => x.k === x.d), 'kontribusi dibekukan: kontribusi_beku = dmg_col untuk semua penyerbu');
   assert(Number(g.kontribusi_total) === beku.reduce((s, x) => s + x.d, 0), 'kontribusi_total = Σ dmg_col');
   assert((await q1('select game.jd_col_nol() b')).b === false, 'jd_col_nol kedua: tak berbuat apa pun');
-  assert(await chat(TX_RUNTUH) + await chat('Dinding Panggung Agung runtuh. Gerbang akan ditarik besok malam.') === 1, 'chat runtuh tetap sekali');
+  assert(await chat(TX_RUNTUH) === 1, 'chat runtuh tetap sekali');
   for (const u of [A, B, C, D, E]) assert((await step(u)) === 9, 'step 8 -> 9 (Colosseum tumbang)');
   assert((await step(Z)) === 7 && (await step(P2)) === 2 && (await step(P0)) === 0, 'step 7 / 2 / 0 tidak berubah');
   assert((await q1('select game.jd_fase() f')).f === 'serbu', 'fase serbu');

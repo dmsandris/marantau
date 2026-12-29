@@ -40,11 +40,15 @@ const assert = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1)
   assert(k.length === 1 && k[0].id > idLama, 'diganti kabar baru');
   assert(Number((await H.sql(`select count(*) n from game.mp_chat where channel = 'g' and msg ->> 'tx' = 'penanda lain'`))[0].n) === 1, 'obrolan lain utuh');
 
-  // dinding runtuh: satu pamit, lalu diam
+  // dinding runtuh: satu kabar jam Tarik Gerbang (0262), lalu diam sampai tahap berikutnya
   await H.sql(`update game.jd_global set col_hp = 0, col_nol_at = now(), gerbang_jadwal_at = '2026-12-29T20:00:00+07' where id = 1`);
   await cek(); await hariGame(7); await cek();
   k = await kabar();
-  assert(k.length === 1 && /sudah runtuh/.test(k[0].tx), 'pamit sekali');
+  assert(k.length === 1 && /sudah runtuh/.test(k[0].tx) && /20\.00 WIB/.test(k[0].tx), 'kabar jam Gerbang sekali');
+  await H.sql(`update game.jd_global set gerbang_at = now() where id = 1`);
+  await cek(); await cek();
+  k = await kabar();
+  assert(k.length === 1 && /Gerbang terbuka/.test(k[0].tx), 'sesudah terbuka: ajakan laga sekali');
 
   // event usai: kabarnya disapu
   await H.sql(`update game.jd_global set selesai_at = now() where id = 1`);
