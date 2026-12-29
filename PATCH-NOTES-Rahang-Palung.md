@@ -1,6 +1,6 @@
 # Bentuk Kapal baru: Rahang Palung (0265, 29 Des 2026)
 
-Bangkai kapal hidup dari palung laut. Kedai Rantau, bagian Bentuk kapal, **15.000 keping**. Tertutup untuk umum (`RupaRahangOpen` = 0): hanya akun `FiturPenguji` yang melihat.
+Bangkai kapal hidup dari palung laut. Kedai Rantau, bagian Bentuk kapal, **15.000 keping**. Dibuka untuk semua kapten lewat migrasi 0266 (29 Des 2026, sekali jalan); `RupaRahangOpen` = 0 menutupnya lagi.
 
 **Yang pemain lihat**
 - Kapal hitam berlapis tulang: haluan tengkorak raksasa bertanduk, pagar tulang belakang, tengkorak menjerit di lubang meriam, lengan-lengan yang meraih keluar dari lambung.

@@ -25,3 +25,6 @@ Semua desain orisinal. Gambar 3D: `tools/render-rupa-dek.py` (`web/gambar/dek/`)
 
 ## 28 Des 2026: Maung dan Kelinci dibuka
 - Penghuni Maung Biru dan Kelinci Pesulap (masing-masing 2.500 keping) terlihat dan bisa dibeli semua kapten (migrasi 0261, sekali jalan). Set Drakula dan Set Ninja Bulan masih khusus penguji.
+
+## 29 Des 2026: Set Ninja Bulan dan Set Drakula dibuka
+- Terlihat dan bisa dibeli semua kapten: Set Ninja Bulan 13.500 keping (8 rupa), Set Drakula 15.000 keping (9 rupa). Migrasi 0266, sekali jalan.
