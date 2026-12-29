@@ -1,0 +1,437 @@
+<style>
+  /* ================= Saga 7: kartu, daftar belanja, pintu cerita ================= */
+  .s5k-bd small.s7-ar { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(120,90,50,.4); font-size: 13.5px; line-height: 1.4; color: #6d5637; }
+  .s7-daftar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; font-size: 14px; }
+  .s7-daftar div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(120,90,50,.1); border: 1px solid rgba(120,90,50,.28); }
+  .s7-daftar b { font-variant-numeric: tabular-nums; white-space: nowrap; } .s7-daftar .ok { background: rgba(60,120,60,.14); border-color: rgba(50,110,50,.5); } .s7-daftar small { grid-column: 1 / -1; font-size: 12.5px; opacity: .8; }
+  .s7-kotak { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(150,96,36,.55); background: rgba(196,140,60,.16); font-size: 14px; line-height: 1.45; }
+  .s7-barang { padding: 10px 12px; border-radius: 6px; background: #14232c; color: #a9ecff; font: 13.5px/1.6 "Courier New", monospace; border: 1px solid #2f6a80; } .s7-barang b { color: #eafcff; }
+  #travelRow .s7-baris { display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 2px; flex-wrap: wrap; } .s7-baris .btn { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+  .btn.s7-cta { background: linear-gradient(180deg, #e9b36a, #a8622a); color: #1f1006; border-color: #7a4218; font-weight: 700; }
+  .s7-benda { display: flex; align-items: center; gap: 12px; } .s7-benda + .s7-benda { margin-top: 12px; } .s7-benda svg { width: 44px; height: 44px; flex: none; }
+  .s7-kotakjejak { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,248,230,.72); border: 1px solid rgba(120,90,50,.35); color: #3a2a18; } .s7-kotakjejak h4 { margin: 0 0 6px; } .s7-kotakjejak p { margin: 0 0 6px; }
+  .s7-kenang { display: flex; flex-wrap: wrap; gap: 12px; } .s7-tny { margin: 12px 0; }
+</style>
+<script>
+/* =====================================================================
+ * S7Cerita - alur Saga 7 di klien, Tahap A (Bab 1-3, langkah 1-25). Server: 0267 (state.s5.s7, api_s7). Kartu: S5Kartu. Perkakas: S5M.alat.
+ *   Langkah: babak = [[tokoh, [halaman], [jawaban...]?, bab?], ...] sebelum aksi, satu pembicara per kartu; jawaban di babak tidak mengubah alur;
+ *     bab = kartu bab diputar sesudah kartu itu (langkah 1: gosip lapaunya dibaca dulu). ambang = kartu bab sebelum kartu pertama.
+ *     b = tombol aksi; g = mini game { kind, opts } atau { mg, preset, ... } yang dinilai server; pilihan + benar = jawaban yang dinilai server;
+ *     pra = sinematik sebelum kartu pertama; post = sinematik sesudah berhasil; a = babak sesudahnya; sesudah = sinematik lalu z = babak penutup;
+ *     next = petunjuk; lanjut = langkah berikutnya di tempat yang sama; samar/jelas = petunjuk langkah yang dicari sendiri.
+ *   Kalimat Inggris Teplon Mask ditulis E('english', 'terjemahan'). {nama} = nama kapten.
+ *   Kartu terbuka sendiri saat tiba, kecuali langkah 1 (di dalam lapau) dan langkah cari (saat bangunan yang benar dibuka).
+ *   Bab berikutnya mendaftar lewat S7Cerita.tambah({ bab, langkah, tokoh, benda }).
+ * ===================================================================== */
+var S7Cerita = (function () {
+  'use strict';
+  var A = window.S5M && S5M.alat, tiba = '', terbuka = '', terakhir = null, TK = {}, BENDA = [], T = {}, BAB = {};
+  if (!A || !window.S5Kartu || !window.MTFace) return {};
+  function s5() { return (window.state && state.s5) || null; }
+  function st() { var s = s5(), v = s && s.s7; if (v && v !== terakhir) { terakhir = v; v._at = Date.now(); } return v || null; }
+  function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function mare() { var s = s5(); return !!s && (!s.dunia || s.dunia === 'mare'); }
+  function jalan() { return !!(window.state && state.voyage && state.voyage.inTransit); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
+  function jeda() { var v = st(); return v ? Math.max(0, (v.jeda || 0) - (Date.now() - v._at) / 1000) : 0; }
+  /** Langkah yang bisa dikerjakan di sini sekarang (0 = tidak ada). */
+  function aktif() {
+    var v = st(), d = v && v.d; if (!d || !T[d.n] || !mare()) return 0;
+    if (d.laut) { var y = state.voyage || {}; if (jalan()) return !y.encounterPending && (y.etaSeconds || 0) - (Date.now() - (y._at || Date.now())) / 1000 > 40 ? d.n : 0; return (v.data && v.data.laut) || cid() !== kota1() ? d.n : 0; }
+    if (jalan()) return 0; if (d.tempur && !(v.data && v.data.langit)) return 0;
+    return !d.c || d.c === cid() ? d.n : 0;
+  }
+  function kota1() { try { return localStorage.getItem(kunci('k1')) || ''; } catch (e) { return ''; } }
+  function call(args, ok, fail) {
+    google.script.run.withSuccessHandler(function (r) { r = r || {}; if (r.s7 && s5()) s5().s7 = r.s7; try { ok(r); } catch (e) { console.warn('[S7]', e); } })
+      .withFailureHandler(function (e) { var m = (e && e.message) || String(e); if (fail) fail(m); else toast(m, 'error'); }).api_s7.apply(null, args);
+  }
+
+  /* ---------- tokoh ---------- */
+  function ap(seed, role, fem, over) { var a = MTFace.npc(seed, role, fem), k; for (k in (over || {})) a[k] = over[k]; return a; }
+  function wajah(a, bg, tambah) { return MTFace.svg(a, { bgColors: bg }).replace(/<\/svg>\s*$/, (tambah || '') + '</svg>'); }
+  // topi tinggi dan topeng-kacamata tembaga
+  var TOPENG = '<g><path d="M24 31Q50 24 76 31L80 34Q50 27 20 34Z" fill="#2a1a12"/><path d="M31 29L29 3Q50-2 71 3L69 29Q50 24 31 29Z" fill="#3a2418"/><path d="M30.600 24Q50 18.500 69.400 24L69 30Q50 24.500 31 30Z" fill="#b87a34"/><g transform="translate(63 23)"><circle r="6" fill="#d8a552" stroke="#6a4220" stroke-width="1"/><circle r="2.200" fill="#6a4220"/><path d="M0-7.500V7.500M-7.500 0H7.500M-5.300-5.300L5.300 5.300M5.300-5.300L-5.300 5.300" stroke="#d8a552" stroke-width="1.600"/></g>' +
+    '<path d="M22 47Q50 39 78 47L77 56Q70 62 62 63Q54 62 50 57Q46 62 38 63Q30 62 23 56Z" fill="#a8622e" stroke="#5a2e12" stroke-width="1"/><path d="M24 47.500Q50 40.500 76 47.500" stroke="#f0c07a" stroke-width="1" fill="none"/><g fill="#f0c07a"><circle cx="26" cy="51" r="1"/><circle cx="74" cy="51" r="1"/><circle cx="50" cy="47" r="1"/><circle cx="50" cy="52" r="1"/></g>' +
+    '<g stroke="#e2b45a" stroke-width="2.600"><circle cx="39.500" cy="52" r="8" fill="#1d3a40"/><circle cx="60.500" cy="52" r="8" fill="#1d3a40"/></g><g fill="#8fe0dc" opacity=".85"><path d="M34 50Q36 46 41 46Q37 49 36 53Z"/><path d="M55 50Q57 46 62 46Q58 49 57 53Z"/></g><circle cx="63" cy="55" r="1.400" fill="#fff"/><circle cx="42" cy="55" r="1.400" fill="#fff"/></g>';
+  function robot(w, bg) { try { return WW.robotSvg(w, bg); } catch (e) { return ''; } }
+  var ASLI = {
+    teplon: function () { return ['Teplon Mask', 'Penemu · entah dari mana', wajah(ap('teplon-mask', 'saudagar', 0, { age: 0.62, facial: 4, hair: 4, hairStyle: 1, head: 'none', outfit: 'mantel', eye: 'none', neck: 'none', item: 'none' }), ['#7a4a2a', '#1a0c06'], TOPENG)]; },
+    dorus: function () { return ['Ki Dorus', 'Balai Kongsi · Pelabuhan Rantai Lama', wajah(ap('ki-dorus-rantai-lama', 'pustakawan', 0, { age: 0.95, head: 'peci', eye: 'glasses', outfit: 'koko', neck: 'chain', facial: 2, hair: 5 }), ['#4a3e2e', '#14100a'])]; },
+    tua: function () { return ['Pelaut Tua', 'Pulang kemalaman', wajah(ap('pelaut-tua-langit', 'lapau', 0, { age: 0.9, facial: 3, hair: 4, head: 'ikat' }), ['#3a4a5a', '#0c1218'])]; },
+    muda: function () { return ['Pelaut Muda', 'Gelasnya masih penuh', wajah(ap('pelaut-muda-langit', 'gudang', 0, { age: 0.12, facial: 0, head: 'none' }), ['#4a3a2a', '#140e08'])]; },
+    mudi: function () { return ['Juru Mudi', 'Di sampingmu, memegang kemudi', wajah(ap('juru-mudi-kapten', 'kapten', 0, { age: 0.55, facial: 1, head: 'ikat', outfit: 'rompi' }), ['#2a4a5a', '#0a141a'])]; },
+    marlya: function () { return ['Ratu Marlya', 'Istana · Marie Regal', wajah(ap('ratu-marlya-marie-regal', 'saudagar', 1, { age: 0.55, head: 'mahkota', outfit: 'kebaya' }), ['#5a3a6a', '#160f1e'])]; },
+    r02: function () { return ['R-02', 'Petugas Dermaga · Marie Regal', robot([120, 235, 255])]; },
+    p14: function () { return ['P-14', 'Otomat Pasar · Marie Regal', robot([150, 255, 170], '#122a1c')]; },
+    k11: function () { return ['K-11', 'Unit Kafe · Marie Regal', robot([255, 205, 110], '#2a2010')]; },
+    d03: function () { return ['D-03', 'Lengan Dok · Marie Regal', robot([255, 160, 90], '#2a1810')]; },
+    g05: function () { return ['G-05', 'Penjaga Gudang · Marie Regal', robot([255, 226, 150], '#2a2418')]; },
+    q01: function () { return ['Q-01', 'Inti Bank Kuantum · Marie Regal', robot([190, 170, 255], '#1a1430')]; },
+    l07: function () { return ['L-07', 'Unit Laboratorium · Marie Regal', robot([220, 245, 255], '#14242c')]; }
+  };
+  function tokoh(k) {
+    if (k === 'dwi') return A.tokohMare('dwi');
+    if (!TK[k]) TK[k] = ASLI[k] ? ASLI[k]() : null; var n = TK[k]; return n ? { nama: n[0], gelar: n[1], wajah: n[2] } : null;
+  }
+  function E(en, id) { return '<p>"' + en + '"<small class="s7-ar">' + id + '</small></p>'; }
+  function S(t) { return '<p><i>' + t + '</i></p>'; }
+  function K(t) { return '<p>"' + t + '"</p>'; }
+  function H(t) { return '<div class="s5m-hadiah">' + t + '</div>'; }
+
+  /* ---------- adegan Olah Jejak ---------- */
+  var LAMPU = { nama: 'Minyak lentera', warna: '255,206,130' };
+  function kotak(x, y, w, h, f, e) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + f + '"' + (e || '') + '/>'; }
+  function adeganGeladak() {
+    var s = kotak(0, 0, 1000, 600, '#2a3340') + '<path d="M0 0H1000V150Q500 110 0 150Z" fill="#46566a"/>', i;
+    for (i = 0; i < 11; i++) s += '<path d="M' + (i * 100 - 60) + ' 600L' + (210 + i * 58) + ' 190H' + (264 + i * 58) + 'L' + (i * 100 + 34) + ' 600Z" fill="' + ['#7a5432', '#6c4a2c', '#84603a'][i % 3] + '" stroke="#2c1a0e" stroke-width="3"/>';
+    s += '<path d="M150 190H850L870 214H130Z" fill="#4a3018"/><g stroke="#3a2412" stroke-width="12"><path d="M150 192V96M290 190V92M430 190V90M570 190V90M710 190V92M850 192V96"/></g><path d="M130 100Q500 78 870 100" stroke="#6a4626" stroke-width="16" fill="none"/>';
+    s += '<path d="M470 0H530V420H470Z" fill="#5a3a20"/><path d="M470 0H486V420H470Z" fill="#7a5230"/><path d="M60 0L470 40V300Q250 330 40 270Z" fill="#d8cdb2"/><path d="M530 40L960 0V250Q760 310 530 300Z" fill="#e6dcc4"/>';
+    for (i = 0; i < 70; i++) { var kiri = i < 52, x = kiri ? 70 + (i * 97 % 380) : 560 + (i * 131 % 370), y = 40 + (i * 53 % 230); s += '<ellipse cx="' + x + '" cy="' + y + '" rx="' + (3 + i % 6) + '" ry="' + (2 + i % 4) + '" fill="#1a1614" opacity="' + (kiri ? 0.75 : 0.4) + '"/>'; }
+    s += '<ellipse cx="700" cy="480" rx="74" ry="24" fill="#1c140c" opacity=".72"/><path d="M660 474q30-14 70-4" stroke="#c9a860" stroke-width="5" fill="none" opacity=".7"/>';
+    s += '<g transform="translate(420 450)"><ellipse cx="6" cy="16" rx="70" ry="20" fill="#120a05" opacity=".5"/><g fill="#c98f3a" stroke="#5a3410" stroke-width="4">'; for (i = 0; i < 12; i++) { var a = i * Math.PI / 6; s += '<rect x="-9" y="-9" width="18" height="18" transform="translate(' + (Math.cos(a) * 60).toFixed(1) + ' ' + (Math.sin(a) * 26).toFixed(1) + ') scale(1 .6)"/>'; }
+    s += '<ellipse rx="56" ry="24"/><ellipse rx="20" ry="9" fill="#3a2008"/></g><path d="M-30-14L10-20" stroke="#fff0c0" stroke-width="3"/><path d="M44 12l14 6M36 18l10 8" stroke="#4a2a0c" stroke-width="4"/></g>';
+    s += '<path d="M300 420q-20-60 20-90q36-34 90-26q-50 20-60 52q-10 34-50 64Z" fill="#aab4bd" opacity=".4"/><path d="M210 520L330 500" stroke="#e2d6ba" stroke-width="4" opacity=".8"/>' + kotak(70, 480, 90, 74, '#5a3c22', ' stroke="#22140a" stroke-width="4"') + '<path d="M70 516H160M96 480V554M134 480V554" stroke="#22140a" stroke-width="3"/><g fill="none" stroke="#c4a878" stroke-width="9"><ellipse cx="880" cy="520" rx="56" ry="22"/><ellipse cx="880" cy="508" rx="46" ry="17"/></g>';
+    return s;
+  }
+  function adeganRobot() {
+    var s = kotak(0, 0, 1000, 600, '#1a2630'), i;
+    for (i = 0; i < 9; i++) s += kotak(i * 120 - 10, 0, 6, 600, '#0e171e'); s += kotak(0, 500, 1000, 100, '#26343e') + '<path d="M0 500H1000" stroke="#4a6472" stroke-width="4"/>';
+    s += '<g stroke="#20140c" stroke-width="5"><rect x="330" y="130" width="340" height="330" rx="34" fill="#8a7a62"/><rect x="330" y="130" width="340" height="160" rx="34" fill="#b0563a"/><path d="M330 250Q420 226 500 262T670 244V290H330Z" fill="#5f7f88"/><rect x="420" y="40" width="160" height="96" rx="24" fill="#8a7a62"/><circle cx="470" cy="88" r="20" fill="#ffb26a"/><circle cx="532" cy="88" r="20" fill="#3a2a20"/><path d="M670 190L800 250L770 420L822 452" fill="none" stroke-width="44" stroke="#6e604c"/><path d="M330 200L200 270L228 430" fill="none" stroke-width="44" stroke="#6e604c"/></g>';
+    s += '<g fill="#d9a84a" stroke="#5a3a14" stroke-width="3">'; [[360, 160], [640, 160], [360, 430], [640, 430], [500, 150], [500, 440]].forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="11"/><path d="M' + (p[0] - 7) + ' ' + p[1] + 'h14" stroke-width="3"/>'; }); s += '</g>';
+    s += '<g fill="#3f7a4a"><ellipse cx="792" cy="256" rx="28" ry="14"/><ellipse cx="812" cy="272" rx="16" ry="12"/><ellipse cx="778" cy="278" rx="12" ry="8"/><path d="M790 268q-6 22 4 34M806 280q0 16 8 24" stroke="#3f7a4a" stroke-width="5"/></g>';
+    s += '<path d="M188 330L250 316L256 392L196 402Z" fill="#7a4a28" stroke="#2c180a" stroke-width="4"/><g stroke="#f0dcae" stroke-width="3.500">'; for (i = 0; i < 4; i++) { var y = 334 + i * 17; s += i < 3 ? '<path d="M216 ' + y + 'l12 10m0-10l-12 10"/>' : '<circle cx="222" cy="' + (y + 4) + '" r="4" fill="#f0dcae"/>'; } s += '</g>';
+    s += '<rect x="440" y="310" width="130" height="104" rx="10" fill="#6a5a44" stroke="#20140c" stroke-width="5"/><path d="M446 408L560 396" stroke="#3a2c1c" stroke-width="4"/><g transform="translate(505 366)" fill="none" stroke="#2a1c10" stroke-width="4"><circle r="25"/><path d="M-13 9V-2Q-11-13 1-12Q12-12 13-2V9M4 9V2M-4 9V2M13-4Q20 0 17 9Q15 12 12 10"/><path d="M5-9Q10-6 8 0" stroke-width="3"/></g>';
+    s += kotak(60, 520, 120, 30, '#4a3a2a') + '<g stroke="#8aa0ac" stroke-width="6"><path d="M80 520V480M104 520V470M128 520V486"/></g><path d="M860 480q40-30 70 10l-10 30h-60Z" fill="#33454f"/><path d="M880 90V30M940 120V20" stroke="#53707e" stroke-width="8"/>';
+    return s;
+  }
+
+  /* ---------- tingkat mini game ---------- */
+  var RAK = { mode: 'susun', theme: 'arsip', w: 6, h: 4, par: 13, rules: ['berat', 'basah', 'rapuh'], items: [
+    { id: 'g1', k: 'perkakas', shape: [[0, 0], [1, 0]], tags: ['berat'] }, { id: 'g2', k: 'perkakas', shape: [[0, 0], [1, 0]], tags: ['berat'] }, { id: 'g3', k: 'garam', shape: [[0, 0]], tags: ['berat'] }, { id: 'g4', k: 'garam', shape: [[0, 0]], tags: ['berat'] },
+    { id: 'g5', k: 'jt', shape: [[0, 0], [1, 0], [0, 1], [1, 1]], tags: [] }, { id: 'g6', k: 'batik', shape: [[0, 0], [1, 0]], tags: ['kain'] }, { id: 'g7', k: 'tuak', shape: [[0, 0]], tags: ['basah'] }, { id: 'g8', k: 'tuak', shape: [[0, 0]], tags: ['basah'] },
+    { id: 'g9', k: 'walet', shape: [[0, 0]], tags: ['rapuh'] }, { id: 'g10', k: 'walet', shape: [[0, 0]], tags: ['rapuh'] }, { id: 'g11', k: 'rotan', shape: [[0, 0], [0, 1]], tags: [] }] };
+  var KAS = { mode: 'kas', theme: 'regal', kinds: [{ id: 'kepeng', val: 1 }, { id: 'gulden', val: 10 }, { id: 'kuantum', val: 20 }], rounds: [
+    { ask: 'Laci ketiga', trays: [47], stock: { kepeng: 9, gulden: 2, kuantum: 3 }, cracked: {}, min: null },
+    { ask: 'Laci kedua, dua baki', trays: [36, 58], stock: { kepeng: 16, gulden: 5, kuantum: 4 }, cracked: { gulden: 1 }, min: null },
+    { ask: 'Laci pertama', trays: [83], stock: { kepeng: 8, gulden: 3, kuantum: 4 }, cracked: { kuantum: 1 }, min: 7 }] };
+  var KATALOG = { mode: 'manifest', theme: 'kabut', numerals: true,
+    rows: [['b1', 'Taksi terbang', 64, 'istana', 'galangan'], ['b2', 'Lampu jalan', 912, 'istana', 'pabrik'], ['b3', 'Sendok kafe', 41, 'pustaka', 'pabrik'], ['b4', 'Pohon plastik', 30, 'istana', 'pabrik'], ['b5', 'Unit robot', 77, 'pustaka', 'galangan'], ['b6', 'Awan hias', 12, 'pustaka', 'studio'], ['b7', 'Papan iklan', 58, 'istana', 'studio']].map(function (q) { return { id: q[0], label: q[1], qty: q[2], cap: q[3], berat: q[4] }; }),
+    crates: [['c4', 'b4', 'Pohon plastik', 30, 'istana', 'pabrik'], ['c5', 'b5', 'Unit robot', 76, 'pustaka', 'galangan', 'Kurang satu. Unit yang tertua tidak dibuat di galangan mana pun.'], ['c1', 'b1', 'Taksi terbang', 64, 'istana', 'galangan'], ['c6', 'b6', 'Awan hias', 12, 'pustaka', 'pabrik', 'Asalnya tertukar. Awan tidak pernah lahir di pabrik.'], ['c2', 'b2', 'Lampu jalan', 912, 'istana', 'pabrik'], ['c7', 'b7', 'Papan iklan', 58, 'pustaka', 'studio', 'Capnya cap pustaka. Papan itu tidak pernah membaca apa pun.'], ['c3', 'b3', 'Sendok kafe', 41, 'pustaka', 'pabrik']].map(function (q) { return { id: q[0], row: q[1], label: q[2], qty: q[3], cap: q[4], berat: q[5], note: q[6] }; }) };
+
+  /* ---------- bab ---------- */
+  BAB[1] = { no: 31, romawi: 'I', judul: 'Langit Berasap', saga: 'SAGA KETUJUH', epi: 'Yang jatuh dari langit jarang datang sendirian.', batin: 'Tiga kali kau melihatnya. Tidak sekali pun kau menceritakannya.' };
+  BAB[2] = { no: 32, romawi: 'II', judul: 'Kota yang Tidak Pernah Ditanya', saga: 'SAGA KETUJUH', epi: 'Kalau semua orang mengira orang lain sudah bertanya, tidak ada yang bertanya.', batin: 'Kau sudah seratus kali merapat di sini. Baru kali ini kau melihatnya lewat mata orang lain.' };
+  BAB[3] = { no: 33, romawi: 'III', judul: 'Layar yang Menjadi Balon', saga: 'SAGA KETUJUH', epi: 'Kapal tidak pernah bertanya ke mana. Ia hanya bertanya bersama siapa.', batin: 'Barangnya sudah di tanganmu. Yang belum, cuma keberanian untuk tidak menyentuh air.' };
+
+  /* ---------- langkah ---------- */
+  var BALAI = 'Balai Kongsi', RL = 'Pelabuhan Rantai Lama', MR = 'Marie Regal';
+  T[1] = { ik: 'cup', judul: 'Dua Cerita di Lapau', siapa: 'Dua pelaut', tempat: 'Lapau',
+    babak: [['tua', [S('Dua pelaut duduk berhadapan. Gelas mereka penuh, dan sudah lama tidak disentuh.') + K('Tertawalah kalau mau, Kapten. Semua orang di sini sudah.')], ['Aku juga melihatnya'], 1],
+      ['tua', [K('Satu kapal. Di langit. Lampunya kuning, jalannya oleng seperti orang pulang kemalaman. Aku hitung sendiri. Satu.')]],
+      ['muda', [K('Dua! Yang belakang tidak menyalakan lampu. Makanya dia tidak lihat.') + S('Tangannya gemetar waktu menunjuk ke atas.')]],
+      ['muda', [S('Keduanya sekarang memandangmu.') + K('Kapten juga melihatnya. Jadi siapa di antara kami yang berbohong?')]]],
+    pilihan: [{ k: 'tua', l: 'Yang tua. Matanya sudah kabur.' }, { k: 'muda', l: 'Yang muda. Ia melebih-lebihkan.' }, { k: 'keduanya', l: 'Dua-duanya mabuk.' }, { k: 'tidak_ada', l: 'Tidak ada. Kalian melihat di malam yang berbeda.' }], salah: 'Mereka mulai bertengkar. Tunggu sampai reda.',
+    a: [['tua', [S('Keduanya saling memandang. Untuk pertama kali malam itu, gelas mereka diangkat.') + K('Jadi memang dua.')]],
+      ['muda', [K('Yang menyalakan lampu itu orang pulang, Kapten. Yang tidak...') + S('Ia menghabiskan minumannya.') + K('Itu orang mencari.')]]],
+    next: 'Kalau benar ada yang lewat di atas sana, laut pasti menyimpan sesuatu yang jatuh.' };
+  T[2] = { ik: 'ship', judul: 'Jelaga di Layar', siapa: 'Juru Mudi', tempat: 'Geladak',
+    babak: [['mudi', [S('Butiran hitam jatuh ke layar, pelan, seperti salju yang salah warna.') + K('Bukan hujan, Kapten. Jelaga. Dan di atas kita tidak ada cerobong.')]]],
+    b: 'Periksa geladak', naik: { kind: 's7_gigi', intro: 1900, slides: ['Masih hangat.'] },
+    g: { kind: 'jejak', opts: function () { return { sceneSvg: adeganGeladak(), warm: true, light: LAMPU, doneLine: 'Lima temuan, satu mesin yang sama.', cfg: { kicker: 'Geladak kapalmu', title: 'Olah Jejak &middot; Jelaga', intro: 'Sesuatu lewat di atas kapalmu dan meninggalkan <b>lima jejak</b>. Cari semuanya sebelum angin membawanya.',
+      clues: [{ id: 'jelaga', x: 250, y: 170, r: 74, t: 'Jelaga di layar kiri', th: 'Jelaga menumpuk di <b>sisi kiri</b> layar. Yang di kanan jauh lebih tipis.' }, { id: 'minyak', x: 700, y: 480, r: 58, t: 'Bekas minyak', th: 'Minyak mesin, tapi baunya <b>kelapa</b>. Tidak ada bengkel yang memakai itu.' }, { id: 'gigi', x: 420, y: 446, r: 48, t: 'Roda gigi kuningan', th: 'Giginya aus di <b>satu sisi</b> saja.' }, { id: 'gores', x: 270, y: 510, r: 46, t: 'Goresan logam', th: 'Goresan panjang di papan. Benda itu jatuh dari <b>sangat tinggi</b>.' }, { id: 'asap', x: 352, y: 350, r: 46, t: 'Asap tipis', th: 'Asapnya belum habis, dan condong ke <b>timur</b>.' }],
+      decoys: [{ x: 115, y: 516, r: 42, th: 'Peti garam. Isinya masih garam.' }, { x: 880, y: 514, r: 48, th: 'Tali cadangan. Tergulung rapi, seperti biasa.' }, { x: 500, y: 250, r: 34, th: 'Tiang utama. Tidak tergores sedikit pun.' }, { x: 760, y: 150, r: 48, th: 'Beberapa butir jelaga. Yang banyak ada di sisi lain.' }],
+      deduce: [{ q: 'Kenapa giginya aus di satu sisi?', opts: [{ t: 'Dibuat asal-asalan', why: 'Potongannya halus sekali. Pembuatnya tahu apa yang ia kerjakan.' }, { t: 'Mesinnya dipaksa berputar waktu sudah tidak sanggup', ok: true, why: 'Aus sepihak datang dari beban yang <b>tidak pernah dilepas</b>.' }, { t: 'Terlalu lama terendam air', why: 'Tidak ada karat, dan benda ini masih hangat.' }] }, { q: 'Ke mana ia pergi?', opts: [{ t: 'Ke timur, sambil terus kehilangan tinggi', ok: true, why: 'Asapnya condong ke timur, dan jelaganya makin tebal ke arah sana.' }, { t: 'Ke barat, melawan angin', why: 'Jelaganya justru menumpuk di sisi yang lain.' }, { t: 'Tidak ke mana-mana', why: 'Kalau begitu ia masih ada di atas kita.' }] }] } }; } },
+    a: [['mudi', [K('Ausnya di satu sisi. Mesin ini dipaksa berputar waktu sudah tidak sanggup.') + S('Ia menimbang roda gigi itu.') + K('Yang punya sedang ketakutan, Kapten. Atau keras kepala.') + H('Roda Gigi Hangat')]]],
+    next: 'Asapnya turun ke timur, ke pelabuhan yang tidak punya siapa-siapa untuk menyambutnya.' };
+  T[3] = { panel: 'balaikongsi', ik: 'book', judul: 'Yang Jatuh di Pelabuhan Hantu', siapa: 'Ki Dorus', tempat: BALAI, samar: 'Asapnya turun ke timur, ke pelabuhan yang tidak punya siapa-siapa untuk menyambutnya.', jelas: 'Kabarnya lonceng di Pelabuhan Rantai Lama berbunyi sendiri semalam. Ki Dorus di Balai Kongsi pasti mencatatnya.',
+    babak: [['dorus', [S('Buku catatannya terbuka. Untuk sekali ini halamannya kosong.') + K('Dicatat. Semalam ada yang jatuh di menara lonceng. Aku belum menemukan kolom untuk itu.'),
+      K('Orangnya selamat. Ia bertanya di mana ia bisa minum teh. Kujawab, di sini tidak ada teh. Ia bilang, &lsquo;Kalau begitu keadaannya gawat.&rsquo;')]]],
+    b: 'Lihat menara lonceng', langsung: true, post: { kind: 's7_lonceng', intro: 1500, slides: ['Lonceng Rantai Lama berbunyi sendiri. Sudah puluhan tahun tidak ada yang menariknya.'] }, next: 'Seseorang duduk di bawah menara lonceng.' };
+  T[4] = { ik: 'users', judul: 'Teplon Mask', siapa: 'Orang di menara', tempat: 'Menara Lonceng',
+    babak: [['teplon', [S('Topeng-kacamata tembaga menutupi separuh wajahnya. Ia menyalami tanganmu dengan dua tangan.') + E('Splendid! A captain! A real one, with a hat!', 'Luar biasa! Seorang kapten! Yang asli, pakai topi!')], ['Aku Kapten {nama}']],
+      ['teplon', [E('Teplon Mask. Inventor. Thou knowest the pan to which nothing sticks? That was mine. Nothing sticks to me, sir. It is a gift.', 'Penemu. Tahu wajan antilengket? Itu buatanku. Tak ada yang menempel padaku. Bakat.')]],
+      ['teplon', [E('One small question, before the tea. What year is it?', 'Satu pertanyaan kecil sebelum teh. Ini tahun berapa?')], ['Sebutkan tahunnya', 'Kenapa bertanya begitu?']],
+      ['teplon', [S('Tawanya datang sedikit terlambat, dan selesai sedikit terlalu lama.') + E('Ha! Marvellous. No reason. No reason at all.', 'Ha! Bagus sekali. Tidak apa-apa. Sungguh tidak apa-apa.'),
+        E('I wish to go home, Captain. Mend my ship, and I shall take thee with me. Thou hast never seen such a city.', 'Aku ingin pulang, Kapten. Perbaiki kapalku, dan kau kuajak. Kau belum pernah melihat kota seperti itu.')]],
+      ['dorus', [K('Tanyakan siapa yang membayar kerusakan loncengku.') + S('Orang bertopeng itu merogoh saku dan menyerahkan sekeping koin sebelum sempat ada yang menerjemahkan.')]]],
+    b: 'Akan kubantu', langsung: true, post: { kind: 's7_lensa', intro: 4000, slides: [] }, next: 'Ia menulis daftar belanja di sarung tangannya sendiri.' };
+  T[5] = { ik: 'crate', judul: 'Belanjaan Orang Kaya', siapa: 'Teplon Mask', tempat: 'Menara Lonceng', kirim: true,
+    babak: [['teplon', [E('Iron for the ribs, silk for the skin, oil for her temper. And sandalwood, for she smells dreadful.', 'Besi untuk rusuknya, sutra untuk kulitnya, oli untuk emosinya. Cendana, karena baunya parah.'),
+      E('The rice is not for the engine. I simply miss it.', 'Berasnya bukan untuk mesin. Aku cuma kangen.') + S('Ia pura-pura memeriksa baut.')]]], b: 'Serahkan barang',
+    cicil: [E('Ah! Closer. We are closer. I can almost hear her complaining.', 'Nah! Makin dekat. Aku hampir bisa mendengar dia mengeluh.'), E('Put it there. No, there. No. Forgive me, where it was.', 'Taruh di situ. Bukan, di situ. Bukan. Maaf, di tempat tadi.')],
+    a: [['teplon', [S('Beras itu yang pertama ia angkat. Ia mencium karungnya, lalu meletakkannya jauh dari barang lain, di tempat yang kering.') + E('To work, then!', 'Ayo bekerja!')]]], next: 'Besi, sutra, dan oli sudah di tempatnya. Turbinnya menunggu.', lanjut: true };
+  T[6] = { ik: 'wrench', judul: 'Turbin yang Berbohong', siapa: 'Teplon Mask', tempat: 'Menara Lonceng',
+    babak: [['teplon', [E('Lightning. Terrible business. Struck the turbine clean through.', 'Petir. Mengerikan. Tembus sampai ke turbin.')]],
+      ['dorus', [S('Ia berjongkok, memasukkan dua jari ke lubang itu, dan mencabut serpihan besi berkait.') + K('Dicatat. Petir di tempat asalnya punya kait.')]]],
+    b: 'Mulai menempa', g: { kind: 'tempa', opts: { kicker: 'Menara Lonceng &middot; Rantai Lama', title: 'Tempa &middot; Penutup Turbin', intro: '<b>Ki Dorus:</b> "Aku tidak pernah menempa apa pun. Tapi aku pandai mengingatkan." Tahan sampai besinya berwarna <b>kuning jerami</b>, lalu ketuk palu tepat di zona hijau. Terakhir, celup.',
+      voice: { hot: '"Dicatat. Terlalu panas."', cold: '"Dicatat. Sudah dingin."', streak: '"Dicatat. Bagus."', start: '"Silakan. Kolomnya sudah kubuat."', quench: '"Celup. Jangan ke tehku."' }, grades: { sempurna: ['Sempurna', '"Kutulis dengan tinta yang mahal."'], baik: ['Baik', '"Rapat. Kutulis apa adanya."'], kasar: ['Kasar', '"Menutup. Tidak cantik."'], retak: ['Retak', '"Kucoret dulu yang ini."'] }, cardTitle: 'Mutu penutup', okBtn: 'Pasang di turbin', failBtn: 'Penutupnya retak' } },
+    a: [['teplon', [E('Thou hast good hands, Captain. Steady. The steady ones never ask what they are building.', 'Tanganmu bagus, Kapten. Mantap. Yang mantap tak pernah bertanya sedang membuat apa.') + S('Ia berhenti.') + E('That was a compliment. I think.', 'Itu pujian. Rasanya.')]]],
+    next: 'Turbinnya sudah rapat. Tinggal menekan satu tuas, dan ia sudah tiga kali menunda.', lanjut: true };
+  T[7] = { ik: 'sun', judul: 'Hampir', siapa: 'Teplon Mask', tempat: 'Menara Lonceng',
+    babak: [['teplon', [E('On three. One. Two.', 'Hitungan ketiga. Satu. Dua.') + S('Ia menoleh padamu.') + E('Press it thyself. I have been wrong about engines before, and I should like company.', 'Kau saja. Aku pernah salah soal mesin, dan aku ingin ditemani.')]]],
+    b: 'Tekan tuasnya', post: { kind: 's7_lampu', intro: 2400, slides: ['Selama enam detik, pelabuhan itu ingat rasanya ditunggu.'] },
+    a: [['dorus', [S('Ia masih memandangi lampu-lampu yang sudah padam.') + '<p>"Dicatat," <i>katanya.</i></p>' + S('Kali ini ia benar-benar menulis.')]]], next: 'Dari dalam mesin terdengar bunyi kaca.', lanjut: true };
+  T[8] = { ik: 'wrench', judul: 'Barang dari Hari Esok', siapa: 'Teplon Mask', tempat: 'Menara Lonceng', pra: { kind: 's7_padam', intro: 4000, slides: [] },
+    babak: [['teplon', [E('The flux capacitor. My finest work.', 'Flux capacitor. Karya terbaikku.') + S('Ia menimbangnya, lalu mengaku.') + E('It lasted one journey. I had rather hoped for two.', 'Umurnya satu perjalanan. Tadinya kuharap dua.'),
+        E('It cannot be mended, friend. It wants a craft not yet invented. I would need to shop in tomorrow.', 'Tak bisa diperbaiki, kawan. Ia butuh ilmu yang belum ditemukan. Aku harus belanja di hari esok.')]],
+      ['dorus', [K('Ada satu kota yang papan iklannya bisa bicara.') + S('Ia menutup bukunya.') + K('Tak pernah kucatat. Kukira cuma aku yang merasa aneh.')], ['Naiklah ke kapalku', 'Kau mungkin tidak akan suka jawabannya']],
+      ['teplon', [S('Untuk pertama kali ia mengangkat koper itu sendiri.') + E('Captain, I have never once in my life refused to look at a thing. It is asking that I find difficult.', 'Seumur hidup aku tak pernah menolak melihat sesuatu. Yang sulit bagiku itu bertanya.')]]],
+    b: 'Aku tahu satu tempat', langsung: true, tutupKartu: true, next: 'Kota yang selalu menyala, dan tak seorang pun tahu siapa yang pertama menyalakannya.' };
+
+  T[9] = { ambang: 2, ik: 'eye', judul: 'Tercengang', siapa: 'Teplon Mask', tempat: MR, pra: { kind: 's7_regal', intro: 4300, slides: ['Baru kali ini ia diam selama itu.'] },
+    babak: [['teplon', [E('Steampunk is ahead of our time, Captain. I say so at every supper.', 'Steampunk itu mendahului zaman. Selalu kubilang begitu saat makan malam.') + S('Ia memegang pagar geladak.') + E('This is ahead of time itself.', 'Yang ini mendahului waktu.'),
+      E('Carriages without horses, without wheels, without shame. Is it sorcery? Is it from the stars?', 'Kereta tanpa kuda, tanpa roda, tanpa malu. Sihirkah? Dari bintangkah?'), E('And they sell coffee here. As if nothing were the matter.', 'Dan mereka jualan kopi di sini. Seolah tidak ada apa-apa.')]]],
+    b: 'Selamat datang di Marie Regal', langsung: true, tutupKartu: true, next: 'Ia ingin bertanya pada siapa saja. Di kota ini, siapa saja terbuat dari besi.' };
+  T[10] = { ik: 'users', judul: 'Kenapa Tidak Ada yang Curiga?', siapa: 'Teplon Mask', tempat: MR, samar: 'Ia ingin bertanya pada siapa saja. Di kota ini, siapa saja terbuat dari besi.', jelas: 'Robot yang suka diajak bicara di Marie Regal itu tiga: yang di galangan, yang di pasar, dan yang menyeduh kopi di lapaunya.',
+    robot: { ship: ['r02', [K('PERTANYAAN DITERIMA. JAWABAN TIDAK TERSEDIA. SEMOGA HARI ANDA MENYENANGKAN.')]], market: ['p14', [K('PERTANYAAN TERSEBUT TERAKHIR DIAJUKAN PADA:') + S('Lampunya berkedip cukup lama.') + K('TIDAK PERNAH.')]], tavern: ['k11', [K('UNIT INI TAHU 41 CARA MENYEDUH KOPI. UNIT INI TIDAK TAHU SIAPA YANG MENGAJARINYA. APAKAH ITU SEDIH?')]] },
+    babak: [['teplon', [E('Three of them, and not one answer. Which of them is hiding it, dost thou think?', 'Tiga, dan tak satu pun menjawab. Menurutmu siapa yang menyembunyikannya?')]]],
+    pilihan: [{ k: 'r02', l: 'R-02. Jawabannya terlalu sopan.' }, { k: 'p14', l: 'P-14. Lampunya berkedip terlalu lama.' }, { k: 'k11', l: 'K-11. Ia malah balik bertanya.' }, { k: 'tidak_ada', l: 'Tidak ada. Mereka memang tidak tahu.' }], salah: 'Robot itu memutar kepalanya pelan ke arahmu. Tunggu sebentar.',
+    a: [['teplon', [E('Iron servants, flying cabs, towers of glass. And not one soul in thy whole sea found it odd?', 'Pelayan besi, taksi terbang, menara kaca. Dan tak satu jiwa pun di seluruh lautmu merasa ini aneh?')]],
+      ['teplon', [S('Lensanya berhenti di wajahmu.') + E('And thou? Thou hast sailed here a hundred times. Didst thou never ask?', 'Dan kau? Kau sudah seratus kali kemari. Tak pernahkah kau bertanya?')], ['Tidak pernah', 'Aku pikir orang lain tahu']],
+      ['teplon', ['<p>"Aye," <i>katanya pelan.</i> "That is how it is done. Everyone thinks someone else has asked."<small class="s7-ar">Ya. Begitulah caranya. Semua orang mengira sudah ada orang lain yang bertanya.</small></p>']]],
+    next: 'Kalau pelayannya tidak tahu, tanyakan pada yang memakai mahkota.' };
+  T[11] = { panel: 'tasks', ik: 'crown', judul: 'Pertanyaan yang Dilarang', siapa: 'Ratu Marlya', tempat: 'Istana', samar: 'Kalau pelayannya tidak tahu, tanyakan pada yang memakai mahkota.', jelas: 'Yang memakai mahkota di Marie Regal cuma satu. Ratu Marlya, di Istana.',
+    babak: [['marlya', [S('Ia memandang tamu bertopeng itu dari ujung sepatu sampai lensa.') + K('Waktu kota ini didirikan, Kapten, bertanya itu dilarang. Papannya masih ada: DIAM ADALAH EMAS.')]]], b: 'Tanyakan pada Ratu',
+    a: [['marlya', [K('Hari pertama aku memerintah, larangan itu kucabut. Kusiapkan satu meja, dua kursi, dan satu pagi penuh untuk siapa saja yang mau bertanya.'), K('Tidak ada yang datang.') + S('Ia merapikan kertas yang sudah rapi.') + K('Ternyata larangannya sudah tidak diperlukan.')]],
+      ['teplon', [E('And thou, Majesty? Dost thou know?', 'Dan Paduka? Apakah Paduka tahu?')]],
+      ['marlya', [K('Aku tahu siapa yang membangunnya dan dari lukisan siapa ia menirunya. Sebelum itu?') + S('Ia diam sebentar.') + K('Tanyakan pada pelukisnya. Aku malu tidak pernah melakukannya.')]]],
+    next: 'Gambarnya lebih dulu ada daripada kotanya. Pelukisnya menyeduh minuman di pulau yang dulu tak pernah berhenti berasap.' };
+  T[12] = { panel: 'tavern', ik: 'eye', judul: 'Lukisan yang Tak Dijual', siapa: "dwi de'clown", tempat: "Black's Alley", samar: 'Gambarnya lebih dulu ada daripada kotanya. Pelukisnya menyeduh minuman di pulau yang dulu tak pernah berhenti berasap.', jelas: "Pelukis yang menyeduh minuman? Itu dwi de'clown, di Black's Alley, TooGood.",
+    babak: [['dwi', [S('Ia mengelap gelas yang sudah bersih, memandang topeng tamunya, lalu mengangguk seperti pada rekan seprofesi.') + K('Banyak yang bertanya, Tuan. Tapi yang menjawab badut. Jadi tak dicatat.'),
+      K('Yang dicuri orang itu lukisan mesinnya. Rodanya, lampunya, menaranya. Kubilang itu malam terakhir. Mereka bilang itu rancangan.'), K('Satu tak pernah kujual. Bukan karena mahal. Karena setiap kali kulihat, aku ingin menarik napas panjang.')]]],
+    b: 'Buka lukisan terakhir', post: { kind: 's7_lukisan', intro: 4200, slides: ['Cangkir Teplon Mask jatuh, dan ia tidak menoleh.'] },
+    a: [['teplon', [E('When didst thou see this?', 'Kapan kau melihat ini?') + S('Suaranya kehilangan semua hiasannya.')]], ['dwi', [K('Aku tidak melihat, Tuan. Aku bermimpi.') + S('Ia memungut pecahan cangkir.') + K('Tuan yang seperti pernah melihat.')]],
+      ['teplon', [E('Pretty thing. Gloomy. Let us be off.', 'Gambar bagus. Suram. Ayo pergi.') + S('Ia sudah di pintu.')]]],
+    next: 'Sepanjang jalan kembali ia tidak bercanda. Ia ingin melihat robot yang paling tua.' };
+  T[13] = { panel: 'ship', ik: 'wrench', judul: 'Cap Kecil', siapa: 'D-03', tempat: 'Galangan', samar: 'Sepanjang jalan kembali ia tidak bercanda. Ia ingin melihat robot yang paling tua.', jelas: 'Robot tertua di Marie Regal? Lengan Dok itu, D-03. Ia tidak pernah meninggalkan galangan.',
+    babak: [['d03', [K('UNIT INI TERTUA DI KOTA. UNIT INI TIDAK DIBUAT DI SINI. UNIT INI DITEMUKAN.') + S('Lengannya turun, seperti anjing tua yang mau diperiksa.')]]], b: 'Periksa rangkanya',
+    g: { kind: 'jejak', opts: function () { return { sceneSvg: adeganRobot(), warm: true, light: LAMPU, doneLine: 'Lima jejak, dan tidak satu pun berasal dari kota ini.', cfg: { kicker: 'Galangan &middot; Marie Regal', title: 'Olah Jejak &middot; Rangka D-03', intro: 'Robot ini lebih tua dari kotanya. Cari <b>lima hal</b> yang tidak dibuat di Marie Regal.',
+      clues: [{ id: 'baut', x: 360, y: 430, r: 34, t: 'Baut kuningan', th: 'Kuningan, bukan baja. Seluruh kota ini memakai <b>baja</b>.' }, { id: 'lumut', x: 796, y: 268, r: 44, t: 'Lumut laut', th: 'Lumut di celah sendi. Jenis yang hanya tumbuh di <b>tempat yang dalam</b>.' }, { id: 'cat', x: 500, y: 262, r: 46, t: 'Dua lapis cat', th: 'Merah di atas, biru di bawah. Dua lapis dari <b>dua zaman</b>.' }, { id: 'jahit', x: 222, y: 360, r: 42, t: 'Jahitan kulit', th: 'Tiga silang, satu simpul. Jahitan <b>tangan</b>, bukan mesin.' }, { id: 'cap', x: 505, y: 366, r: 42, t: 'Cap di bawah pelat dada', th: 'Cap kecil bergambar <b>gajah</b>. Tidak ada di daftar pabrik mana pun.' }],
+      decoys: [{ x: 532, y: 88, r: 30, th: 'Lampu mata yang mati. Ia bilang yang satu cukup.' }, { x: 112, y: 510, r: 46, th: 'Kunci-kunci galangan. Buatan sini.' }, { x: 892, y: 490, r: 42, th: 'Kain lap. Baunya oli biasa.' }, { x: 640, y: 160, r: 26, th: 'Baut baja. Yang ini pernah diganti.' }],
+      deduce: [{ q: 'Dari mana robot ini datang?', opts: [{ t: 'Pabrik lama Marie Regal', why: 'Lumutnya tidak tumbuh di pabrik.' }, { t: 'Dari dasar laut, sebelum kota ini ada', ok: true, why: 'Lumut dalam, cat lama, dan kata <b>&ldquo;ditemukan&rdquo;</b>.' }, { t: 'Hadiah dari pulau tetangga', why: 'Tak ada pulau di Mare yang memakai cap itu.' }] }, { q: 'Siapa yang membuatnya?', opts: [{ t: 'Mesin', why: 'Mesin tidak menjahit tiga silang satu simpul.' }, { t: 'Orang, dengan tangan', ok: true, why: 'Jahitan tangan, dan cap yang ditekan <b>pelan-pelan</b>.' }, { t: 'Robot lain', why: 'Lalu siapa yang membuat robot itu?' }] }] } }; } },
+    post: { kind: 's7_cap', intro: 3000, slides: [] }, a: [['teplon', ['<p>"Dirt," <i>katanya.</i> "Only dirt."<small class="s7-ar">Kotoran. Cuma kotoran.</small></p>' + S('Sesudah itu ia membersihkan lensanya, lama, dengan punggung menghadap padamu.')]]],
+    next: 'Barang yang dicari ada di tempat orang berbelanja, di rak yang tidak pernah dilirik pembeli.' };
+  T[14] = { panel: 'market', ik: 'coins', judul: 'Tidak Dijual', siapa: 'P-14', tempat: 'Pasar Otomat', samar: 'Barang yang dicari ada di tempat orang berbelanja, di rak yang tidak pernah dilirik pembeli.', jelas: 'Etalase paling belakang di pasar Marie Regal lampunya selalu menyala satu. Tak ada yang pernah membeli dari sana.', pra: { kind: 's7_etalase', intro: 5000, slides: [] },
+    babak: [['p14', [K('BARANG INI TIDAK DIJUAL.') + S('Ia diam sebentar.') + K('BARANG INI MENUNGGU.')]], ['teplon', [E('Waiting? Goods do not wait, my tin friend. For whom?', 'Menunggu? Barang tidak menunggu, kawan kalengku. Menunggu siapa?')]]], b: 'Aku butuh barang itu',
+    a: [['p14', [S('Cahaya hijau menyapu wajahmu, bukan wajahnya.') + K('NAMA: KAPTEN {NAMA}. TERDAFTAR. BANTUAN: DIIZINKAN. SYARAT: TIGA.')]], ['teplon', [E('Thy good name opens doors, Captain! What it is to be loved.', 'Nama harummu membuka pintu, Kapten! Enaknya jadi orang yang disayang.')]],
+      ['p14', [K('KOREKSI:') + S('Lampunya berkedip.') + K('TIDAK ADA KOREKSI. SILAKAN KE GUDANG.')]]], next: 'Tiga pekerjaan, tiga mesin. Yang pertama menyimpan, yang kedua menghitung, yang ketiga mengingat.' };
+  T[15] = { panel: 'warehouse', ik: 'crate', judul: 'Syarat Pertama', siapa: 'G-05', tempat: 'Gudang', samar: 'Tiga pekerjaan, tiga mesin. Yang pertama menyimpan, yang kedua menghitung, yang ketiga mengingat.', jelas: 'Mesin yang menyimpan itu G-05, di gudang Marie Regal.',
+    babak: [['g05', [K('GUDANG INI PENUH BARANG TANPA PEMILIK. UNIT INI TIDAK BOLEH MEMBUANGNYA. UNIT INI JUGA TIDAK BOLEH MENYUKAINYA.')]]], b: 'Rapikan gudang',
+    g: { kind: 'susun', opts: function () { return { level: RAK, npc: { name: 'G-05', title: 'Penjaga Gudang', svg: tokoh('g05').wajah }, kicker: 'Gudang &middot; Marie Regal', title: 'Tata Gudang &middot; Tanpa Pemilik', intro: 'BARANG <b>BERAT</b> DI BAWAH. BARANG <b>BASAH</b> TIDAK DI ATAS KAIN. BARANG <b>RAPUH</b> TIDAK BOLEH DITINDIH.', placeLines: ['DITERIMA.', 'POSISI WAJAR.', 'UNIT INI MENYETUJUI.'], cardQuote: '"SEMUA PUNYA TEMPAT. ITU HAMPIR SEPERTI PUNYA PEMILIK."', hintAfterMs: 40000 }; } },
+    a: [['g05', [K('RAPI.') + S('Ia menggeser satu peti, setengah jengkal, ke tempat yang kena cahaya.') + K('SYARAT PERTAMA SELESAI. JANGAN LAPORKAN PETI YANG INI.')]]], next: 'Yang menghitung tinggal di tempat paling dingin di kota ini.' };
+  T[16] = { panel: 'bank', ik: 'coins', judul: 'Syarat Kedua', siapa: 'Q-01', tempat: 'Bank Kuantum', samar: 'Yang menghitung tinggal di tempat paling dingin di kota ini.', jelas: 'Tempat paling dingin di Marie Regal itu banknya. Inti hitungnya namanya Q-01.',
+    babak: [['q01', [K('SELISIH KAS: SATU KOIN. SUDAH DIHITUNG 9.114 KALI. UNIT INI MULAI MENCURIGAI DIRINYA SENDIRI.')]]], b: 'Hitung kas',
+    g: { kind: 'kas', opts: function () { return { level: KAS, npc: { name: 'Q-01', title: 'Inti Bank Kuantum', svg: tokoh('q01').wajah }, kicker: 'Bank Kuantum &middot; Marie Regal', title: 'Hitung Kas &middot; Selisih Satu', intro: 'ISI TIAP BAKI SAMPAI PAS. KOIN RETAK TIDAK DIAKUI SEBAGAI KOIN.', lines: { cracked: 'KOIN RETAK TERDETEKSI. ULANGI.', over: 'LEBIH. ULANGI.', under: 'KURANG. ULANGI.', min: 'PAS, TAPI BOROS. ADA CARA DENGAN KOIN LEBIH SEDIKIT.', ok: ['PAS.', 'PAS. SUHU TURUN SATU DERAJAT.', 'PAS. SELISIH DITEMUKAN.'] }, cardTitle: 'Satu koin terlalu banyak', cardQuote: '"PERHITUNGAN KE-9.115. MANUSIA MEMBANTU."' }; } },
+    a: [['q01', [K('KOIN TAMBAHAN DITEMUKAN DI LACI PERTAMA. BUKAN MATA UANG MANA PUN.') + S('Di koin itu ada gambar gelombang dan mahkota.')]], ['teplon', [S('Tangannya menepuk saku, tempat koin-koin yang sama bergemerincing.') + '<p>"Curious," <i>katanya, dan tidak berkata apa-apa lagi.</i><small class="s7-ar">Aneh.</small></p>']]], next: 'Tinggal yang mengingat. Ia tinggal di antara buku-buku yang belum ditulis.' };
+  T[17] = { panel: 'library', ik: 'book', judul: 'Syarat Ketiga', siapa: 'L-07', tempat: 'Laboratorium Regal', samar: 'Tinggal yang mengingat. Ia tinggal di antara buku-buku yang belum ditulis.', jelas: 'Mesin yang mengingat itu L-07, di Laboratorium Regal.',
+    babak: [['l07', [K('KATALOG KOTA: 88.402 BARANG. SEMUA PUNYA ASAL. KECUALI SATU. UNIT INI INGIN MANUSIA MEMERIKSANYA. MANUSIA PANDAI TIDAK YAKIN.')]]], b: 'Cocokkan katalog',
+    g: { kind: 'manifest', opts: function () { return { level: KATALOG, numerals: true, theme: 'kabut', crateWord: 'catatan', cols: { label: 'BARANG', qty: 'JUMLAH', cap: 'CAP', berat: 'ASAL' }, qtyWord: 'Jumlah', foundSeal: '', npc: { name: 'L-07', svg: tokoh('l07').wajah }, kicker: 'Laboratorium Regal', title: 'Cocokkan Manifest &middot; Katalog Kota', ledgerTitle: 'Katalog Kota', intro: 'BUKU BESAR INI BENAR. LEMBAR KECIL BELUM TENTU. TEMUKAN <b>TIGA CATATAN</b> YANG TIDAK COCOK.', okLine: 'YANG ITU COCOK. PERIKSA JUMLAH, CAP, DAN ASALNYA.', foundLines: ['SATU.', 'DUA.', 'TIGA. TERSISA SATU CATATAN.'], resetLine: 'DIULANG. UNIT INI TIDAK MENGHAKIMI.', cardKicker: 'Katalog kota', cardTitle: 'Tersisa satu catatan', cardQuote: '"BARANG NOMOR SATU. PALING ATAS, PALING JARANG DIBACA."' }; } },
+    a: [['l07', ['<div class="s7-barang"><b>BARANG 0001</b><br>Kondisi: menyala<br>Status: menunggu<br>Dibuat oleh: <b>_____</b><br>Ditemukan di: <b>bawah kota</b></div>', K('DIBUAT OLEH: KOSONG. BUKAN HILANG. KOSONG SEJAK HARI PERTAMA.') + S('Kipas pendinginnya melambat.') + K('TERIMA KASIH SUDAH IKUT TIDAK YAKIN.')]]], next: 'Tiga syarat selesai. Ada yang sudah menunggu di depan etalase.' };
+  T[18] = { panel: 'market', ik: 'coins', judul: 'Silakan', siapa: 'P-14', tempat: 'Pasar Otomat',
+    babak: [['p14', [S('Etalase itu terbuka. Engselnya berbunyi seperti belum pernah dipakai.') + K('UNIT INI PUNYA SATU KATA YANG DISIAPKAN SEJAK LAMA. UNIT INI BERLATIH SETIAP MALAM.')]]], b: 'Terima', post: { kind: 's7_silakan', intro: 2600, slides: ['SILAKAN.'] },
+    a: [['p14', [K('BARANG INI SUDAH TIDAK MENUNGGU.') + S('Lampu etalase terakhir padam. Ia tetap berdiri di depannya.') + K('UNIT INI TIDAK TAHU HARUS MENJAGA APA SEKARANG.')]],
+      ['teplon', [E('There are scratches on her side. Letters, perhaps. Worn quite away.', 'Ada goresan di sisinya. Huruf, mungkin. Sudah aus.') + S('Ia menyerahkannya padamu.'), E('Carry it thyself. It seems to prefer thee.', 'Kau saja yang bawa. Sepertinya ia lebih suka kau.') + H('Flux Capacitor Tua')]]], next: 'Bawa pulang ke menara lonceng. Dan perhatikan langit di belakang.' };
+
+  T[19] = { ik: 'eye', judul: 'Yang Tidak Menyalakan Lampu', siapa: 'Juru Mudi', tempat: 'Laut terbuka', babak: [['mudi', [S('Sorot lampu itu masih mencari di luar pelabuhan.') + K('Kabut di kanan! Kalau mereka mengandalkan mata, kita andalkan gelap!')]]], b: 'Masuk ke kabut',
+    g: { kind: 'sembunyi', opts: { rupa: 'langit', kicker: 'Menuju Rantai Lama', title: 'Sembunyi dari Obor', cta: 'Padamkan lampu', tombol: 'Tahan untuk melaju', detik: 20, kejar: 46, intro: 'Tahan tombol untuk melaju. Lepas saat lampu sorot berayun ke arahmu. Tiga kali tertangkap cahaya, mereka tahu di mana kau.', aman: 'Gelap. <b>Melaju!</b>', awas: '<b>Diam!</b> Sorotnya berputar ke sini.', seru: ['Di bawah! Itu mereka!', 'Kunci sorotnya!', 'Jangan sampai hilang!'],
+      cards: { ok: ['Kabut menelan kapalmu', 'Lampu sorot itu menyapu tempat yang sudah kautinggalkan.'], gagal: ['Terlihat', 'Kau berbelok menjauh dan menunggu mereka lewat. Tidak ada yang hilang.'], susul: ['Mereka tepat di atasmu', 'Kau memutar kemudi dan bersembunyi di balik karang. Coba lagi saat langit kosong.'] }, berhenti: 'Ini dihitung gagal, dan kamu harus menunggu sebelum mencoba lagi.' } },
+    a: [['teplon', [S('Ia keluar dari bawah meja, merapikan jas.') + E('Thou didst not hand me over. Thou didst not even ask.', 'Kau tidak menyerahkanku. Bertanya pun tidak.') + S('Entah kenapa ia terdengar sedih.')]]], next: 'Kapal yang hanya bisa berenang tidak akan menang melawan yang bisa terbang.', lanjut: true };
+  T[20] = { ambang: 3, ik: 'wrench', judul: 'Lunas yang Patah', siapa: 'Teplon Mask', tempat: 'Menara Lonceng',
+    babak: [['teplon', [S('Tabung tua itu masuk ke tempatnya dengan satu bunyi klik.') + E('It fits. It fits perfectly.', 'Pas. Pas sekali.') + S('Ia mengernyit.') + E('Mine never fit perfectly.', 'Punyaku tidak pernah sepas ini.')]]], b: 'Pasang flux', post: { kind: 's7_patah', intro: 3400, slides: ['Jantungnya hidup. Badannya sudah tidak sanggup.'] },
+    a: [['teplon', [S('Ia menepuk kayu yang patah itu dua kali, seperti menepuk kuda tua.') + E('Eleven years. She never once complained. I ought to have listened to that.', 'Sebelas tahun. Ia tak pernah mengeluh. Seharusnya itu yang kudengarkan.')]]], next: 'Ada satu mesin yang kehilangan kapalnya.', lanjut: true };
+  T[21] = { ik: 'anchor', judul: 'Satu Mesin, Satu Kapal', siapa: 'Ki Dorus', tempat: 'Dermaga',
+    babak: [['dorus', [K('Dicatat. Satu mesin tanpa kapal.') + S('Penanya bergerak ke arah dermaga, ke kapalmu.') + K('Satu kapal tanpa mesin. Aku cuma juru tulis. Tapi aku bisa menjumlah.')]],
+      ['teplon', [E('Captain, I cannot ask it of thee. She is thy home.', 'Aku tak sanggup memintanya. Itu rumahmu.') + S('Lensanya sudah mengukur lambungmu.') + E('Though the beam is very good.', 'Walaupun lebarnya bagus sekali.'),
+        S('Ki Dorus menyodorkan selembar kertas. Tulisannya rapi sekali.') + '<div class="s7-kotak">Kapalmu akan memakai rupa <b>Steampunk Airship</b>. Semua rupa yang sedang terpasang dilepas dan tetap menjadi milikmu di Kedai Rantau.</div>']]],
+    pilihan: [{ k: 'ok', l: 'Pakai kapalku' }, { diam: 'Kapalmu menunggu di dermaga. Tidak ada yang terburu-buru.', l: 'Beri aku waktu sebentar' }], post: { kind: 's7_tiang', intro: 5000, slides: [] },
+    a: [['teplon', ['<p>"She trusts thee," <i>katanya.</i> "I can always tell. It is a thing one notices, when one has not earned it."<small class="s7-ar">Ia percaya padamu. Aku selalu tahu. Orang memperhatikan hal seperti itu kalau ia sendiri tak pantas menerimanya.</small></p>']]], next: 'Layar-layarmu terhampar di dermaga, menunggu dijahit.', lanjut: true, segar: true };
+  T[22] = { ik: 'wrench', judul: 'Menjahit Langit', siapa: 'Teplon Mask', tempat: 'Dermaga',
+    babak: [['teplon', [E('Not so! It will burst.', 'Bukan begitu! Nanti robek.') + S('Ia mengambil jarum itu dari tanganmu.') + E('Three crosses, one knot. Three crosses, one knot. So.', 'Tiga silang, satu simpul. Tiga silang, satu simpul. Begini.')]]], b: 'Ambil jarum',
+    g: { mg: 'tali', preset: 'layar', kicker: 'Dermaga &middot; Rantai Lama', title: 'Jalin Tali &middot; Tiga Silang, Satu Simpul', teks: 'Tarik benang dari satu lubang ke lubang yang sewarna. Benang tidak boleh bersilang, dan semua lubang harus terisi, supaya udaranya tidak lolos.' },
+    a: [['teplon', [S('Tangannya tahu jalan sendiri, seperti tangan orang yang belajar waktu masih kecil.') + E('Someone taught me, long ago. For rice sacks.', 'Ada yang mengajariku, dulu sekali. Untuk karung beras.') + S('Ia menggigit benangnya putus.')]]],
+    sesudah: { kind: 's7_balon', intro: 3200, slides: ['Layar itu pernah menangkap angin dari semua laut. Sekarang ia menyimpannya.'] }, next: 'Balonnya sudah mengambang. Kapalnya masih miring.', lanjut: true };
+  T[23] = { ik: 'anchor', judul: 'Seimbang', siapa: 'Teplon Mask', tempat: 'Dermaga',
+    babak: [['teplon', [E('Chimney aft. Propellers abreast. Anchor... must we keep the anchor?', 'Cerobong di belakang. Baling-baling sejajar. Jangkar... perlukah jangkar itu dibawa?')]], ['dorus', ['<p>"Jangkar bukan untuk berhenti," <i>katanya tanpa mendongak.</i> "Jangkar supaya kau tahu pernah punya tempat berhenti."</p>']]], b: 'Atur bebannya',
+    g: { mg: 'batu', preset: 'geladak', kicker: 'Dermaga &middot; Rantai Lama', title: 'Timbang Batu &middot; Geladak', teks: 'Cerobong, baling-baling, jangkar. Ketuk satu beban, lalu ketuk sisi kiri atau kanan. Pakai semuanya sampai seimbang. Kalau terlalu miring, semuanya meluncur ke air.' },
+    a: [['teplon', ['<p>"The anchor stays," <i>katanya sesudah diam yang cukup panjang.</i><small class="s7-ar">Jangkarnya ikut.</small></p>']]], next: 'Tinggal satu hal yang belum pernah dicoba kapal itu.', lanjut: true };
+  T[24] = { ik: 'ship', judul: 'Tiga Jengkal', siapa: 'Teplon Mask', tempat: 'Dermaga',
+    babak: [['teplon', [E('Gently. We do not fly today. We merely stop floating.', 'Pelan-pelan. Hari ini kita tidak terbang. Kita cuma berhenti mengapung.')]]], b: 'Coba angkat',
+    g: { kind: 'angin', opts: function () { return { sekali: true, zones: 2, kilat: 'embusan dari teluk', kicker: 'Dermaga · Rantai Lama', title: 'Jaring Angin · Tiga Jengkal', opponent: { name: 'Teplon Mask', title: 'Kedua tangannya di tuas', svg: tokoh('teplon').wajah }, intro: 'Jaga supaya ia tetap tegak, Kapten. Angin silang tidak kenal ampun pada kapal yang baru belajar.', lead: 'Kapalmu tergantung di bawah balonnya, diterpa <b>angin silang</b>.', winLine: 'Ia tegak. Dan lunasnya mulai kering.', failLine: 'Balonnya terdorong ke samping, dan lunas itu menyentuh air lagi.' }; } },
+    post: { kind: 's7_angkat', intro: 5000, slides: [] }, a: [['dorus', [S('Cangkirnya miring, tehnya tumpah ke halaman yang terbuka. Ia tidak memperhatikan.') + '<p>"Dicatat," <i>katanya, tanpa menulis apa-apa.</i></p>']], ['teplon', ['<p>"Tea!" <i>teriaknya dari atas.</i> "He had tea! He told me there was none!"<small class="s7-ar">Teh! Ia punya teh! Katanya tidak ada!</small></p>']]],
+    next: 'Kapalmu sudah siap. Masih ada satu orang yang belum kau pamiti.' };
+  T[25] = { panel: 'balaikongsi', ik: 'book', judul: 'Sebelum Berangkat', siapa: 'Ki Dorus', tempat: BALAI, samar: 'Kapalmu sudah siap. Masih ada satu orang yang belum kau pamiti.', jelas: 'Ki Dorus sudah kembali ke Balai Kongsi. Tehnya pasti sudah diseduh ulang.',
+    babak: [['dorus', [K('Dulu dari pelabuhan ini orang berangkat dengan rantai. Sesudah rantainya dilepas, mereka berangkat dengan harapan. Dua-duanya jarang bilang kapan pulang.')]]],
+    pilihan: [{ k: 'ok', l: 'Aku siap' }, { diam: 'Ki Dorus mengangguk. Bukunya dibiarkan terbuka.', l: 'Beri aku waktu sebentar' }],
+    a: [['dorus', [S('Ia merobek satu halaman kosong dari bukunya. Baru kali ini ada yang melihatnya merobek sesuatu.') + K('Bawa ini. Kalau kau menemukan tempat yang belum ada di catatanku, isi sendiri.') + H('Halaman Kosong'), K('Namamu sudah kutulis di kolom berangkat, Kapten.') + S('Penanya berhenti di kolom sebelahnya, lalu ia menutup buku itu.')]]],
+    next: 'Kali ini tidak ada pulau yang perlu dipilih.' };
+
+  BENDA.push(['gigi', '<svg viewBox="-24 -24 48 48" aria-hidden="true"><g fill="#c98f3a" stroke="#5a3410" stroke-width="1.500"><path d="M-4-22H4L5-16A17 17 0 0 1 11-13L16-17L21-10L17-6A17 17 0 0 1 17 6L21 10L16 17L11 13A17 17 0 0 1 5 16L4 22H-4L-5 16A17 17 0 0 1-11 13L-16 17L-21 10L-17 6A17 17 0 0 1-17-6L-21-10L-16-17L-11-13A17 17 0 0 1-5-16Z"/><circle r="7" fill="#3a2008"/></g></svg>', 'Roda Gigi Hangat', 'Aus di satu sisi. Tidak pernah benar-benar dingin.'],
+    ['flux', '<svg viewBox="-24 -24 48 48" aria-hidden="true"><rect x="-17" y="-21" width="34" height="42" rx="4" fill="#4a3a2a" stroke="#a5752c" stroke-width="2"/><rect x="-12" y="-16" width="24" height="32" rx="2" fill="#0e1c22"/><path d="M0 12V0L-8-10M0 0L8-10" stroke="#8fe8ff" stroke-width="3" fill="none" stroke-linecap="round"/><circle r="3" fill="#eafcff"/></svg>', 'Flux Capacitor Tua', 'Berkarat di luar, tenang di dalam. Ada goresan di sisinya, seperti huruf yang sudah aus.'],
+    ['halaman', '<svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M-15-20L13-21L16 19L-14 21L-13 12L-16 4L-13-6Z" fill="#efe3c4" stroke="#8a7044" stroke-width="1.500"/><path d="M-7-10H9M-7-2H9M-7 6H9" stroke="#cdb88f" stroke-width="1"/></svg>', 'Halaman Kosong', 'Disobek dari buku yang tak pernah disobek. Untuk tempat yang belum ada di catatan siapa pun.']);
+
+  /* ---------- kartu ---------- */
+  function namaKu() { var n = ''; try { n = state.player.characterName || ''; } catch (e) { } n = String(n).trim().replace(/^kapten\s+/i, ''); return esc(n.length > 22 ? n.slice(0, 21) + '…' : n || 'Tanpa Nama'); }
+  function isi(t) { return t.replace(/\{nama\}/g, namaKu).replace(/\{NAMA\}/g, function () { return namaKu().toUpperCase(); }); }
+  function teks(t) { var d = document.createElement('div'); d.innerHTML = t; return d.textContent; }
+  function buka(n) { var d = T[n], k = (state.city || {}).Name || ''; var w = A.bukaModal(d.ik || 'scroll', d.tempat, jalan() ? 'Laut Mare' : d.tempat === k ? d.judul : k); currentPanel = 's5s7'; return w; }
+  function wadah(n) { return A.modalTerbuka() ? A.host() : buka(n); }
+  function kartuBab(k, lalu) { tandai('bab' + k); var b = BAB[k]; window.S5BabNow = b; A.cine({ kind: 's5_bab', sekali: false, intro: 2600, slides: ['<i>&ldquo;' + esc(b.epi) + '&rdquo;</i>', esc(b.batin)] }, lalu); }
+  // deret babak; kartu terakhir memakai opsi `akhir`
+  function babak(id, list, akhir, n) {
+    var i = 0; (function maju() {
+      var b = list[i], ujung = i === list.length - 1, w = wadah(n), k; if (!w) return; if (window.S5Kartu.aktif()) S5Kartu.tutup(null, true);
+      var o = { id: id + '-' + i, host: w, tokoh: tokoh(b[0]), halaman: b[1].map(isi), tutup: true }; function terus() { i++; if (b[3] && !sudah('bab' + b[3])) kartuBab(b[3], maju); else maju(); }
+      if (ujung) for (k in akhir) o[k] = akhir[k]; else if (b[2] && b[2].length > 1) o.pilihan = b[2].map(function (l) { return { label: teks(isi(l)), fn: terus }; }); else o.aksi = { label: b[2] ? teks(isi(b[2][0])) : 'Lanjut', fn: terus };
+      S5Kartu.buka(o);
+    })();
+  }
+  function cari(n) { var v = st(); return !!(v && v.d && v.d.n === n && v.d.cari); }
+  function sudahTemu(n) { return terbuka === (cid() || 'laut') + n; }
+  function kunciBuka(n) { return (cid() || 'laut') + n; }
+  function petunjuk(n) { var d = T[n] || {}; return sudah('jelas' + n) ? d.jelas : d.samar; }
+
+  function jalankan(n, ulang) {
+    var d = T[n], v = st(); if (!d || !v || !v.d || v.d.n !== n) return; terbuka = tiba = kunciBuka(n);
+    if (d.ambang && !sudah('bab' + d.ambang)) { kartuBab(d.ambang, function () { jalankan(n); }); return; }
+    if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(Object.assign({}, d.pra, { sekali: false }), function () { jalankan(n); }); return; }
+    var akhir = {}, j = jeda();
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.diam) { toast(p.diam); A.close(); setTimeout(baris, 50); return; } jawab(n, p.k); } }; });
+    else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
+    if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { jalankan(n, true); }, true); }); } };
+    var list = d.babak, z = list[list.length - 1]; if (ulang || j > 0 || (d.kirim && (v.kirim || []).some(function (q) { return q.ada > 0; }))) list = [[z[0], z[1].slice(-1)]];   // sesudah gagal atau batal: cukup halaman terakhir
+    if (d.kirim) { list = list.slice(); z = list[list.length - 1]; list[list.length - 1] = [z[0], z[1].slice(0, -1).concat(z[1].slice(-1)[0] + daftar(v))]; }
+    babak('s7-' + n + (ulang || j > 0 ? 'u' : ''), list, akhir, n);
+  }
+  function daftar(v) {
+    var k = v.kirim || [], ada = k.some(function (q) { return q.ada < q.perlu && q.palka > 0; });
+    return '<div class="s7-daftar">' + k.map(function (q) { return '<div class="' + (q.ada >= q.perlu ? 'ok' : '') + '"><span>' + esc(q.nama) + '</span><b>' + q.ada + '/' + q.perlu + '</b></div>'; }).join('') + '<small>' + (ada ? 'Yang ada di palkamu bisa diserahkan sekarang. Sisanya boleh menyusul.' : 'Boleh dicicil. Bawa barangnya kapan saja ke sini.') + '</small></div>';
+  }
+  function aksi(n) {
+    var d = T[n], g = d.g;
+    if (d.kirim) { kirim(n); return; }
+    if (d.naik && !sudah('naik' + n)) { tandai('naik' + n); A.cine(Object.assign({}, d.naik, { sekali: false }), function () { aksi(n); }); return; }
+    if (!g) return maju(n);
+    if (g.mg) {   // dinilai server
+      A.close(); A.setSibuk(true);
+      MTS6.main({ jenis: g.mg, ctx: 'quest', preset: g.preset, step: 700 + n, kicker: teks(g.kicker), title: teks(g.title), teks: teks(g.teks) }, function (r) {
+        A.setSibuk(false); if (r && r.win) { maju(n); return; } call(['status'], function () { if (r && r.win === false && !r.cancelled) toast('Belum berhasil. Istirahat dulu, Kapten.'); jalankan(n, true); }, function () { jalankan(n, true); });
+      }); return;
+    }
+    A.setSibuk(true); A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, d, function (r) {
+      A.setSibuk(false); if (r && r.win) maju(n); else if (!r || r.cancelled) jalankan(n, true); else call(['gagal', n], function () { toast('Belum berhasil. Istirahat dulu, Kapten.'); jalankan(n, true); }, function (m) { toast(m); jalankan(n, true); });
+    });
+  }
+  function jawab(n, k) { call(['maju', n, k], function (r) { if (r.salah) { toast(T[n].salah || 'Bukan itu.'); jalankan(n, true); } else selesai(n, r); }, function (m) { toast(m); jalankan(n, true); }); }
+  function maju(n) { if (n === 1) return; if (n === 21) try { window.S7Lama = JSON.stringify(state.shipVisual); localStorage.setItem('mt_s7_lama', S7Lama); } catch (e) { }   // sinematik peleburan memakai rupa lama kapten
+    call(['maju', n, 'ok'], function (r) { selesai(n, r); }, function (m) { toast(m); jalankan(n, true); }); }
+  function kirim(n) {
+    call(['kirim', n], function (r) {
+      try { if (typeof invalidatePanelCache_ === 'function') invalidatePanelCache_(); } catch (e) { } segarkan();
+      if (r.maju) { selesai(n, r); return; } var d = T[n], c = +(kunciAngka('cicil')) || 0; kunciAngka('cicil', c + 1);
+      babak('s7-c' + n + '-' + c, [['teplon', [d.cicil[c % d.cicil.length] + daftar(r.s7)]]], { onTutup: baris }, n);
+    }, function (m) { toast(m); jalankan(n, true); });
+  }
+  function kunciAngka(k, v) { try { if (v != null) localStorage.setItem(kunci(k), String(v)); return localStorage.getItem(kunci(k)); } catch (e) { return 0; } }
+  function selesai(n, r) {
+    var d = T[n]; A.au('success'); if (n === 1) kunciAngka('k1', cid()); if (d.segar || n === 2) segarkan();
+    function akhir() {   // kartu penutup: petunjuk berikutnya, dan tombol lanjut bila tokohnya masih di sini
+      var nd = T[n + 1], v = st(), ak = { petunjuk: cari(n + 1) ? petunjuk(n + 1) : d.next, onTutup: function () { baris(); segarkan(); } };
+      if (d.lanjut && nd && v && v.d && v.d.n === n + 1 && !v.d.cari && v.d.c === cid() && !jalan()) ak.aksi = { label: 'Lanjut', fn: function () { jalankan(n + 1); } };
+      return ak;
+    }
+    function penutup() {
+      if (d.langsung) { if (d.tutupKartu) { A.close(); toast(cari(n + 1) ? petunjuk(n + 1) : d.next); setTimeout(function () { baris(); segarkan(); }, 60); } else jalankan(n + 1); return; }   // ceritanya menyambung tanpa jeda
+      if (!d.sesudah) { babak('s7-a' + n, d.a, akhir(), n); return; }
+      babak('s7-a' + n, d.a, { aksi: { label: 'Lanjut', fn: function () { A.cine(Object.assign({}, d.sesudah, { sekali: false }), function () { A.close(); var v = st(); if (v && v.d && v.d.n === n + 1) jalankan(n + 1); else segarkan(); }); } }, tutup: false }, n);
+    }
+    if (d.post) A.cine(Object.assign({}, d.post, { sekali: false }), penutup); else penutup();
+  }
+  function segarkan() { try { loadState(); } catch (e) { } }
+
+  /* ---------- tiga robot (langkah 10) ---------- */
+  function tanyaRobot(p) {
+    var d = T[10], q = d.robot[p]; if (!q) return;
+    var w = buka(10); if (!w) return;
+    S5Kartu.buka({ id: 's7-10-' + p, host: w, tokoh: tokoh(q[0]), halaman: [S('Teplon Mask mencondongkan badan. Kau menerjemahkan pertanyaannya: siapa yang membangun kota ini?')].concat(q[1]), tutup: false, aksi: { label: 'Lanjut', fn: function () {
+      call(['robot', 10, p], function (r) { var s = (r.s7 && r.s7.data) || {}; if (s.r_ship && s.r_market && s.r_tavern) jalankan(10); else { A.close(); toast(3 - ['ship', 'market', 'tavern'].filter(function (k) { return s['r_' + k]; }).length === 1 ? 'Tinggal satu lagi yang belum ditanya.' : 'Masih ada dua lagi yang bisa ditanya di kota ini.'); setTimeout(baris, 60); } });
+    } } });
+  }
+  function robotSiap() { var v = st(), s = (v && v.data) || {}; return !!(s.r_ship && s.r_market && s.r_tavern); }
+
+  /* ---------- pencegatan (langkah 19) ---------- */
+  function dicegat() { var y = window.state && state.voyage; return !!(y && y.encounterPending && y.encounter && y.encounter.s7langit); }
+  function pembukaCegat() {
+    if (sudah('cegat')) return; tandai('cegat'); A.setSibuk(true);
+    A.cine({ kind: 's7_gelap', sekali: false, intro: 5000, slides: [] }, function () {
+      A.setSibuk(false); var w = A.bukaModal('eye', 'Laut terbuka', 'Menuju Rantai Lama'); currentPanel = 's5s7'; if (!w) return;
+      S5Kartu.buka({ id: 's7-19p', host: w, tokoh: tokoh('teplon'), halaman: [S('Ia sudah di bawah meja peta.') + '<p>"Creditors!" <i>katanya terlalu cepat.</i> "Very, very dedicated creditors!"<small class="s7-ar">Penagih utang! Penagih yang sangat, sangat rajin!</small></p>'], tutup: false, aksi: { label: 'Semua ke posisi!', fn: function () { A.close(); if (dicegat() && typeof openCombatScene_ === 'function') openCombatScene_(); } } });
+    });
+  }
+  if (typeof window.renderBattleSummary_ === 'function') { var ringkas = window.renderBattleSummary_; window.renderBattleSummary_ = function (r) {
+    if (!r || !r.s7langit) return ringkas.apply(this, arguments);   // tidak ada layar menang atau kalah: langsung masuk kabut
+    if (r.s7 && s5()) s5().s7 = r.s7; tiba = 'rantai_lama19'; A.setSibuk(true); setTimeout(function () { finishBattleSummary_(); A.setSibuk(false); aksi(19); }, 500);
+  }; }
+
+  /* ---------- sekali per kapten (ikut Buku Adegan) ---------- */
+  function kunci(k) { var u = 'x'; try { u = (window.MTNet && MTNet.user && MTNet.user()) || state.username || 'x'; } catch (e) { } return 'mt_seen_s7x_' + k + ':' + u; }
+  function sudah(k) { try { return localStorage.getItem(kunci(k)) === '1'; } catch (e) { return false; } }
+  function tandai(k) { try { localStorage.setItem(kunci(k), '1'); } catch (e) { } }
+
+  /* ---------- Jejak: petunjuk, benda, kenangan ---------- */
+  function jejak() {
+    var v = st(); if (!v || !v.step) return; var w = A.bukaModal('compass', 'Jejak', 'Langit berasap'); currentPanel = 's5s7'; if (!w) return;
+    var n = v.d ? v.d.n : 0, d = T[v.step] || {}, s = v.data || {}, ada = [], i, k;
+    var bawa = BENDA.filter(function (b) { return s['item_' + b[0]] && !(b[0] === 'flux' && v.step >= 20); }).map(function (b) { return '<div class="s7-benda">' + b[1] + '<span><b>' + b[2] + '</b><br>' + b[3] + '</span></div>'; }).join('');
+    for (i = 1; i <= v.step; i++) { k = T[i] || {}; [k.pra, k.naik, i === 19 ? { kind: 's7_gelap', intro: 5000, slides: [] } : null, k.post, k.sesudah].forEach(function (c) { if (c) ada.push([i, c]); }); }
+    var el = document.createElement('div');
+    el.innerHTML = '<div class="s7-kotakjejak"><h4>Petunjuk</h4><p>' + esc(n && v.d.cari ? petunjuk(n) : d.next || '') + '</p>' + (n && v.d.cari && !sudah('jelas' + n) ? '<p class="muted small">Orang di lapau mana pun mungkin tahu lebih banyak.</p>' : '') + (v.d ? '' : '<p class="muted small">Kisah ini berhenti sejenak di sini.</p>') + (v.kirim ? daftar(v) : '') + '</div>' +
+      (bawa ? '<div class="s7-kotakjejak"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') + (ada.length ? '<div class="s7-kotakjejak"><h4>Kenangan</h4><div class="s7-kenang">' + ada.map(function (x, y) { return '<button type="button" class="btn btn-ghost-ink" data-k="' + y + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + '</div></div>' : '');
+    w.appendChild(el); el.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) A.cine(Object.assign({}, ada[+b.getAttribute('data-k')][1], { sekali: false }), function () { }); });
+  }
+
+  /* ---------- pintu cerita ---------- */
+  function baris() {
+    try {
+      var g = document.getElementById('travelRow'), v = st(), lama = g && g.querySelector('.s7-baris'); if (lama) lama.remove(); if (!g || !v || !mare()) return;
+      var n = aktif(), h = '', d = n && T[n]; if (v.step > 0 && !jalan()) h = '<button class="btn glass" data-s7="jejak">' + ic('compass') + 'Jejak</button>';
+      if (n > 1 && (!cari(n) || sudahTemu(n) || (n === 10 && robotSiap()))) h += '<button class="btn s7-cta" data-s7="kisah">' + ic(d.ik || 'users') + esc(d.siapa) + '</button>';
+      if (h) g.insertAdjacentHTML('afterbegin', '<div class="s7-baris">' + h + '</div>');
+    } catch (e) { console.warn('[S7] scene', e); }
+  }
+  if (typeof wrap_ === 'function') wrap_('renderScene', baris);
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s7]'); if (!b) return; if (b.getAttribute('data-s7') === 'jejak') jejak(); else if (aktif()) jalankan(aktif()); });
+  // gosip pribadi: hanya untuk kapten yang sudah melihat ketiganya, sampai langkah pertama selesai
+  var GOSIP = 'Ada yang melihat kapal di langit, Kapten. Yang melihat cuma sedikit, dan semuanya diam waktu ditanya.';
+  function gosip() { var v = st(); return !!(v && v.p >= 3 && v.step === 0 && mare() && !jalan()); }
+  if (typeof window.rumors_ === 'function') { var asliGosip = window.rumors_; window.rumors_ = function () { var out = asliGosip.apply(this, arguments) || []; if (gosip()) out.unshift(GOSIP); return out; }; }
+  // bangunan tempat tokohnya berada membuka kisah, sekali; sesudah itu bangunannya berfungsi seperti biasa
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) {
+    try { var n = aktif(), d = n && T[n], v = st(); if (n > 1 && !A.sibuk()) { if (n === 10 && !robotSiap() && d.robot[p] && !(v.data || {})['r_' + p]) { tanyaRobot(p); return; } if (d.panel === p && !sudahTemu(n)) { jalankan(n); return; } } } catch (e) { console.warn('[S7]', e); }
+    return asli.apply(this, arguments);
+  }; }
+  function lapau() {   // lapau: dua pelaut menyapa di langkah 1, dan orang bertukar kabar di langkah cari
+    if (window.currentPanel !== undefined ? currentPanel !== 'tavern' : false) return; var n = aktif(), v = st(), c = document.getElementById('modalContent'); if (!v || !c || !v.d || !mare() || jalan()) return;
+    if (n === 1 && !A.sibuk() && !S5Kartu.aktif()) { setTimeout(function () { if (currentPanel === 'tavern' && aktif() === 1 && !S5Kartu.aktif() && A.modalTerbuka()) jalankan(1); }, 3200); return; }
+    var k = v.d.n; if (!v.d.cari || sudahTemu(k) || c.querySelector('.s7-tny')) return; var ph = c.querySelector('.ph'); if (!ph) return;
+    ph.insertAdjacentHTML('afterend', '<div class="s7-tny"><button type="button" class="btn">' + ic('users') + '&nbsp; Tanya kabar</button></div>');
+    c.querySelector('.s7-tny button').onclick = function () { var b = c.querySelector('.s7-tny'); if (b) b.remove(); tandai('jelas' + k); var w = A.host(); if (w) S5Kartu.buka({ id: 's7-j' + k, host: w, tokoh: null, halaman: [S('Seseorang di bangku pojok mendekatkan gelasnya, lalu merendahkan suara.') + K(T[k].jelas)], tutup: true }); };
+  }
+  if (typeof wrap_ === 'function') wrap_('setModal_', function () { try { lapau(); } catch (e) { console.warn('[S7] lapau', e); } });
+  setInterval(function () {   // kartu muncul sendiri begitu pemicunya terjadi, sekali per kedatangan
+    try {
+      var v = st(); if (!v || !v.d) return; var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
+      if (A.sibuk() || A.modalTerbuka() || document.querySelector('.qt-cine, .pr-cine, .s5s-cegat, .s6m, .s6t, .tsg, #combatOverlay.open, #combatSummaryBackdrop.open')) return;
+      if (dicegat()) { pembukaCegat(); return; }
+      var n = aktif(); if (!n) { if (!jalan()) tiba = ''; return; } if (n === 1 || (cari(n) && !(n === 10 && robotSiap())) || tiba === kunciBuka(n)) return;
+      if (v.d.laut && jalan()) { var y = state.voyage, p = (y.progress || 0); if (p < 0.12 && (Date.now() - (y._at || 0)) < 6000) return; }   // biarkan jelaganya terlihat dulu
+      tiba = kunciBuka(n); setTimeout(function () { if (aktif() === n && !A.modalTerbuka() && !A.sibuk()) jalankan(n); else tiba = ''; }, 1200);
+    } catch (e) { }
+  }, 900);
+
+  function tambah(o) { var k; for (k in (o.bab || {})) BAB[k] = o.bab[k]; for (k in (o.langkah || {})) T[k] = o.langkah[k]; for (k in (o.tokoh || {})) ASLI[k] = o.tokoh[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); }); }
+  return { T: T, BAB: BAB, GOSIP: GOSIP, RAK: RAK, KAS: KAS, KATALOG: KATALOG, aktif: aktif, jalankan: jalankan, jejak: jejak, tokoh: tokoh, tambah: tambah, lupa: function () { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s7x_/.test(k)) localStorage.removeItem(k); }); } catch (e) { } tiba = terbuka = ''; }, main: function (n) { var g = T[n].g; if (!g) return; if (g.mg) MTS6.main({ jenis: g.mg, ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, T[n], function () { }); } };
+})();
+</script>

@@ -17,9 +17,9 @@ const ok = (c, m) => { if (!c) { console.error('GAGAL:', m); process.exit(1); } 
   const daftar = async () => (await P.call('api_kedai', ['daftar'])).kedai.items;
   const beli = async id => { try { await P.call('api_kedai', ['beli', id]); return null; } catch (x) { return x.message; } };
 
-  const semua = (await H.sql(`select id from game.kd_items where active and rak = 'rupa' and not coalesce(req ? 's6', false)`)).map(r => r.id), rahasia = (await H.sql(`select id from game.kd_items where active and coalesce(req ? 's6', false)`)).map(r => r.id);
+  const semua = (await H.sql(`select id from game.kd_items where active and rak = 'rupa' and not coalesce(req ?| array['s6', 's7'], false)`)).map(r => r.id), rahasia = (await H.sql(`select id from game.kd_items where active and coalesce(req ?| array['s6', 's7'], false)`)).map(r => r.id);
   let kd = await daftar(); const tampil = new Set(kd.map(x => x.id));
-  ok(rahasia.length === 5 && rahasia.every(id => !tampil.has(id)), 'hadiah tamat S6 (0244) tidak tampil sebelum dimiliki');
+  ok(rahasia.length === 6 && rahasia.includes('bentuk_airship') && rahasia.every(id => !tampil.has(id)), 'hadiah tamat S6 (0244) dan Kapal Balon Uap (0267) tidak tampil sebelum dimiliki');
   ok(semua.every(id => tampil.has(id)), 'semua rupa tampil: kurang ' + semua.filter(id => !tampil.has(id)).join(','));
   ok(tampil.size === kd.length, 'tanpa barang ganda');
   const tersembunyi = ['aura_pasir', 'layar_surat', 'lambung_pelitur', 'lambung_pelat_keling', 'lambung_rantai', 'jejak_garis_api_jolt', 'jejak_itiak', 'panji_delapan'];

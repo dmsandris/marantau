@@ -2258,7 +2258,7 @@ var MTShip = (function () {
       var bf = null; try { bf = KDH.bentuk(ctx, o, { t: t, L: L, s: s, dir: dir, hull: hull, trim: trim, sail: sail, flag: flag }); } catch (e) { bf = null; }
       if (bf) {
         BF_CACHE[o.kd.bentuk] = { deckPt: bf.deckPt, ports: bf.ports, M: bf.M, deckY: bf.deckY, dy: bf.dy || 0 };
-        lastWake = null;
+        lastWake = null; lastUdara = bf.udara || 0;
         if (KDH.after) { try { KDH.after(ctx, o, { M: bf.M, t: t, L: L, deckY: bf.deckY, trim: trim, sail: sail, flag: flag, hull: hull, s: s, dir: dir, deckPt: bf.deckPt, ports: bf.ports, dy: bf.dy || 0, bentuk: true }); } catch (e) { } }
         if (o.wl && o.wl.full && !o.reflect) { ctx.save(); ctx.translate(0, bf.dy || 0); paintPanglimaBentuk(ctx, o, L, bf, t, flag); ctx.restore(); }
         ctx.restore();
@@ -2369,8 +2369,9 @@ var MTShip = (function () {
     }
   }
 
+  var lastUdara = 0;   // kapal udara: lunasnya di atas air, jadi buihnya hanya riak
   function draw(ctx, x, y, s, o) {
-    o = o || {};
+    o = o || {}; lastUdara = 0;
     if (o.pearl) { lastWake = null; return drawLama(ctx, x, y, s, o); }
     var kh = KHUSUS[o.khusus]; if (kh) { lastK = o.sizeK || 1; lastWake = kh.wake; return kh.draw(ctx, x, y, s * lastK, o); }
     if (o.kd && KDH.warna) o = KDH.warna(o);   // rupa Kedai yang mengganti warna dasar lambung/layar
@@ -2419,6 +2420,7 @@ var MTShip = (function () {
     o = o || {};
     if (KHUSUS[o.khusus]) return KHUSUS[o.khusus].bentang;
     if (o.kd && o.kd.bentuk === 'bentuk_pari' && KDH.bentuk) return { aft: 90, fore: 82, up: 158, down: 12 };   // Pari Besi: ekor panjang, haluan pendek, tiang tinggi
+    if (o.kd && o.kd.bentuk === 'bentuk_airship' && KDH.bentuk) return { aft: 94, fore: 98, up: 162, down: 14 };   // Steampunk Airship: balon lebih panjang dari lambungnya
     if (o.kd && o.kd.bentuk === 'bentuk_rahang' && KDH.bentuk) return { aft: 84, fore: 108, up: 156, down: 14 };   // Rahang Palung: haluan dan cucur panjang
     if (o.pearl || (o.kd && o.kd.bentuk && KDH.bentuk)) return { aft: 72, fore: 100, up: 152, down: 12 };
     var G = geom(o), S = G.S, top = 0, i;
@@ -2473,6 +2475,7 @@ var MTShip = (function () {
 
   /** Busa garis air + riak di sekitar lambung (dipanggil setelah draw()). Bentang dan jejaknya ikut kapal terakhir yang digambar. */
   function foam(ctx, x, y, s, dir, t, speed, alpha) {
+    if (lastUdara > 0.3) return;
     s *= lastK;
     var w = lastWake, a0 = w ? w.k0 - 12 : -58, a1 = w ? w.k1 + 13 : 58, bow = a1 - 14, aft = w ? w.x0 : -60;
     var long = w && w.long, jolt = w && w.wl;
@@ -3168,12 +3171,12 @@ var MTScene = (function () {
       // tepi kanan dermaga + celah air + panjang buritan sebenarnya. Kapal tidak pernah digeser ke atas dermaga.
       var e = ownShipExt(inst), pr = Math.max(pq[1][0], pq[2][0]), gap = Math.max(narrowP ? 6 : 8, S * (narrowP ? 0.3 : 0.35));
       var vk0 = inst.ship && inst.ship.visual && inst.ship.visual.kd;
-      if (narrowP && vk0 && vk0.bentuk === 'bentuk_rahang') {   // Rahang Palung: tepi dermaga diukur setinggi garis air kapal (dermaga miring), supaya rahangnya terlihat utuh di HP
+      if (narrowP && vk0 && (vk0.bentuk === 'bentuk_rahang' || vk0.bentuk === 'bentuk_airship')) {   // Rahang Palung: tepi dermaga diukur setinggi garis air kapal (dermaga miring), supaya rahangnya terlihat utuh di HP
         var pa = pq[1], pb = pq[2], bb = pa[1] < pb[1] ? pb : pa, at = pa[1] < pb[1] ? pa : pb;
         if (bb[1] - at[1] > 1) pr = at[0] + (bb[0] - at[0]) * U.clamp((shy - 26 * sc - at[1]) / (bb[1] - at[1]), 0, 1);
       }
       var room = W - (narrowP ? 8 : 12) - pr - gap;
-      var vk = inst.ship && inst.ship.visual && inst.ship.visual.kd, kecil = vk && (vk.bentuk === 'bentuk_pari' || vk.bentuk === 'bentuk_rahang') ? 0.7 : 0.78;   // ekor Pari Besi panjang: boleh sedikit lebih kecil
+      var vk = inst.ship && inst.ship.visual && inst.ship.visual.kd, kecil = vk && (vk.bentuk === 'bentuk_pari' || vk.bentuk === 'bentuk_rahang' || vk.bentuk === 'bentuk_airship') ? 0.7 : 0.78;   // ekor Pari Besi panjang: boleh sedikit lebih kecil
       if (room > 0) sc = Math.max(narrowP ? portBaseScale(inst) * kecil : 0, Math.min(sc, room / (e.aft + e.fore)));   // haluan tidak keluar layar: kapal mengecil
       shx = pr + gap + e.aft * sc;
       return { x: shx, y: shy, s: sc, moor: shx - e.aft * 0.8 * sc };
@@ -3801,6 +3804,7 @@ var MTScene = (function () {
       ctx.fillStyle = U.css(p.cloudD, p.mood === 'gloom' ? 0.5 : 0.35); ctx.fillRect(0, 0, W, hy * 0.5);
     }
 
+    if (inst.mode === 'sea' && window.S7Langit) { try { S7Langit.langit(inst, ctx, W, H, hy, t, dt, p); } catch (e) { } }
     if (inst.mode === 'port') renderPort(inst, p, dt, ctx, W, H, hy, t);
     else { setLayer(inst, 1, 1); renderSea(inst, p, dt, ctx, W, H, hy, t); }
 
@@ -5159,6 +5163,7 @@ var MTScene = (function () {
       for (var bw = 0; bw < 2; bw++) puff(inst, sx - 55 * sc - Math.random() * 60 * sc, sy + bob + 3 * sc + Math.random() * 7 * sc, { vx: -0.5 - Math.random() * 0.6, vy: (Math.random() - 0.5) * 0.1, r: 0.8 + Math.random() * 1.2, life: 1.2 + Math.random(), col: Math.random() < 0.7 ? 'rgba(110,255,225,A)' : 'rgba(150,200,255,A)', a: 0.8 * p.lights, add: true });
     }
     inst._shipScreen = { x: sx, y: sy, s: sc };
+    if (!title && window.S7Langit) { try { S7Langit.geladak(inst, ctx, W, H, hy, t, dt, p); } catch (e) { } }
   }
 
   return { create: create, TOWN: TOWN, island: island, ridge: ridge, _h: { roof: roof, building: building, palm: palm, tree: tree, lighthouse: lighthouse } };
