@@ -2207,24 +2207,34 @@
     // Tide v66: siluet per Tier. g.hal / g.dek / g.bur = geseran jangkar haluan / dek / buritan terhadap siluet klasik
     // (kait di bawah menggambar di koordinat klasik; tanpa geseran = perilaku lama).
     function geser(d, f) { if (!d || (!d[0] && !d[1])) { f(); return; } ctx.save(); ctx.translate(d[0], d[1]); try { f(); } finally { ctx.restore(); } }
-    if (kd.jejak && JEJAK[kd.jejak]) geser(g.bur, function () { JEJAK[kd.jejak](ctx, o, g); });
+    var pk = H.perahuKecil && H.perahuKecil(kd);
+    if (kd.jejak && JEJAK[kd.jejak]) geser(pk ? pk.bur : g.bur, function () { JEJAK[kd.jejak](ctx, o, g); });
     if (kd.meriam && MERIAM[kd.meriam]) ikut(function () { MERIAM[kd.meriam](ctx, o, g); });
     (kd.sakti || []).forEach(function (sid) { if (SAKTI[sid]) SAKTI[sid](ctx, o, g); });
     var akhir = kd.kedatangan === 'datang_seribu_kelelawar';   // kapal dipanggil dari asap: dilukis paling akhir
     if (kd.kedatangan && !akhir && DATANG[kd.kedatangan]) DATANG[kd.kedatangan](ctx, o, g);
     if (kd.lambang && LAMBANG[kd.lambang]) ikut(function () { LAMBANG[kd.lambang](ctx, o, g); });
-    if (kd.panji && PANJI[kd.panji]) ikut(function () { PANJI[kd.panji](ctx, o, g); });
+    if (kd.panji && PANJI[kd.panji]) ikut(function () {
+      if (pk && /^panji_(umbul|tujuh|sobek_mantra|bulan_sabit|cakar_naga|jubah_merah|sashimono_bulan)$/.test(kd.panji)) {   // panji bertiang di buritan: pangkalnya dipindah ke buritan perahu kecil
+        ctx.save(); ctx.translate(pk.panji[0], pk.panji[1]); ctx.scale(0.62, 0.62); ctx.translate(58, 30); try { PANJI[kd.panji](ctx, o, g); } finally { ctx.restore(); }
+      } else PANJI[kd.panji](ctx, o, g);
+    });
     // Tide v60: Panji Kelinci - cap waktu kedaluwarsa diperiksa di sini, jadi potret
     // presence yang basi (mp_presence.s hanya ditulis ulang oleh mp_touch) tidak
     // pernah menampilkan panji yang sudah habis masanya.
     if (kd.kelinci && +kd.kelinci > Date.now() && PANJI.panji_kelinci) ikut(function () { PANJI.panji_kelinci(ctx, o, g); });
-    if (kd.haluan && HALUAN[kd.haluan] && kd.bentuk !== 'bentuk_rahang') ikut(function () { geser(g.hal, function () { HALUAN[kd.haluan](ctx, o, g); }); });
+    if (kd.haluan && HALUAN[kd.haluan] && kd.bentuk !== 'bentuk_rahang' && !pk) ikut(function () { geser(g.hal, function () { HALUAN[kd.haluan](ctx, o, g); }); });
     if (kd.penghuni && PENGHUNI[kd.penghuni]) {
       // penghuni yang memakai g.deckY sudah ikut dek siluet; yang berkoordinat tetap (kucing, anjing) digeser ke depan kastil
       var tetap = kd.penghuni === 'penghuni_kucing' || kd.penghuni === 'penghuni_anjing';
       var op = o;
       if (tetap && g.dek && o.dockPt) { op = {}; for (var kk in o) op[kk] = o[kk]; op.dockPt = [o.dockPt[0] - g.dek[0] * (o.sizeK || 1), o.dockPt[1] - g.dek[1] * (o.sizeK || 1)]; }   // titik dermaga tetap di tempatnya
       if (/^penghuni_naga_/.test(kd.penghuni)) PENGHUNI[kd.penghuni](ctx, op, g);   // di langit: tidak ikut dek atau menyelam
+      else if (pk) {   // perahu satu orang: penghuni dikecilkan dan duduk di tempat kosong; titik dermaga tetap di tempatnya
+        var ax = pk.awak[0], ay = pk.awak[1], ak = pk.awak[2], dk = tetap ? -24 : g.deckY, dx = tetap ? 33 : 0, ok = {}, gk = {}, kn, sk = o.sizeK || 1;
+        for (kn in o) ok[kn] = o[kn]; for (kn in g) gk[kn] = g[kn]; if (o.dockPt) ok.dockPt = [(o.dockPt[0] - ax * sk) / ak - dx * sk, (o.dockPt[1] - ay * sk) / ak + dk * sk];
+        ikut(function () { ctx.save(); ctx.translate(ax, ay); ctx.scale(ak, ak); ctx.translate(dx, -dk); try { PENGHUNI[kd.penghuni](ctx, ok, gk); } finally { ctx.restore(); } });
+      }
       else ikut(function () { geser(tetap ? g.dek : null, function () { PENGHUNI[kd.penghuni](ctx, op, g); }); });
     }
     if (akhir) DATANG.datang_seribu_kelelawar(ctx, o, g);
@@ -6794,6 +6804,15 @@
     if (!e) { if (typeof Image === 'undefined') return null; e = PT_GBR[nama] = new Image(); e.src = (window.MT_GAMBAR || 'gambar/') + 'perahu/' + nama + '.webp'; }
     return e.complete && e.naturalWidth ? e : null;
   }
+  /* bentang [buritan, haluan, atas] untuk dermaga dan laga (Jet Bara dihitung lebih tinggi dari aslinya supaya tidak membesar di layar yang mengukur dari tinggi kapal); awak [x, y, skala] = tempat penghuni yang dibeli, dikecilkan agar muat;
+   * panji = pangkal panji buritan; bur = geseran jejak ke buritan yang lebih pendek; wake = garis buih lambung */
+  var PT_UKUR = {
+    bentuk_gondola: { bentang: [52, 52, 92], awak: [13, -5, 0.5], panji: [-37, -19], bur: [26, 0], wake: { x0: -25, x1: 28, k0: -16, k1: 16 } },
+    bentuk_sandeq: { bentang: [54, 62, 96], awak: [25, -7, 0.46], panji: [-42, -11], bur: [18, 0], wake: { x0: -34, x1: 40, k0: -24, k1: 24 } },
+    bentuk_gagak: { bentang: [68, 64, 104], awak: [-33, -10, 0.46], panji: [-38, -13], bur: [18, 0], wake: { x0: -36, x1: 34, k0: -24, k1: 20 } },
+    bentuk_jet: { bentang: [58, 68, 96], awak: [29, -16.5, 0.44], panji: [-18, -37], bur: [14, 0], wake: null }
+  };
+  H.perahuKecil = function (kd) { return (kd && PT_UKUR[kd.bentuk]) || null; };
   var muatSebelumPerahu = H.muat;
   H.muat = function (kd, cb) {
     var n = kd && PT_NAMA[kd.bentuk]; if (!n || typeof Image === 'undefined') return muatSebelumPerahu(kd, cb);
@@ -6809,7 +6828,7 @@
   BENTUK.bentuk_gondola = function (ctx, o, g) {
     var t = g.t, K = 0.84, mv = o.docked ? 0 : moving(o), malam = Math.max(0, Math.min(1, o.lanterns || 0)), im = ptGbr('gerhana'), dy = Math.sin(t * 1.25) * 0.9 + 1.5, i, a, u;
     var cx = 4.9 * K, cy = (-55.9 + 0) * K + dy, R = 26 * K;
-    if (!im) return { M: [{ x: 4, top: -84 }], deckY: -8, deckPt: lineDeck(-26, -8, 26, -8), ports: 2, dy: dy };
+    if (!im) return { M: [{ x: 4, top: -84 }], deckY: -8, deckPt: lineDeck(-26, -8, 26, -8), ports: 2, dy: dy, wake: PT_UKUR.bentuk_gondola.wake };
     if (!o.reflect) {
       ctx.save(); if (malam > 0.3) ctx.globalCompositeOperation = 'lighter';   // korona di belakang layar; siang tanpa tambah-cahaya supaya tetap emas
       var nafas = 0.86 + 0.14 * Math.sin(t * 1.1), ku = (malam > 0.3 ? 0.34 + 0.66 * malam : 0.95) * nafas;
@@ -6833,12 +6852,12 @@
       for (i = 0; i < NP(12); i++) { u = (t * (0.16 + 0.07 * seeded(i)) + seeded(i + 30)) % 1; a = seeded(i + 60) * 6.2832; sbPendar(ctx, cx + Math.cos(a) * R * 1.05 - u * (12 + 26 * mv), cy + Math.sin(a) * R * 1.05 - u * 13 + Math.sin(t * 2 + i) * 2, 1.9 * (1 - 0.5 * u), i % 3 ? '255,170,70' : '255,226,160', 0.9 * Math.sin(u * Math.PI) * (0.5 + 0.5 * malam)); }   // serpih bara emas
       ctx.restore();
     }
-    return { M: [{ x: 4, top: -84 }], deckY: -8, deckPt: lineDeck(-26, -8, 26, -8), ports: 2, dy: dy };
+    return { M: [{ x: 4, top: -84 }], deckY: -8, deckPt: lineDeck(-26, -8, 26, -8), ports: 2, dy: dy, wake: PT_UKUR.bentuk_gondola.wake };
   };
 
   BENTUK.bentuk_sandeq = function (ctx, o, g) {
     var t = g.t, K = 0.84, mv = o.docked ? 0 : moving(o), malam = Math.max(0, Math.min(1, o.lanterns || 0)), im = ptGbr('sandeq'), lompat = mv * Math.max(0, Math.sin(t * 1.5)), dy = Math.sin(t * 1.5) * 0.8 + 1.2 - 2.4 * lompat, i, u, s;
-    var hasil = { M: [{ x: 7, top: -86 }], deckY: -9, deckPt: lineDeck(-30, -9, 34, -10), ports: 2, dy: dy };
+    var hasil = { M: [{ x: 7, top: -86 }], deckY: -9, deckPt: lineDeck(-30, -9, 34, -10), ports: 2, dy: dy, wake: PT_UKUR.bentuk_sandeq.wake };
     if (!im) return hasil;
     if (!o.reflect) {
       ctx.fillStyle = 'rgba(6,30,48,0.30)'; ctx.beginPath(); ctx.ellipse(3, 4.6, 42, 4, 0, 0, 6.3); ctx.fill();
@@ -6872,7 +6891,7 @@
   function gmBulu(ctx, x, y, s, a, alfa) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha *= alfa; ctx.fillStyle = '#0b0a12'; ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(-s * 0.2, -s * 0.44, s, 0); ctx.quadraticCurveTo(-s * 0.2, s * 0.34, -s, 0); ctx.fill(); ctx.strokeStyle = 'rgba(150,140,190,0.6)'; ctx.lineWidth = 0.25; ctx.beginPath(); ctx.moveTo(-s * 1.2, 0); ctx.lineTo(s * 0.8, 0); ctx.stroke(); ctx.restore(); }
   BENTUK.bentuk_gagak = function (ctx, o, g) {
     var t = g.t, K = 0.86, mv = o.docked ? 0 : moving(o), malam = Math.max(0, Math.min(1, o.lanterns || 0)), im = ptGbr('gagak'), dy = Math.sin(t * 0.9) * 1.1 + 1.6, i, u, a, x, y;
-    var hasil = { M: [{ x: -6, top: -92 }], deckY: -8, deckPt: lineDeck(-30, -8, 26, -8), ports: 2, dy: dy }; if (!im) return hasil;
+    var hasil = { M: [{ x: -6, top: -92 }], deckY: -8, deckPt: lineDeck(-30, -8, 26, -8), ports: 2, dy: dy, wake: PT_UKUR.bentuk_gagak.wake }; if (!im) return hasil;
     function P(px, py) { return [px * K, py * K + dy]; }
     if (!o.reflect) {
       ctx.save(); ctx.globalCompositeOperation = malam > 0.3 ? 'lighter' : 'source-over';   // cahaya bulan mati di belakang sayap: siluet tetap terbaca di malam hari
@@ -6910,7 +6929,7 @@
   }
   BENTUK.bentuk_jet = function (ctx, o, g) {
     var t = g.t, K = 0.80, mv = o.docked ? 0 : moving(o), malam = Math.max(0, Math.min(1, o.lanterns || 0)), im = ptGbr('jet'), pl = mv * Math.pow(Math.max(0, Math.sin(t * 1.2)), 2), dy = (mv > 0.05 ? 2.6 : 5) + Math.sin(t * 2.1) * 0.7 - 4.5 * pl, i, u, x, y;
-    var hasil = { M: [{ x: -28, top: -48 }], deckY: -20, deckPt: lineDeck(-34, -20, 34, -20), ports: 2, dy: dy }; if (!im) return hasil;
+    var hasil = { M: [{ x: -28, top: -48 }], deckY: -20, deckPt: lineDeck(-34, -20, 34, -20), ports: 2, dy: dy, udara: 1 }; if (!im) return hasil;
     var siang = malam < 0.3, kuat = 0.30 + 0.70 * mv, pj = 9 + 62 * mv + 26 * pl, putar = -0.045 * mv - 0.03 * pl + Math.sin(t * 47) * 0.0022 * mv;
     if (!o.reflect) {
       ctx.fillStyle = 'rgba(4,10,22,0.34)'; ctx.beginPath(); ctx.ellipse(4, 5, 50, 3.6, 0, 0, 6.3); ctx.fill();
