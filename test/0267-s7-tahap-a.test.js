@@ -36,9 +36,9 @@ const tolak = async (p, m) => { try { await p; } catch (e) { return String(e.mes
   // langkah 5: setoran dicicil, tidak bisa lebih, tidak bisa hilang
   await tolak(P.call('api_s7', ['kirim', 5]), 'palka kosong'); await tolak(maju(P, 5), 'belum lengkap');
   const isi = (u, o) => Promise.all(Object.entries(o).map(([k, n]) => H.sql(`insert into game.inventory(player_id, item_id, qty) values ($1, $2, $3) on conflict (player_id, item_id) do update set qty = excluded.qty`, [u.id, k, n])));
-  await isi(P, { besi: 25, beras: 50 }); r = await P.call('api_s7', ['kirim', 5]); ok(!r.maju && r.masuk.besi === 25 && r.masuk.beras === 20 && r.s7.step === 4, 'cicilan pertama: ' + JSON.stringify(r.masuk));
+  await isi(P, { besi: 25, beras: 230 }); r = await P.call('api_s7', ['kirim', 5]); ok(!r.maju && r.masuk.besi === 25 && r.masuk.beras === 200 && r.s7.step === 4, 'cicilan pertama: ' + JSON.stringify(r.masuk));
   ok(r.s7.kirim.find(k => k.id === 'besi').ada === 25 && r.s7.kirim.length === 6, 'catatan setoran'); ok((await H.sql(`select qty from game.inventory where player_id = $1 and item_id = 'beras'`, [P.id]))[0].qty === 30, 'kelebihan beras tetap di palka');
-  await isi(P, { besi: 100, silk: 30, oli_hitam: 20, kayu_cendana: 10, emas: 5 }); r = await P.call('api_s7', ['kirim', 5]); ok(r.maju && r.masuk.besi === 15 && r.s7.step === 5, 'lengkap'); await tolak(P.call('api_s7', ['kirim', 5]), 'setoran kedua kali');
+  await isi(P, { besi: 100, silk: 30, oli_hitam: 50, kayu_cendana: 30, emas: 10 }); r = await P.call('api_s7', ['kirim', 5]); ok(r.maju && r.masuk.besi === 15 && r.s7.step === 5, 'lengkap'); await tolak(P.call('api_s7', ['kirim', 5]), 'setoran kedua kali');
   ok((await H.sql(`select qty from game.inventory where player_id = $1 and item_id = 'besi'`, [P.id]))[0].qty === 85, 'besi hanya diambil secukupnya');
   for (const n of [6, 7, 8]) await maju(P, n);
   // Bab 2
