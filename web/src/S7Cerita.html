@@ -270,7 +270,7 @@ var S7Cerita = (function () {
     next: 'Kapalmu sudah siap. Masih ada satu orang yang belum kau pamiti.' };
   T[25] = { panel: 'balaikongsi', ik: 'book', judul: 'Sebelum Berangkat', siapa: 'Ki Dorus', tempat: BALAI, samar: 'Kapalmu sudah siap. Masih ada satu orang yang belum kau pamiti.', jelas: 'Ki Dorus sudah kembali ke Balai Kongsi. Tehnya pasti sudah diseduh ulang.',
     babak: [['dorus', [K('Dulu dari pelabuhan ini orang berangkat dengan rantai. Sesudah rantainya dilepas, mereka berangkat dengan harapan. Dua-duanya jarang bilang kapan pulang.')]]],
-    pilihan: [{ k: 'ok', l: 'Aku siap' }, { diam: 'Ki Dorus mengangguk. Bukunya dibiarkan terbuka.', l: 'Beri aku waktu sebentar' }],
+    b: 'Aku siap', paksa: true, lanjut: true,
     a: [['dorus', [S('Ia merobek satu halaman kosong dari bukunya. Baru kali ini ada yang melihatnya merobek sesuatu.') + K('Bawa ini. Kalau kau menemukan tempat yang belum ada di catatanku, isi sendiri.') + H('Halaman Kosong'), K('Namamu sudah kutulis di kolom berangkat, Kapten.') + S('Penanya berhenti di kolom sebelahnya, lalu ia menutup buku itu.')]]],
     next: 'Kali ini tidak ada pulau yang perlu dipilih.' };
 
@@ -291,7 +291,7 @@ var S7Cerita = (function () {
   function babak(id, list, akhir, n) {
     var i = 0, tema = (T[n] || {}).tema; (function maju() {
       var b = list[i], ujung = i === list.length - 1, w = wadah(n), k; if (!w) return; if (window.S5Kartu.aktif()) S5Kartu.tutup(null, true);
-      var o = { id: id + '-' + i, host: w, tokoh: b[4] ? Object.assign({}, tokoh(b[0]), { gelar: b[4] }) : tokoh(b[0]), halaman: b[1].map(isi), tutup: true }; if (tema) o.tema = tema; function terus() { i++; if (b[3] && !sudah('bab' + b[3])) kartuBab(b[3], maju); else maju(); }
+      var o = { id: id + '-' + i, host: w, tokoh: b[4] ? Object.assign({}, tokoh(b[0]), { gelar: b[4] }) : tokoh(b[0]), halaman: b[1].map(isi), tutup: !(T[n] || {}).paksa }; if (tema) o.tema = tema; function terus() { i++; if (b[3] && !sudah('bab' + b[3])) kartuBab(b[3], maju); else maju(); }
       if (ujung) for (k in akhir) o[k] = akhir[k]; else if (b[2] && b[2].length > 1) o.pilihan = b[2].map(function (l) { return { label: teks(isi(l)), fn: terus }; }); else o.aksi = { label: b[2] ? teks(isi(b[2][0])) : 'Lanjut', fn: terus };
       S5Kartu.buka(o);
     })();
@@ -301,15 +301,16 @@ var S7Cerita = (function () {
   function kunciBuka(n) { return (cid() || 'laut') + n; }
   function petunjuk(n) { var d = T[n] || {}; return sudah('jelas' + n) ? d.jelas : d.samar; }
 
+  /** Dari tombol Set Sail: Ki Dorus menyusul ke dermaga, lalu kartunya menyambung ke Juru Mudi. */
+  function berangkat(n) { if (n === 25) { A.bukaModal('anchor', 'Dermaga', (state.city || {}).Name || ''); currentPanel = 's5s7'; kepala = 'Dermaga'; } jalankan(n); }
   function jalankan(n, ulang) {
     var d = T[n], v = st(); if (!d || !v || !v.d || v.d.n !== n) return; terbuka = tiba = kunciBuka(n);
     if (d.ambang && !sudah('bab' + d.ambang)) { kartuBab(d.ambang, function () { jalankan(n); }); return; }
     if (d.panel === 'setsail') { if (sudah('temu' + n)) ulang = true; else tandai('temu' + n); }
     if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(Object.assign({}, d.pra, { sekali: false }), function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda();
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.aksi) { aksi(n); return; } if (p.peta) { A.close(); petaBiasa = true; try { openPanel('setsail'); } finally { petaBiasa = false; } return; } if (p.diam) { toast(p.diam); A.close(); setTimeout(baris, 50); return; } if (p.dulu) { A.close(); A.setSibuk(true); S7Wahana.main(p.dulu, p.duluOpts || {}, function (r) { A.setSibuk(false); if (r && r.selesai) jawab(n, p.k); else jalankan(n, true); }); return; } jawab(n, p.k); } }; });
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.aksi) { aksi(n); return; } if (p.diam) { toast(p.diam); A.close(); setTimeout(baris, 50); return; } if (p.dulu) { A.close(); A.setSibuk(true); S7Wahana.main(p.dulu, p.duluOpts || {}, function (r) { A.setSibuk(false); if (r && r.selesai) jawab(n, p.k); else jalankan(n, true); }); return; } jawab(n, p.k); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
-    if (d.catatan) akhir.petunjuk = d.catatan;
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { jalankan(n, true); }, true); }); } };
     var list = urai(d.babak), z = list[list.length - 1]; if (ulang || j > 0 || (d.kirim && (v.kirim || []).some(function (q) { return q.ada > 0; }))) list = [[z[0], z[1].slice(-1)]];   // sesudah gagal atau batal: cukup halaman terakhir
     if (d.kirim) { list = list.slice(); z = list[list.length - 1]; list[list.length - 1] = [z[0], z[1].slice(0, -1).concat(z[1].slice(-1)[0] + daftar(v))]; }
@@ -366,6 +367,7 @@ var S7Cerita = (function () {
     function akhir() {   // kartu penutup: petunjuk berikutnya, dan tombol lanjut bila tokohnya masih di sini
       var nd = T[n + 1], v = st(), ak = { petunjuk: cari(n + 1) ? petunjuk(n + 1) : d.next, onTutup: function () { baris(); segarkan(); } };
       if (d.lanjut && nd && v && v.d && v.d.n === n + 1 && !v.d.cari && v.d.c === cid() && !jalan()) ak.aksi = { label: 'Lanjut', fn: function () { jalankan(n + 1); } };
+      ak.tutup = !(d.paksa && ak.aksi);
       return ak;
     }
     function penutup() {
@@ -425,7 +427,8 @@ var S7Cerita = (function () {
   }
 
   /* ---------- pintu cerita ---------- */
-  var petaBiasa = false;
+  /** Sejak kapalnya menjadi airship sampai berangkat (22-26), Set Sail di Rantai Lama selalu membuka kisahnya, bukan peta. Server menolak pelayarannya juga (0278). */
+  function tertahan(n) { return n >= 22 && n <= 26; }
   function baris() {
     try {
       var g = document.getElementById('travelRow'), v = st(), lama = g && g.querySelector('.s7-baris'); if (lama) lama.remove(); if (!g || !v || !(mare() || hilang())) return;
@@ -443,7 +446,7 @@ var S7Cerita = (function () {
   // bangunan tempat tokohnya berada membuka kisah, sekali; sesudah itu bangunannya berfungsi seperti biasa
   if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) {
     if (p === 'tavern' && (currentPanel !== 'tavern' || !A.modalTerbuka())) duaPelaut = 0;   // kunjungan baru ke lapau
-    try { var n = aktif(), d = n && T[n], v = st(); if (n > 1 && !A.sibuk()) { if (n === 10 && !robotSiap() && d.robot[p] && !(v.data || {})['r_' + p]) { tanyaRobot(p); return; } if (d.panel === p && (p === 'setsail' ? !petaBiasa : !sudahTemu(n))) { jalankan(n); return; } } } catch (e) { console.warn('[S7]', e); }
+    try { var n = aktif(), d = n && T[n], v = st(); if (p === 'setsail' && tertahan(n)) { if (!A.sibuk()) berangkat(n); return; } if (n > 1 && !A.sibuk()) { if (n === 10 && !robotSiap() && d.robot[p] && !(v.data || {})['r_' + p]) { tanyaRobot(p); return; } if (d.panel === p && !sudahTemu(n)) { jalankan(n); return; } } } catch (e) { console.warn('[S7]', e); }
     return asli.apply(this, arguments);
   }; }
   // Dua pelaut menyapa sekali tiap kunjungan ke lapau. Kalau kartu lain sedang terbuka mereka menunggu gilirannya, bukan batal. duaPelaut: 0 = belum, 1 = menunggu, 2 = sudah menyapa di kunjungan ini.
