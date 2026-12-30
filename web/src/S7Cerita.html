@@ -11,6 +11,7 @@
   .s7-benda { display: flex; align-items: center; gap: 12px; } .s7-benda + .s7-benda { margin-top: 12px; } .s7-benda svg { width: 44px; height: 44px; flex: none; }
   .s7-kotakjejak { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,248,230,.72); border: 1px solid rgba(120,90,50,.35); color: #3a2a18; } .s7-kotakjejak h4 { margin: 0 0 6px; } .s7-kotakjejak p { margin: 0 0 6px; }
   .s7-kenang { display: flex; flex-wrap: wrap; gap: 12px; } .s7-tny { margin: 12px 0; }
+  #rumorList .rumor.s7-gosip { border-color: #c98f2a; background: linear-gradient(180deg, rgba(255,226,150,.6), rgba(246,206,120,.36)); box-shadow: 0 0 0 1px rgba(201,143,42,.5); font-weight: 600; }
 </style>
 <script>
 /* =====================================================================
@@ -438,12 +439,19 @@ var S7Cerita = (function () {
   if (typeof window.rumors_ === 'function') { var asliGosip = window.rumors_; window.rumors_ = function () { var out = asliGosip.apply(this, arguments) || []; if (gosip()) out.unshift(GOSIP); return out; }; }
   // bangunan tempat tokohnya berada membuka kisah, sekali; sesudah itu bangunannya berfungsi seperti biasa
   if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) {
+    if (p === 'tavern' && (currentPanel !== 'tavern' || !A.modalTerbuka())) duaPelaut = 0;   // kunjungan baru ke lapau
     try { var n = aktif(), d = n && T[n], v = st(); if (n > 1 && !A.sibuk()) { if (n === 10 && !robotSiap() && d.robot[p] && !(v.data || {})['r_' + p]) { tanyaRobot(p); return; } if (d.panel === p && (p === 'setsail' ? !petaBiasa : !sudahTemu(n))) { jalankan(n); return; } } } catch (e) { console.warn('[S7]', e); }
     return asli.apply(this, arguments);
   }; }
+  // Dua pelaut menyapa sekali tiap kunjungan ke lapau. Kalau kartu lain sedang terbuka mereka menunggu gilirannya, bukan batal. duaPelaut: 0 = belum, 1 = menunggu, 2 = sudah menyapa di kunjungan ini.
+  var duaPelaut = 0;
+  function tungguPelaut() {
+    if (duaPelaut !== 1) return; if (currentPanel !== 'tavern' || !A.modalTerbuka() || aktif() !== 1) { duaPelaut = 0; return; }
+    if (A.sibuk() || S5Kartu.aktif()) { setTimeout(tungguPelaut, 500); return; } duaPelaut = 2; jalankan(1);
+  }
   function lapau() {   // lapau: dua pelaut menyapa di langkah 1, dan orang bertukar kabar di langkah cari
-    if (window.currentPanel !== undefined ? currentPanel !== 'tavern' : false) return; var n = aktif(), v = st(), c = document.getElementById('modalContent'); if (!v || !c || !v.d || !mare() || jalan()) return;
-    if (n === 1 && !A.sibuk() && !S5Kartu.aktif()) { setTimeout(function () { if (currentPanel === 'tavern' && aktif() === 1 && !S5Kartu.aktif() && A.modalTerbuka()) jalankan(1); }, 3200); return; }
+    if (currentPanel !== 'tavern') return; var n = aktif(), v = st(), c = document.getElementById('modalContent'); if (!v || !c || !v.d || !mare() || jalan()) return;
+    if (n === 1) { var gs = gosip() && c.querySelector('#rumorList .rumor'); if (gs) gs.classList.add('s7-gosip'); if (!duaPelaut) { duaPelaut = 1; setTimeout(tungguPelaut, 900); } return; }
     var k = v.d.n; if (!v.d.cari || sudahTemu(k) || c.querySelector('.s7-tny')) return; var ph = c.querySelector('.ph'); if (!ph) return;
     ph.insertAdjacentHTML('afterend', '<div class="s7-tny"><button type="button" class="btn">' + ic('users') + '&nbsp; Tanya kabar</button></div>');
     c.querySelector('.s7-tny button').onclick = function () { var b = c.querySelector('.s7-tny'); if (b) b.remove(); tandai('jelas' + k); var w = A.host(); if (w) S5Kartu.buka({ id: 's7-j' + k, host: w, tokoh: null, halaman: [S('Seseorang di bangku pojok mendekatkan gelasnya, lalu merendahkan suara.') + K(T[k].jelas)], tutup: true }); };
