@@ -307,7 +307,7 @@ var S7Cerita = (function () {
     if (d.panel === 'setsail') { if (sudah('temu' + n)) ulang = true; else tandai('temu' + n); }
     if (d.pra && !ulang && !sudah('pra' + n)) { tandai('pra' + n); A.cine(Object.assign({}, d.pra, { sekali: false }), function () { jalankan(n); }); return; }
     var akhir = {}, j = jeda();
-    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.aksi) { aksi(n); return; } if (p.peta) { A.close(); petaBiasa = true; try { openPanel('setsail'); } finally { petaBiasa = false; } return; } if (p.diam) { toast(p.diam); A.close(); setTimeout(baris, 50); return; } if (p.dulu) { A.close(); A.setSibuk(true); S7Wahana.main(p.dulu, {}, function (r) { A.setSibuk(false); if (r && r.selesai) jawab(n, p.k); else jalankan(n, true); }); return; } jawab(n, p.k); } }; });
+    if (d.pilihan && !(j > 0)) akhir.pilihan = d.pilihan.map(function (p) { return { label: p.l, fn: function () { if (p.aksi) { aksi(n); return; } if (p.peta) { A.close(); petaBiasa = true; try { openPanel('setsail'); } finally { petaBiasa = false; } return; } if (p.diam) { toast(p.diam); A.close(); setTimeout(baris, 50); return; } if (p.dulu) { A.close(); A.setSibuk(true); S7Wahana.main(p.dulu, p.duluOpts || {}, function (r) { A.setSibuk(false); if (r && r.selesai) jawab(n, p.k); else jalankan(n, true); }); return; } jawab(n, p.k); } }; });
     else akhir.aksi = { label: d.b || 'Jawab', fn: function () { aksi(n); } };
     if (d.catatan) akhir.petunjuk = d.catatan;
     if (j > 0) akhir.tunggu = { menit: Math.ceil(j / 60), teks: 'Istirahat dulu. Coba lagi dalam', onSelesai: function () { call(['status'], function () { if (S5Kartu.aktif()) S5Kartu.tutup(function () { jalankan(n, true); }, true); }); } };
@@ -358,7 +358,10 @@ var S7Cerita = (function () {
     }, function (m) { toast(m); jalankan(n, true); });
   }
   function kunciAngka(k, v) { try { if (v != null) localStorage.setItem(kunci(k), String(v)); return localStorage.getItem(kunci(k)); } catch (e) { return 0; } }
+  // kartu yang ditutup lewat X: sinematik penutupnya tetap diputar (tertunda), dan layar kotanya tetap disegarkan (perluSegar)
+  var tertunda = null, perluSegar = false, kartuTadi = false;
   function selesai(n, r, k, dn) {
+    perluSegar = true;
     var d = dn || T[n], balas = urai((d.aPilih && d.aPilih[k]) || d.a), zz = ingat(d.zIngat) || d.z, pos = (d.pPost && d.pPost[k]) || d.post; A.au('success'); if (n === 1) kunciAngka('k1', cid()); if (d.segar || n === 2) segarkan();
     function akhir() {   // kartu penutup: petunjuk berikutnya, dan tombol lanjut bila tokohnya masih di sini
       var nd = T[n + 1], v = st(), ak = { petunjuk: cari(n + 1) ? petunjuk(n + 1) : d.next, onTutup: function () { baris(); segarkan(); } };
@@ -370,7 +373,7 @@ var S7Cerita = (function () {
       if (balas && !balas.length) { A.close(); if (d.lanjut) setTimeout(function () { var v = st(); if (v && v.d && v.d.n === n + 1 && !v.d.cari && v.d.c === cid() && !jalan()) jalankan(n + 1); else segarkan(); }, 60); else { baris(); segarkan(); } return; }   // sinematiknya sudah mengatakan semuanya
       if (d.aDi) gantiKepala(d.ik, d.aDi[0], d.aDi[1], true);
       if (!d.sesudah) { babak('s7-a' + n, balas, akhir(), n); return; }
-      babak('s7-a' + n, balas, { aksi: { label: 'Lanjut', fn: function () { A.cine(Object.assign({}, d.sesudah, { sekali: false }), function () { if (d.akhiri) { d.akhiri(function () { A.close(); baris(); segarkan(); }); return; } if (zz) { babak('s7-z' + n, zz, akhir(), n); return; } A.close(); var v = st(); if (v && v.d && v.d.n === n + 1) jalankan(n + 1); else segarkan(); }); } }, tutup: false }, n);
+      babak('s7-a' + n, balas, { aksi: { label: 'Lanjut', fn: (tertunda = function () { tertunda = null; A.cine(Object.assign({}, d.sesudah, { sekali: false }), function () { if (d.akhiri) { d.akhiri(function () { A.close(); baris(); segarkan(); }); return; } if (zz) { babak('s7-z' + n, zz, akhir(), n); return; } A.close(); var v = st(); if (v && v.d && v.d.n === n + 1) jalankan(n + 1); else segarkan(); }); }) }, tutup: false }, n);
     }
     if (!pos) penutup(); else [].concat(pos).reduceRight(function (lalu, c) { return function () { A.cine(Object.assign({}, c, { sekali: false }), lalu); }; }, penutup)();
   }
@@ -378,7 +381,7 @@ var S7Cerita = (function () {
   function urai(L) { return !L ? L : L.reduce(function (a, b) { return a.concat(Array.isArray(b) ? [b] : ingat(b) || []); }, []); }
   /** Babak yang mengikuti jawaban kapten di langkah sebelumnya: { langkah, <jawaban>: babak, lain: babak }. */
   function ingat(q) { if (!q) return null; var s = (st() || {}).data || {}; return q[s['pilih' + q.langkah]] || q.lain; }
-  function segarkan() { try { loadState(); } catch (e) { } }
+  function segarkan() { perluSegar = false; try { loadState(); } catch (e) { } }
 
   /* ---------- tiga robot (langkah 10) ---------- */
   function tanyaRobot(p) {
@@ -417,8 +420,8 @@ var S7Cerita = (function () {
     for (i = 1; i <= v.step; i++) { k = T[i] || {}; [k.pra, k.naik, i === 19 ? { kind: 's7_gelap', intro: 5000, slides: [] } : null].concat((k.pPost && k.pPost[s['pilih' + i]]) || k.post, k.sesudah).forEach(function (c) { if (c) ada.push([i, c]); }); }
     var el = document.createElement('div');
     el.innerHTML = '<div class="s7-kotakjejak"><h4>Petunjuk</h4><p>' + esc(n && v.d.cari ? petunjuk(n) : (n && v.d.ke > 1 && T[n].lagi) || d.next || (v.buku ? 'Buku Catatan Teplon tertinggal di kopermu. Ki Dorus menyimpannya di Balai Kongsi, Rantai Lama.' : s.tamat ? 'Tidak ada lagi yang perlu dicari.' : '')) + '</p>' + (n && v.d.cari && !sudah('jelas' + n) ? '<p class="muted small">Orang di lapau mana pun mungkin tahu lebih banyak.</p>' : '') + (v.d && !(v.d.ke > 1) && !cari(n) && aktif() !== n && T[n].lagi ? '<p class="muted small">' + esc(T[n].lagi) + '</p>' : '') + (v.d || s.tamat ? '' : '<p class="muted small">Kisah ini berhenti sejenak di sini.</p>') + (v.kirim ? daftar(v) : '') + '</div>' +
-      (bawa ? '<div class="s7-kotakjejak"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') + (ada.length ? '<div class="s7-kotakjejak"><h4>Kenangan</h4><div class="s7-kenang">' + ada.map(function (x, y) { return '<button type="button" class="btn btn-ghost-ink" data-k="' + y + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + '</div></div>' : '');
-    w.appendChild(el); el.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) A.cine(Object.assign({}, ada[+b.getAttribute('data-k')][1], { sekali: false }), function () { }); });
+      (bawa ? '<div class="s7-kotakjejak"><h4>Yang kaubawa</h4>' + bawa + '</div>' : '') + (ada.length ? '<div class="s7-kotakjejak"><h4>Kenangan</h4><div class="s7-kenang">' + ada.map(function (x, y) { return '<button type="button" class="btn btn-ghost-ink" data-k="' + y + '">' + esc(T[x[0]].judul) + '</button>'; }).join('') + (s.tamat && window.S7Akhir && S7Akhir.kredit ? '<button type="button" class="btn btn-ghost-ink" data-kr="1">Layar penutup</button>' : '') + '</div></div>' : '');
+    w.appendChild(el); el.addEventListener('click', function (e) { if (e.target.closest('[data-kr]')) { A.close(); S7Akhir.kredit(); return; } var b = e.target.closest('[data-k]'); if (b) A.cine(Object.assign({}, ada[+b.getAttribute('data-k')][1], { sekali: false }), function () { }); });
   }
 
   /* ---------- pintu cerita ---------- */
@@ -457,6 +460,12 @@ var S7Cerita = (function () {
     c.querySelector('.s7-tny button').onclick = function () { var b = c.querySelector('.s7-tny'); if (b) b.remove(); tandai('jelas' + k); var w = A.host(); if (w) S5Kartu.buka({ id: 's7-j' + k, host: w, tokoh: null, halaman: [S('Seseorang di bangku pojok mendekatkan gelasnya, lalu merendahkan suara.') + K(T[k].jelas)], tutup: true }); };
   }
   if (typeof wrap_ === 'function') wrap_('setModal_', function () { try { lapau(); } catch (e) { console.warn('[S7] lapau', e); } });
+  setInterval(function () {
+    try {
+      var bk = A.modalTerbuka() && currentPanel === 's5s7', lagi = kartuTadi && !A.modalTerbuka(); kartuTadi = bk; if (!lagi && !tertunda || A.modalTerbuka() || A.sibuk() || document.querySelector('.qt-cine, .s6m, .s7kr')) return;
+      if (tertunda) { tertunda(); return; } baris(); if (perluSegar) segarkan();
+    } catch (e) { console.warn('[S7] kartu', e); }
+  }, 400);
   setInterval(function () {   // kartu muncul sendiri begitu pemicunya terjadi, sekali per kedatangan
     try {
       var v = st(); if (!v || !v.d) return; var ts = document.getElementById('titleScreen'); if (ts && !ts.classList.contains('hidden')) return;
@@ -476,6 +485,6 @@ var S7Cerita = (function () {
   }
 
   function tambah(o) { var k; for (k in (o.bab || {})) BAB[k] = o.bab[k]; for (k in (o.langkah || {})) T[k] = o.langkah[k]; for (k in (o.tokoh || {})) ASLI[k] = o.tokoh[k]; (o.benda || []).forEach(function (b) { BENDA.push(b); }); }
-  return { T: T, BAB: BAB, GOSIP: GOSIP, RAK: RAK, KAS: KAS, KATALOG: KATALOG, aktif: aktif, jalankan: jalankan, jejak: jejak, baris: baris, alat: A, sapaan: sapaan, arah: arah, sudah: sudah, tokoh: tokoh, tambah: tambah, E: E, S: S, K: K, H: H, lupa: function () { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s7x_/.test(k)) localStorage.removeItem(k); }); } catch (e) { } tiba = terbuka = ''; }, main: function (n) { var g = T[n].g, dl = (T[n].pilihan || []).filter(function (p) { return p.dulu; })[0]; if (n === 80 && window.S7Akhir) { S7Akhir.kredit(); return; } if (!g && dl) { S7Wahana.main(dl.dulu, {}, function () { }); return; } if (!g) return; if (g.tahan) MTTahan.main(g.tahan, function () { }); else if (g.pintu) S7Pintu.main(g.pintu, function () { }); else if (g.wahana) S7Wahana.main(g.wahana, g.opts || {}, function () { }); else if (g.khusus) { if (g.uji) S7Wahana.main(g.uji, {}, function () { }); } else if (g.mg === 'dengar') MTGames9.main({ ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else if (g.mg) MTS6.main({ jenis: g.mg, ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, T[n], function () { }); } };
+  return { T: T, BAB: BAB, GOSIP: GOSIP, RAK: RAK, KAS: KAS, KATALOG: KATALOG, aktif: aktif, jalankan: jalankan, jejak: jejak, baris: baris, alat: A, sapaan: sapaan, arah: arah, sudah: sudah, tokoh: tokoh, tambah: tambah, E: E, S: S, K: K, H: H, lupa: function () { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s7x_/.test(k)) localStorage.removeItem(k); }); } catch (e) { } tiba = terbuka = ''; }, main: function (n) { var g = T[n].g, dl = (T[n].pilihan || []).filter(function (p) { return p.dulu; })[0]; if (n === 80 && window.S7Akhir) { S7Akhir.kredit(); return; } if (!g && dl) { S7Wahana.main(dl.dulu, dl.duluOpts || {}, function () { }); return; } if (!g) return; if (g.tahan) MTTahan.main(g.tahan, function () { }); else if (g.pintu) S7Pintu.main(g.pintu, function () { }); else if (g.wahana) S7Wahana.main(g.wahana, g.opts || {}, function () { }); else if (g.khusus) { if (g.uji) S7Wahana.main(g.uji, {}, function () { }); } else if (g.mg === 'dengar') MTGames9.main({ ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else if (g.mg) MTS6.main({ jenis: g.mg, ctx: 'trial', preset: g.preset, kicker: 'Uji GM', title: teks(g.title) }, function () { }); else A.game({ kind: g.kind, opts: typeof g.opts === 'function' ? g.opts() : g.opts }, T[n], function () { }); } };
 })();
 </script>
