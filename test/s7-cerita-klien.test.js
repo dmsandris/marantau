@@ -7,13 +7,14 @@ const polos = h => h.replace(/<small class="s7-ar">[\s\S]*?<\/small>/g, '').repl
   const simpan = {}, dom = { getElementById: () => null, querySelector: () => null, addEventListener() { }, createElement: () => ({ innerHTML: '', get textContent() { return this.innerHTML.replace(/<[^>]+>/g, ''); } }) };
   const ctx = { console, document: dom, state: null, currentPanel: null, localStorage: { getItem: k => simpan[k] || null, setItem: (k, v) => { simpan[k] = String(v); }, removeItem: k => { delete simpan[k]; } }, setInterval() { }, setTimeout() { }, S5Kartu: { aktif: () => null }, MTFace: { npc: () => ({}), svg: () => '<svg></svg>' }, WW: { robotSvg: () => '<svg></svg>' },
     S5M: { alat: { sibuk: () => false, modalTerbuka: () => false, tokohMare: () => ({ nama: 'dwi', gelar: '', wajah: '' }) } }, wrap_() { }, rumors_: () => ['gosip lama'], panel: [], openPanel(p) { ctx.panel.push(p); }, renderBattleSummary_() { } };
-  ctx.window = ctx; vm.createContext(ctx); vm.runInContext(skrip('S7Langit'), ctx); vm.runInContext(skrip('S7Cerita'), ctx); const C = ctx.S7Cerita, T = C.T, server = JSON.parse(fs.readFileSync(path.join(__dirname, '../supabase/migrations/0267-s7-tahap-a.sql'), 'utf8').match(/function game\.s7_steps\(\)[\s\S]*?select '([\s\S]*?)'::jsonb/)[1]);
+  ctx.window = ctx; vm.createContext(ctx); vm.runInContext(skrip('S7Langit'), ctx); vm.runInContext(skrip('S7Cerita'), ctx); const C = ctx.S7Cerita, T = C.T, server = JSON.parse(fs.readFileSync(path.join(__dirname, '../supabase/migrations/0267-s7-tahap-a.sql'), 'utf8').match(/function game\.s7_steps\(\)[\s\S]*?select '([\s\S]*?)'::jsonb/)[1]); server[14].at = 'cargo';   // dibetulkan 0276
+  const PANEL = Object.keys(eval('(' + baca('JavaScript').match(/var HOT_PANEL = (\{[^}]*\})/)[1] + ')')).concat('balaikongsi');
 
   // ---- klien dan server sepakat ----
   ok(server.length === 25 && Object.keys(T).length === 25, 'dua puluh lima langkah');
   for (const d of server) {
     const k = T[d.n]; ok(k && k.judul && k.siapa && k.tempat && k.babak.length && k.next, 'langkah ' + d.n + ' lengkap');
-    if (d.cari) ok(k.samar && k.jelas && (k.panel || k.robot), 'langkah cari ' + d.n + ' punya dua tingkat petunjuk dan bangunan'); if (k.panel && d.cari) ok(k.panel === d.at, 'bangunan langkah ' + d.n);
+    if (d.cari) ok(k.samar && k.jelas && (k.panel || k.robot), 'langkah cari ' + d.n + ' punya dua tingkat petunjuk dan bangunan'); if (k.panel && d.cari) ok(k.panel === d.at, 'bangunan langkah ' + d.n); if (k.panel) ok(PANEL.includes(k.panel), `bangunan langkah ${d.n} benar-benar ada di kota: ${k.panel}`);
     if (d.pilih) { ok(k.pilihan.map(p => p.k).join() === d.pilih.join() && d.pilih.includes(d.benar) && k.salah, 'pilihan langkah ' + d.n); ok(k.pilihan.findIndex(p => p.k === d.benar) === 3, 'jawaban benar bukan pilihan pertama'); }
     if (d.mg) ok(k.g.mg === d.mg[0] && k.g.preset === d.mg[1], 'mini game server langkah ' + d.n); if (d.g) ok(k.g && k.g.kind, 'mini game langkah ' + d.n); if (!d.g && !d.mg) ok(!k.g, 'langkah ' + d.n + ' tanpa mini game'); if (d.kirim) ok(k.kirim && k.cicil.length === 2, 'setoran'); if (d.robot) ok(d.robot.every(r => k.robot[r]), 'tiga robot');
   }
