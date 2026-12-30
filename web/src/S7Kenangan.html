@@ -1,0 +1,117 @@
+<style>
+  .s7-malam { margin: 16px 0 0; padding: 12px; border-radius: 12px; border: 1px solid rgba(160,110,40,.5); background: linear-gradient(180deg, rgba(255,226,160,.5), rgba(240,196,120,.32)); } .s7-malam h4 { margin: 0 0 12px; font: 700 15px/1.3 Georgia, serif; color: #5a3410; } .s7-malam .s7-orang button { background: rgba(255,250,236,.86); } .s7-malam .ik { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(180deg, #4a3420, #1c120a); color: #ffd98a; } .s7-malam .ik svg { width: 26px; height: 26px; }
+  .s7-buku { margin: 0 0 12px; } .s7-buku button { width: 100%; min-height: 52px; }
+</style>
+<script>
+/* =====================================================================
+ * S7Kenangan - Buku Catatan Teplon, sesudah Saga 7 tamat. Server: 0274 (state.s5.s7: buku = bisa dibuka, kenangan = sedang di dalamnya, sudah = permainan yang hadiahnya sudah diterima hari ini).
+ *   Ki Dorus menyimpannya di Balai Kongsi, Rantai Lama. Membukanya mengantar kapten ke ketiga pulau pada malam sebelum semuanya terjadi: selalu malam, ucapan babak pertama, ditambah satu kalimat pamit.
+ *   Tiga permainan harian, satu di tiap pulau: MAIN. Tidak ada langkah cerita di sini. "Tutup bukunya" selalu ada di baris kota.
+ *   S7Dunia memanggil: aktif(), pamit(id), kata(tempat), ucap(id), blok(tempat). S7Cerita.baris memanggil aktif(). Jejak di Mare: satu kabar pendek di lapau tiap pulau tujuan, tiga hari sejak pertama terbaca.
+ * ===================================================================== */
+var S7Kenangan = (function () {
+  'use strict';
+  var A = window.S5M && S5M.alat; if (!A || !window.S7Cerita || !S7Cerita.tambah || !window.S7Warga || !S7Warga.tokoh || !window.S7Dunia || !S7Dunia.panel) return {};
+  var E = S7Cerita.E, S = S7Cerita.S, K = S7Cerita.K;
+  function v() { try { return state.s5.s7 || null; } catch (e) { return null; } }
+  function aktif() { var q = v(); return !!(q && q.hilang && q.kenangan); }
+  function ada() { var q = v(); return !!(q && q.buku && !q.hilang); }
+  function cid() { try { return state.city ? state.city.CityId : ''; } catch (e) { return ''; } }
+  function jalan() { return !!(window.state && state.voyage && state.voyage.inTransit); }
+  function toast(t, k) { try { showToast(t, k || 'info'); } catch (e) { } }
+  function call(args, ok) { var q = google.script.run.withSuccessHandler(function (r) { if (r && r.s7 && state.s5) state.s5.s7 = r.s7; ok(r || {}); }).withFailureHandler(function (e) { sibuk = false; A.setSibuk(false); toast((e && e.message) || 'Sambungan terputus.', 'error'); }); q.api_s7.apply(null, args); }
+  var sibuk = false;
+
+  /* ---------- satu kalimat pamit: malam itu belum ada yang tahu ---------- */
+  var PAMIT = {
+    jaeho: E('Good night, Captain. Tomorrow, be on time. I shall wait for thee.', 'Selamat malam, Kapten. Besok jangan terlambat. Kutunggu.'), vane: E('Good night. Do shut the door. One hears things.', 'Selamat malam. Tolong tutup pintunya. Suka ada suara.'), thorne: E('Good night! It is night, is it not?', 'Selamat malam! Ini malam, kan?'), crisp: E('Zzz... mind the... step... Captain...', 'Zzz... awas... tangga... Kapten...'),
+    crumb: E('Safe home, Captain. Wherever thou hast left it.', 'Hati-hati di jalan pulang, Kapten. Di mana pun kau menaruhnya.'), quill: E('Form eleven. "Permission to say good night." Granted.', 'Formulir sebelas. "Izin mengucapkan selamat malam." Dikabulkan.'), bram: E('Good night! Did I do it right, Bertram?', 'Selamat malam! Sudah benar, Bertram?'), bertram: E('Perfectly, Bram. Good night, Captain.', 'Sempurna, Bram. Selamat malam, Kapten.'),
+    wick: E('Off to bed, dear. Thy chair will be here.', 'Tidurlah, sayang. Kursimu tetap di sini.'), barrow: E('Fair canal to thee. That is a blessing. I made it up.', 'Semoga kanalmu tenang. Itu doa. Karanganku sendiri.'), halfpenny: E('We open at nine. We have always opened at nine.', 'Kami buka jam sembilan. Dari dulu jam sembilan.'), copperpot: E('Come back when it hath made up its mind.', 'Datang lagi kalau sekrupnya sudah memutuskan.'),
+    bunda: '<p><i>Ia melipatkan sejumput garam ke dalam kertas dan menyelipkannya ke sakumu.</i></p><p>"Hati-hati pulangnya."</p>', sari: '<p><i>Ia melambai dengan tujuh jari.</i></p>', nan: E('Finish thy cup. One ought never leave tea waiting.', 'Habiskan dulu. Teh tidak boleh dibiarkan menunggu.'), lull: E('Room seven is made up, sir. It always is.', 'Kamar tujuh sudah siap, Tuan. Selalu siap.'),
+    tilly: E('Sleep well, sir. If thou rollest, roll west.', 'Selamat tidur, Tuan. Kalau menggelinding, ke barat saja.'), starling: E('Look up on thy way back. Somebody should.', 'Lihatlah ke atas waktu pulang. Harus ada yang melihat.'), tock: E('Good night. Precisely.', 'Selamat malam. Tepat.'), plume: E('I shall leave one cage open. In case.', 'Satu sangkar kubiarkan terbuka. Siapa tahu.'),
+    hale: E('Hum it on thy way, darling. Then it is not over.', 'Senandungkan di jalan, sayang. Biar belum selesai.'), brine: E('Go gently. He is asleep on his feet.', 'Pelan-pelan. Ia tidur sambil berdiri.'), pip: E('Tomorrow\'s paper tomorrow, Captain! Probably!', 'Koran besok, besok ya, Kapten! Mungkin!'), wat: E('This one I shall leave burning. For thy way back.', 'Yang ini kubiarkan menyala. Untuk jalanmu pulang.'), soot: E('Night, Captain. From up there thou art very small.', 'Malam, Kapten. Dari atas sana kau kecil sekali.'),
+    gleam: E('Leaving? So early? ...Ah. Thou wilt come back. They do.', 'Pulang? Secepat ini? ...Ah. Kau pasti kembali. Semua kembali.'), tobin: E('Say my name on thy way up. It helpeth.', 'Sebut namaku waktu kau naik. Itu membantu.'), merrily: E('Goodbye! Oh. I have never said that one before.', 'Selamat jalan! Oh. Baru kali ini kuucapkan.'), tally: E('Goodbyes are free. I checked twice.', 'Pamitan itu gratis. Sudah kuperiksa dua kali.'),
+    hap: E('Bye! Ha! That one was real, I think.', 'Dadah! Ha! Yang tadi sungguhan, kayaknya.'), hop: E('Wave wider! There. That is a wave.', 'Lambaiannya lebih lebar! Nah. Itu baru melambai.'), hup: '<p><i>Ia mengangkat tangannya setinggi dada, lalu lupa menurunkannya.</i></p>', fibb: E('I see... thou shalt be missed. That one is true.', 'Kulihat... kau akan dirindukan. Yang ini sungguhan.'),
+    loft: E('Mind the rope on thy way out. It is short.', 'Awas talinya waktu keluar. Pendek.'), puff: E('Take one for the road. It keepeth for ever.', 'Bawa satu untuk di jalan. Tidak akan basi.'), goliath: E('I shall hold the gate for thee. It is light.', 'Kubukakan gerbangnya. Ringan kok.'), hum: E('If thou rememberest the tune, play it slowly.', 'Kalau kau ingat lagunya, mainkan pelan-pelan.'),
+    cinders: E('Last one is for thee! Look up! ...There.', 'Yang terakhir untukmu! Lihat ke atas! ...Nah.'), whitlock: E('Good night, young man. We are just off home ourselves.', 'Selamat malam, Nak. Kami juga sudah mau pulang.'), dorothea: E('One more turn, dear. Then home.', 'Satu putaran lagi, sayang. Lalu pulang.'), dot: E('Nine hundred and six! Bye! Nine hundred and seven!', 'Sembilan ratus enam! Dadah! Sembilan ratus tujuh!'), broom: E('I shall sweep round thy footprints. They are nice ones.', 'Jejak kakimu tidak kusapu. Bagus-bagus.'),
+    mande: '<p><i>Ia membungkus sesuatu dengan daun, lalu meletakkannya di tanganmu tanpa berkata apa-apa.</i></p>', ranti: K('Jalan yang kiri. Yang kanan licin. Aku bukan peduli. Licin saja.'), upik: K('Dadah, Kakak! Besok ke sini lagi, ya? Besok, lho!'), ambu: K('Kain ini belum selesai. Berarti kau harus datang lagi.'), pahit: K('Ampasnya jangan dibuang. Ampas itu yang paling lama ingat.'), damar: K('Makin ditinggal makin dekat. Apa itu? Pikirkan di jalan.'),
+    santan: K('Lho, mau ke mana? Ceritaku baru sampai kakekku lahir!'), raksa: '<p><i>Ia menepuk punggungmu sekali. Kau maju tiga langkah.</i></p>', tinggi: K('Lihat ke belakang nanti waktu berlayar. Kelihatan, kan? Itu gunanya tinggi.'), kunci: K('Pintunya tidak kukunci. Kalau kau pulang malam, langsung masuk saja.'), buyung: K('Kapten mau pulang? Tunggu, belum kugambar tangannya!'), karcis: K('Terima kasih sudah datang. Sobekannya disimpan, ya.'),
+    kapas: K('Yang ini untuk di jalan. Jangan dimakan semua. Eh, makan saja semua.'), gending: K('Lagunya belum habis, tapi berhenti di sini juga enak.'), cata: K('Pamit, satu. Kucatat. Kembali: kukosongkan dulu.'), sumur: K('Besok kuukur lagi. Kau tidak usah khawatir malam ini.'), dara: K('Pulangnya lewat papan yang kedua. Yang pertama itu ikan.'), timba: K('Dadah! Aku yang bilang duluan!'), tali: K('Dadah! Dia curang!'), diam: '<p><i>Ia mengantarmu dengan matanya sampai jauh, dan tidak menurunkannya.</i></p>'
+  };
+  // yang belum bisa ditemui di babak pertama
+  var UCAP = { tobin: E('Not many come down here twice, Captain. Sit a while.', 'Jarang ada yang turun ke sini dua kali, Kapten. Duduklah sebentar.') };
+  var KATA = { 's5_h2:kayuh': 'Ratusan pedal berputar pelan. Malam ini lampunya terang, dan tidak ada yang turun menghitung.' };
+
+  /* ---------- permainan harian ---------- */
+  // sapa: sebelum main; beri: bersama hadiah; kosong: menang lagi di hari yang sama; kurang: belum cukup (hanya pintu air)
+  var MAIN = {
+    menara: { kota: 's5_h1', j: 'pintu', t: 'jaeho', ik: 'gear', judul: 'Floodgate', sub: 'Menara Pintu Air', b: 'Ambil tuasnya', buka: function (cb) { S7Pintu.main({ mode: 'harian' }, cb); },
+      sapa: E('OPERATOR! On time! The night ferries are queueing. Eight of them, before the bell!', 'OPERATOR! Tepat waktu! Feri malam sudah antre. Delapan, sebelum lonceng!'),
+      beri: S('Ia mencatat jamnya dua kali, lalu menyelipkan botol hitam ke tanganmu seolah itu rahasia.') + E('Overtime is paid in oil. It hath always been so.', 'Lembur dibayar oli. Dari dulu begitu.'), kosong: E('Twice in one night! I shall have to buy a longer book.', 'Dua kali semalam! Aku harus beli buku yang lebih panjang.'), kurang: E('The bell! And still some at the gate. Again? They are patient. I am not.', 'Loncengnya! Masih ada yang di luar gerbang. Lagi? Mereka sabar. Aku tidak.') },
+    kayuh: { kota: 's5_h2', j: 'kayuh', t: 'tobin', ik: 'gear', judul: 'Kayuh', sub: 'Ruang Kayuh', b: 'Duduk dan kayuh', buka: function (cb) { S7Wahana.main('kayuh', {}, cb); },
+      sapa: E('There is a seat beside me. It is always the same seat.', 'Ada kursi di sebelahku. Selalu kursi yang sama.'),
+      beri: S('Dari kolong bangku ia menarik kaleng kecil yang dulu dipakai meminyaki pedal.') + E('Take it. The pedals have had enough.', 'Ambil. Pedalnya sudah cukup.'), kosong: E('My legs thank thine.', 'Kakiku berterima kasih kepada kakimu.') },
+    dermaga: { kota: 's5_h3', j: 'hanyut', t: 'sumur', ik: 'compass', judul: 'Hanyut', sub: 'Dermaga lembah', b: 'Naik mencari angin', buka: function (cb) { S7Wahana.main('hanyut', {}, cb); },
+      sapa: K('Air kuukur tiap subuh. Angin belum pernah.') + S('Ia menunjuk balonmu dengan tongkatnya.') + K('Naiklah sebentar. Ukurkan untukku.'),
+      beri: K('Hangat, katamu? Kucatat hangat.') + S('Ia menimba sesuatu dari celah papan. Warnanya hitam, dan baunya seperti mesin.'), kosong: K('Masih hangat? Bagus. Yang itu jangan berubah.') }
+  };
+  function milik(tempat) { var m = MAIN[tempat]; return m && m.kota === cid() && aktif() ? m : null; }
+  function sudah(m) { var q = v(); return !!(q && q.sudah && q.sudah.indexOf(m.j) >= 0); }
+  function blok(tempat) {
+    var m = milik(tempat); if (!m) return '';
+    return '<div class="s7-malam"><h4>Permainan malam ini</h4><div class="s7-orang"><button type="button" data-s7m="' + tempat + '"><span class="ik">' + ic(m.ik) + '</span><span class="n">' + m.judul + '<small>' + (sudah(m) ? 'Hadiah hari ini sudah diterima. Boleh main lagi.' : 'Hadiah hari ini: 1 Oli Hitam') + '</small></span></button></div></div>';
+  }
+  function kartu(m, id, hal, lain) { var w = A.bukaModal(m.ik, m.sub, (state.city || {}).Name); currentPanel = 's5s7'; if (!w) return; S5Kartu.buka(Object.assign({ id: 's7kng-' + m.j + id, host: w, tema: S7Dunia.tema(), tokoh: S7Warga.tokoh(m.t, 1), halaman: hal, tutup: true }, lain || {})); }
+  function segarkan() { try { loadState(); } catch (e) { } }
+  function sapa(tempat) { var m = milik(tempat); if (m) kartu(m, '-a', [m.sapa], { aksi: { label: m.b, fn: function () { mulai(tempat); } } }); }
+  function mulai(tempat) {
+    var m = milik(tempat); if (!m || sibuk) return; sibuk = true; A.close(); A.setSibuk(true);
+    call(['harian_mulai', m.j], function (r) {
+      if (r.serah > 0) toast('Titipanmu: +' + r.serah + ' Oli Hitam');
+      m.buka(function (h) {
+        if (!h || !h.selesai) { sibuk = false; A.setSibuk(false); if (h && h.kurang) kartu(m, '-k', [m.kurang], { aksi: { label: 'Sekali lagi', fn: function () { mulai(tempat); } } }); return; }
+        call(['harian_usai', m.j], function (r) {
+          sibuk = false; A.setSibuk(false);
+          kartu(m, r.oli > 0 ? '-b' : '-c', [r.oli > 0 ? m.beri + '<div class="s5m-hadiah">+' + r.oli + ' Oli Hitam</div>' + (r.titip ? S('Palkamu penuh, jadi oli ini dititipkan. Kembalilah saat palka lapang.') : '') : m.kosong], { onTutup: segarkan });
+        });
+      });
+    });
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-s7m],[data-s7b]'); if (!b) return; if (b.hasAttribute('data-s7m')) sapa(b.getAttribute('data-s7m')); else if (b.getAttribute('data-s7b') === 'tutup') tutup(); else dorus(); });
+
+  /* ---------- membuka dan menutup buku ---------- */
+  var CINE = { kind: 's7_buku', intro: 4600, slides: ['Malam itu semua lampunya menyala.'] };
+  function dorus() {
+    if (!ada() || cid() !== 'rantai_lama' || jalan()) return; var w = A.bukaModal('book', 'Balai Kongsi', 'Pelabuhan Rantai Lama'), lama = S7Cerita.sudah('buku'); currentPanel = 's5s7'; if (!w) return;
+    try { localStorage.setItem(kunci('buku'), '1'); } catch (e) { }
+    S5Kartu.buka({ id: 's7-buku' + (lama ? '2' : ''), host: w, tokoh: S7Cerita.tokoh('dorus'), tutup: true, halaman: lama ? [S('Bukunya sudah ada di meja sebelum kau meminta.') + K('Halamannya berganti lagi semalam. Aku tidak bertanya ke mana.')] : [K('Ini tertinggal di kopermu. Sudah kucoba baca. Halamannya berganti sendiri.') + S('Ia menggesernya kepadamu.') + K('Tidak kucatat. Kali ini sengaja.')], aksi: { label: 'Buka bukunya', fn: masuk } });
+  }
+  function kunci(k) { var u = 'x'; try { u = (window.MTNet && MTNet.user && MTNet.user()) || state.username || 'x'; } catch (e) { } return 'mt_seen_s7x_' + k + ':' + u; }
+  function masuk() {
+    if (sibuk) return; sibuk = true; A.close(); A.setSibuk(true);
+    call(['kenangan'], function () { A.cine(Object.assign({}, CINE, { sekali: false }), function () { sibuk = false; A.setSibuk(false); segarkan(); }); });
+  }
+  function tutup() {
+    if (sibuk || !aktif()) return; sibuk = true; call(['kenangan_tutup'], function () { sibuk = false; toast('Bukunya tertutup. Di luar jendela, dermaga Rantai Lama.'); segarkan(); });
+  }
+  // Balai Kongsi: pertama kali Ki Dorus yang memanggil; sesudah itu bukunya ada di atas papan panelnya. Kapten yang Balai Kongsinya belum buka mendapat tombol Ki Dorus di baris kota (S7Cerita.baris).
+  if (typeof window.openPanel === 'function') { var asli = window.openPanel; window.openPanel = function (p) { try { if (p === 'balaikongsi' && ada() && cid() === 'rantai_lama' && !jalan() && !A.sibuk() && (!S7Cerita.sudah('buku') || !state.kongsi)) { dorus(); return; } } catch (e) { console.warn('[S7] buku', e); } return asli.apply(this, arguments); }; }
+  if (typeof wrap_ === 'function') wrap_('setModal_', function () { try {
+    if (currentPanel !== 'balaikongsi' || !ada() || cid() !== 'rantai_lama' || jalan()) return; var c = document.getElementById('modalContent'), ph = c && c.querySelector('.ph'); if (!ph || c.querySelector('.s7-buku')) return;
+    ph.insertAdjacentHTML('afterend', '<div class="s7-buku"><button type="button" class="btn" data-s7b="buka">' + ic('book') + '&nbsp; Buku Catatan Teplon</button></div>');
+  } catch (e) { console.warn('[S7] buku', e); } });
+
+  /* ---------- selalu malam di dalam buku ---------- */
+  if (typeof window.dayFrac_ === 'function') { var jam = window.dayFrac_; window.dayFrac_ = function () { return aktif() ? 0.86 : jam.apply(this, arguments); }; }
+
+  /* ---------- jejak mereka di Mare: satu kabar di lapau tiap pulau tujuan (urutan = S7CK.LETAK) ---------- */
+  var JEJAK = ['Rekening tertua di bank itu akhirnya ada yang mengambil. Katanya bunganya dihitung sampai tiga kali.', 'Ada warung yang kopinya paling pahit se-Mare. Kalau minta gula, kau disuruh duduk dulu.', 'Anak-anak di sini main tebak-tebakan. Jawabannya hampir selalu api.', 'Dongeng yang itu akhirnya diganti. Sekarang anak-anak malah minta diulang.', 'Menaranya mau ditambah satu lantai lagi. Kata tukangnya, dari dulu memang kurang satu.', 'Di gapura pantai ada tulisan tua: lepaskan sepatumu, lupakan utangmu. Tidak ada yang tahu siapa yang mulai.', 'Kakek di dekat dermaga itu sebesar pintu, dan ia menari kalau mengira tidak ada yang melihat.'];
+  function kabar(kini) {
+    if (!window.S7CK || !S7CK.namaPulau || !window.S7Akhir || !S7Akhir.tamat || !S7Akhir.tamat() || (v() || {}).hilang) return null; var n = (state.city || {}).Name || '', i; for (i = 0; i < 7; i++) if (S7CK.namaPulau(i) === n) break; if (i === 7) return null;
+    var k = kunci('jejak' + i), t = 0; try { t = +localStorage.getItem(k) || 0; if (!t) localStorage.setItem(k, String(t = kini)); } catch (e) { return null; } return kini - t < 3 * 864e5 ? JEJAK[i] : null;
+  }
+  if (typeof window.rumors_ === 'function') { var asliKabar = window.rumors_; window.rumors_ = function () { var out = asliKabar.apply(this, arguments) || []; try { var q = kabar(Date.now()); if (q) out.unshift(q); } catch (e) { } return out; }; }
+
+  return { aktif: aktif, ada: ada, pamit: function (id) { return aktif() ? PAMIT[id] || null : null; }, ucap: function (id) { return aktif() ? UCAP[id] || null : null; }, kata: function (tempat) { return aktif() ? KATA[cid() + ':' + tempat] || null : null; }, buka: function (tempat) { return !!milik(tempat); }, blok: blok, sapa: sapa, dorus: dorus, tutup: tutup, kabar: kabar, PAMIT: PAMIT, UCAP: UCAP, MAIN: MAIN, JEJAK: JEJAK, CINE: CINE };
+})();
+</script>
