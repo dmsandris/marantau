@@ -45,7 +45,8 @@ var S7Dunia = (function () {
   function ki() { return { s5_h1: 0, s5_h2: 1, s5_h3: 2 }[cid()]; }
   function babak(k) { var q = v(), i = k == null ? ki() : k; return (q && q.babak && q.babak[i]) || 1; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function malam() { try { return A.night(); } catch (e) { return false; } }
+  function kng() { var q = window.S7Kenangan; return q && q.aktif && q.aktif() ? q : null; }   // sedang di dalam Buku Catatan Teplon
+  function malam() { try { return !!kng() || A.night(); } catch (e) { return false; } }
   function tema() { return hilang() ? ['atlantis', 'zunglaland', 'lembah'][ki()] || 'lembah' : 'mare'; }
   function nama() { var n = ''; try { n = state.player.characterName || ''; } catch (e) { } n = String(n).trim().replace(/^kapten\s+/i, ''); return esc(n.length > 22 ? n.slice(0, 21) + '…' : n || 'Tanpa Nama'); }
   try { TYPE_META.S5Atlantis = { icon: 'gear', label: 'Kota di Atas Ombak' }; TYPE_META.S5Zunglaland = { icon: 'star', label: 'Taman yang Tak Pernah Tutup' }; TYPE_META.S5Gajah = { icon: 'flag', label: 'Lembah yang Tidak Menyala' }; } catch (e) { }
@@ -85,23 +86,24 @@ var S7Dunia = (function () {
   };
   var URUT_BOHLAM = '<div class="s7-bohlam" aria-hidden="true">{b}</div>';
   function daftar(kota, id, o) { TEMPAT[kota][id] = Object.assign(TEMPAT[kota][id] || {}, o); }
-  function siapa(kota, id) { var d = TEMPAT[kota] && TEMPAT[kota][id]; if (!d) return []; var b = babak(), g = malam(); return d.orang.filter(function (o) { return S7Warga.ucap(o, b) && (!d.malam || d.malam.indexOf(o) < 0 || g); }); }
+  function siapa(kota, id) { var d = TEMPAT[kota] && TEMPAT[kota][id]; if (!d) return []; var b = babak(), g = malam(); return d.orang.filter(function (o) { return ucapan(o, b) && (!d.malam || d.malam.indexOf(o) < 0 || g); }); }
+  function ucapan(o, b) { var k = kng(); return (k && k.ucap(o)) || S7Warga.ucap(o, b); }
   function kenal(id) { var q = v(); return !!(q && q.kenal && q.kenal.indexOf(id) >= 0); }
   function hiasKartu() {   // deret bohlam di kartu Zunglaland; sejak babak 2 sebagian mati, babak 3 semuanya
     document.querySelectorAll('.s5k.tema-zunglaland').forEach(function (k) { if (k.querySelector('.s7-bohlam')) return; var b = babak(1), h = '', i; for (i = 0; i < 11; i++) h += '<i' + (b === 3 || (b === 2 && (i % 3 === 1 || i === 8)) ? ' class="mati"' : '') + '></i>'; k.insertAdjacentHTML('afterbegin', URUT_BOHLAM.replace('{b}', h)); });
   }
   ['buka', 'ganti'].forEach(function (f) { var asli = S5Kartu[f]; S5Kartu[f] = function (o) { var r = asli.apply(this, arguments); if (o && o.tema === 'zunglaland') { hiasKartu(); setTimeout(hiasKartu, 270); } return r; }; });
   function panel(id) {
-    var k = cid(), d = TEMPAT[k] && TEMPAT[k][id]; if (!d) return false; var b = babak(); if (d.babak && b < d.babak) return false;
+    var k = cid(), d = TEMPAT[k] && TEMPAT[k][id]; if (!d) return false; var b = babak(); if (d.babak && b < d.babak && !(kng() && kng().buka(id))) return false;
     if (window.S7Cerita && S7Cerita.sapaan && S7Cerita.sapaan(id)) return true;   // bab cerita lebih dulu
     var w = A.bukaModal(d.i, d.n, (state.city || {}).Name); currentPanel = 's5s7'; if (!w) return true; var ada = siapa(k, id), el = document.createElement('div');
-    el.innerHTML = '<p class="s7-suasana">' + esc(d.kata[b - 1]) + '</p><div class="s7-orang">' + ada.map(function (o) { var t = S7Warga.tokoh(o, b); return '<button type="button" data-o="' + o + '"><span class="f">' + t.wajah + '</span><span class="n">' + esc(t.nama) + '<small>' + esc(t.gelar) + '</small></span>' + (kenal(o) ? '<span class="kn">Sudah kenal</span>' : '') + '</button>'; }).join('') + '</div>';
+    el.innerHTML = '<p class="s7-suasana">' + esc((kng() && kng().kata(id)) || d.kata[b - 1]) + '</p><div class="s7-orang">' + ada.map(function (o) { var t = S7Warga.tokoh(o, b); return '<button type="button" data-o="' + o + '"><span class="f">' + t.wajah + '</span><span class="n">' + esc(t.nama) + '<small>' + esc(t.gelar) + '</small></span>' + (kenal(o) ? '<span class="kn">Sudah kenal</span>' : '') + '</button>'; }).join('') + '</div>' + (kng() ? kng().blok(id) : '');
     w.appendChild(el); el.addEventListener('click', function (e) { var q = e.target.closest('[data-o]'); if (q) sapa(q.getAttribute('data-o'), id); }); return true;
   }
   function sapa(o, id) {
-    var b = babak(), u = S7Warga.ucap(o, b); if (!u) return; var w = A.host(); if (!w) return; var kota = cid(), jalanKe = window.S7Cerita && S7Cerita.arah ? S7Cerita.arah() : null;
-    [].forEach.call(document.querySelectorAll('#modalContent .s7-suasana, #modalContent .s7-orang'), function (x) { x.parentNode.remove(); });
-    S5Kartu.buka({ id: null, host: w, tema: tema(), tokoh: S7Warga.tokoh(o, b), halaman: [u.replace(/\{nama\}/g, nama)].concat(jalanKe ? [jalanKe] : []), tutup: false, aksi: { label: 'Kembali', fn: function () { if (cid() === kota && A.modalTerbuka()) panel(id); } } });
+    var b = babak(), u = ucapan(o, b), pm = kng() && kng().pamit(o); if (!u) return; var w = A.host(); if (!w) return; var kota = cid(), jalanKe = window.S7Cerita && S7Cerita.arah ? S7Cerita.arah() : null;
+    [].forEach.call(document.querySelectorAll('#modalContent .s7-suasana'), function (x) { x.parentNode.remove(); });
+    S5Kartu.buka({ id: null, host: w, tema: tema(), tokoh: S7Warga.tokoh(o, b), halaman: [u.replace(/\{nama\}/g, nama)].concat(jalanKe ? [jalanKe] : [], pm ? [pm] : []), tutup: false, aksi: { label: 'Kembali', fn: function () { if (cid() === kota && A.modalTerbuka()) panel(id); } } });
     if (!kenal(o)) google.script.run.withSuccessHandler(function (r) { if (r && r.s7 && state.s5) state.s5.s7 = r.s7; }).withFailureHandler(function () { }).api_s7('sapa', o);
   }
 
