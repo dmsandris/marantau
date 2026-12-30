@@ -40,6 +40,9 @@ const naik = [].concat(...X.KAPAL), warga = Object.keys(W.ISI); ok(X.KAPAL.lengt
 ok(X.KELUARGA.reduce((a, b) => a + b, 0) === 7 * X.KURSI && X.KELUARGA.every((n, i, L) => !i || n <= L[i - 1]) && X.selaluMuat(), 'apa pun susunannya, semua keluarga dapat kursi'); for (const n of new Set(X.KELUARGA)) ok(X.ISIK[n].length === X.KELUARGA.filter(k => k === n).length, 'tiap keluarga punya sebutannya sendiri');
 ok(new Set(X.ANTAR.map(a => a.pulau)).size === 7 && X.CIRI.length === 7 && X.ANTAR.every(a => a.mau && a.benar && a.salah), 'tujuh pemimpin, tujuh pulau');
 
+// ---- panel GM: tiap tombol permainan Bab 8 sungguh membuka sesuatu ----
+const buka = []; ctx.S7Wahana.main = n => { buka.push(n); }; ctx.MTTahan.main = o => { buka.push(o.adegan); }; const pm = P.main, kr = X.kredit; P.main = o => { buka.push(o.mode); }; X.kredit = () => { buka.push('kredit'); }; sedang(null); const tombol = [...gm.matchAll(/\[(7[2-9]|80), '/g)].map(m => +m[1]); tombol.forEach(n => C.main(n)); ok(tombol.length === 7 && buka.join() === 'haluan,s7nama,terakhir,naik,roda,kanvas,kredit', 'tombol GM: ' + buka); P.main = pm; X.kredit = kr;
+
 // ---- pintu air malam terakhir ----
 const M = P.MODE.terakhir, target = [0, 1, 2].map(g => P.sasaran(M, g, 0)); ok(target.join() === [...target].sort((a, b) => a - b).join() && target[0] > 0, 'tiga gelombang makin ramai'); ok([0, 1, 2].every(g => P.sasaran(M, g, 9) >= 3 && P.sasaran(M, g, 9) <= target[g]), 'sesudah gagal makin longgar, ada batasnya');
 
