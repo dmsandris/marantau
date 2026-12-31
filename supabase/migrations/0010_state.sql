@@ -163,6 +163,12 @@ begin
     end if;
   exception when others then raise warning '[besi] state: %', sqlerrm;
   end;
+  -- Mencari Dua Belas Bulan (0279): key 'bulan' hanya selama event & untuk peserta, di zaman kini
+  begin
+    v_sv := game.bl_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('bulan', v_sv); end if;
+  exception when others then raise warning '[bulan] state: %', sqlerrm;
+  end;
   -- Pria di Pojok (0256): key 'aldilah' hanya untuk yang berhak dan belum selesai
   begin
     v_sv := game.ald_view(v_pid);
