@@ -181,6 +181,12 @@ begin
     if v_sv is not null then r := r || jsonb_build_object('aldilah', v_sv); end if;
   exception when others then null;
   end;
+  -- Pria di Pojok bagian kedua (0281): key 'aldilah2'; hanya sesudah bagian pertama selesai
+  begin
+    v_sv := game.ald2_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('aldilah2', v_sv); end if;
+  exception when others then null;
+  end;
   -- Raja Minyak (0139): key 'rm' hanya bila pemain terlibat (calon, Kapten Utama, armada, hasil, Raja Minyak)
   begin
     v_sv := game.rm_view(v_pid);
