@@ -12,9 +12,13 @@
 --   paradiso_tick ditulis ulang: laju pemulihan per kota (pulau 1 detik, lainnya tetap 5 detik). Aman diulang.
 -- =====================================================================
 insert into game.config(key, value) values
-  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-05T21:00:00+07:00'), ('PmCair', '2027-01-05T21:30:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00'),
+  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-04T12:00:00+07:00'), ('PmCair', '2027-01-04T12:59:00+07:00'), ('PmAkhir', '2027-01-04T12:59:00+07:00'),
   ('PmDibayar', '0'), ('PmPerJam', '60'), ('PmHpDetik', '1'), ('PmAkunSebelum', '2026-12-31T00:00:00+07:00')
 on conflict (key) do nothing;
+-- jadwal dimajukan pemilik (31 Des 2026): papan ditutup 4 Jan 12.00, pulau hilang sekaligus hadiah dibayar 12.59. Hanya mengganti nilai bawaan yang lama.
+update game.config c set value = x.baru
+  from (values ('PmTutup', '2027-01-05T21:00:00+07:00', '2027-01-04T12:00:00+07:00'), ('PmCair', '2027-01-05T21:30:00+07:00', '2027-01-04T12:59:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00', '2027-01-04T12:59:00+07:00')) x(key, lama, baru)
+ where c.key = x.key and c.value = x.lama;
 
 -- permainan dan hadiah juara 1-3 (keputusan pemilik, Hadiah-BroomBack-Island.xlsx; lima di antaranya direvisi 31 Des 2026)
 create table if not exists game.pm_game (
