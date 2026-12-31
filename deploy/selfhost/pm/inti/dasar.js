@@ -56,10 +56,10 @@
     try { h = g.nilai(g.buat(I.acak(bibit)), log); } catch (e) { return { ok: false, alasan: 'catatan rusak' }; }
     if (!h || h.tolak) return { ok: false, alasan: (h && h.tolak) || 'catatan rusak' };
     if (!(h.lama >= 0)) return { ok: false, alasan: 'lama main tidak ada' };
-    if (h.lama > lewat + 2500) return { ok: false, alasan: 'lebih lama daripada jam server' };
+    if (h.lama > lewat + 6000) return { ok: false, alasan: 'lebih lama daripada jam server' };
     if (h.robot) return { ok: false, alasan: 'ketukan terlalu sempurna' };
     if (g.j === 'waktu') {
-      var resmi = Math.max(Math.round(h.lama), Math.round(lewat) - I.LONGGAR) + (h.pen || 0);
+      var resmi = h.jamServer ? Math.round(lewat) : Math.max(Math.round(h.lama), Math.round(lewat) - I.LONGGAR) + (h.pen || 0);
       return { ok: true, s: h.s == null ? 10000000 - resmi : h.s, w: resmi };
     }
     if (lewat > h.lama + I.SELISIH) return { ok: false, alasan: 'permainan terhenti atau diperlambat' };

@@ -147,7 +147,7 @@
   I.daftar('sumur', {
     n: 'Sumur Ingatan', j: 'waktu', teks: function (s, w) { return (10 - s) + ' tebakan · ' + I.jam(w); },
     buat: function () { return {}; },
-    nilai: function (P, l) { var a = l.tebakan; if (!Array.isArray(a) || !a.length || a.length > 6 || typeof l.kata !== 'string' || a[a.length - 1] !== l.kata) return { tolak: 'katanya belum ketemu' }; return { s: 10 - a.length, lama: 0 }; }
+    nilai: function (P, l) { var a = l.tebakan; if (!Array.isArray(a) || !a.length || a.length > 6 || typeof l.kata !== 'string' || a[a.length - 1] !== l.kata) return { tolak: 'katanya belum ketemu' }; return { s: 10 - a.length, lama: 0, jamServer: true }; }
   });
 
   /* ---------- Balas Pantun: isi pantun ada di klien (bank PANTUN), server hanya memegang urutan dan letak jawabannya ---------- */

@@ -96,7 +96,7 @@ $$;
 -- Pulau
 -- ---------------------------------------------------------------------
 insert into game.cities(city_id, name, type, repair_cost_rate, image_url, map_x, map_y, sort, hidden) values
-  ('pm_pulau', 'BroomBack Island', 'PmPulau', 1.0, '', 15, 95, 44, true)
+  ('pm_pulau', 'BroomBack Island', 'PmPulau', 1.0, '', 15, 98, 44, true)
 on conflict (city_id) do update set name = excluded.name, type = excluded.type, map_x = excluded.map_x, map_y = excluded.map_y, sort = excluded.sort, hidden = true;
 delete from game.market where city_id = 'pm_pulau';
 select game.cfg_set('CitiesVersion', '16-broomback');
