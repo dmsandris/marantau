@@ -13,11 +13,26 @@
   .bl-bar .bl-go[disabled] { cursor: default; color: #cfd6ee; background: rgba(255,255,255,.07); border-left-color: rgba(255,255,255,.14); font-variant-numeric: tabular-nums; }
   .bl-bar.baru { animation: blDenyut 1.8s ease-in-out infinite; }
   @keyframes blDenyut { 50% { box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 30px rgba(255,226,150,.65); } }
-  body.bl-on #mpDock { bottom: var(--bl-naik, 148px); }
-  @media (min-width: 900px) and (min-height: 501px) { body.bl-on #mpDock { bottom: auto; } }
-  @media (max-width: 560px) { #travelRow .bl-bar { align-self: stretch; width: calc(100vw - 20px); } body.bl-on #npcToast { width: calc(100% - 92px); } }
-  @media (max-height: 500px) and (orientation: landscape) { #travelRow.bl-sisi { flex-direction: row; align-items: flex-end; } }
-  @media (prefers-reduced-motion: reduce) { .bl-bar.baru { animation: none; } }
+  /* HP: satu ikon di kiri ikon obrolan; bilahnya terbuka ke kiri saat diketuk, lalu mengecil sendiri. Tidak menggeser apa pun. */
+  .bl-mini { position: absolute; right: 48px; bottom: 0; display: flex; }
+  .bl-mini .mp-btn { width: 40px; padding: 0; justify-content: center; }
+  .bl-mini .mp-btn svg { width: 22px; height: 22px; opacity: .6; }
+  .bl-mini.ada .mp-btn { border-color: #e8c46e; box-shadow: 0 0 12px rgba(255,226,150,.45); }
+  .bl-mini.ada .mp-btn svg { opacity: 1; }
+  .bl-mini.baru .mp-btn::after { content: ''; position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: #d1583f; box-shadow: 0 0 6px rgba(209,88,63,.8); }
+  .bl-mini .bl-bar { position: absolute; right: calc(100% + 8px); top: 50%; border-radius: 22px; opacity: 0; visibility: hidden; transform: translate(14px, -50%) scale(.94); transform-origin: right center; transition: opacity .2s, transform .2s, visibility 0s .2s; }
+  .bl-mini.buka .bl-bar { opacity: 1; visibility: visible; transform: translate(0, -50%); transition: opacity .2s, transform .2s; }
+  .bl-mini .bl-bar.baru { animation: none; }
+  .bl-mini .bl-bar button { min-height: 44px; }
+  .bl-mini .bl-info { padding: 4px 10px 4px 14px; }
+  .bl-mini .bl-info svg { display: none; }
+  .bl-mini .bl-info b { font-size: 12px; }
+  .bl-mini .bl-info span { font-size: 12.5px; }
+  .bl-mini.sumpah .bl-bar .bl-go { font-size: 0; gap: 0; padding: 0 14px; }
+  .bl-mini .bl-bar .bl-go { padding: 0 13px 0 11px; gap: 5px; font-size: 12.5px; white-space: nowrap; }
+  .bl-mini .bl-go svg { width: 17px; height: 17px; }
+  @media (max-width: 560px) { body.bl-on #npcToast { width: calc(100% - 112px); } }
+  @media (prefers-reduced-motion: reduce) { .bl-bar.baru { animation: none; } .bl-mini .bl-bar { transition: none; } }
 
   .bl-wrap { display: grid; gap: var(--ui-gap, 12px); margin: 0 0 var(--ui-gap, 12px); }
   .bl-wrap .s5k { margin: 0; }
@@ -50,7 +65,7 @@
  * Event "Mencari Dua Belas Bulan" (server: 0279-dua-belas-bulan.sql, api_bulan)
  *   state.bulan = { kenal, now, selesai, uji, bulan:[{no,nama,st,teks,petunjuk,next,jawab,akhir?}], lanjut, hari, kunci?, kunciJ?, sumpah?, papan? (Bjorneo), berikut }
  *   Teka-teki dan jawaban tidak ada di berkas ini maupun di repo; jawaban tidak pernah dikirim server.
- *   Bilah "Tatap langit" ada di #travelRow (di atas Set Sail, atau di atas kartu pelayaran), hanya sesudah check in ke Nenek Ulin.
+ *   Sesudah check in: di HP ikon bulan di #mpDock (terbuka sebentar saat diketuk, mengecil sendiri); di PC bilah di atas Set Sail.
  *   Begitu event tutup (state.bulan hilang ATAU jam selesai lewat), bersih() membuang semuanya: gosip, bilah, tombol, kotak, dan kartu yang sedang terbuka.
  *   Harus di-include SESUDAH semua modul yang membungkus npc_ / rumors_ / renderScene.
  * ===================================================================== */
@@ -251,32 +266,45 @@ var BULAN = (function () {
   function isiBilah(m) {
     var buka = terbuka(m), x = buka[buka.length - 1], o = { baru: adaBaru(m), go: '' };
     if (m.sumpah && m.sumpah.habis > kini() && buka.some(function (y) { return y.no === m.sumpah.no; })) {
-      x = buka.filter(function (y) { return y.no === m.sumpah.no; })[0]; o.t = x.nama; o.s = String(m.sumpah.kata || '{n} kapal menunggu').replace('{n}', m.sumpah.n) + ' \u00b7 ' + mundur(m.sumpah.habis - kini());
+      o.sumpah = 1; x = buka.filter(function (y) { return y.no === m.sumpah.no; })[0]; o.t = x.nama; o.s = String(m.sumpah.kata || '{n} kapal menunggu').replace('{n}', m.sumpah.n) + ' \u00b7 ' + mundur(m.sumpah.habis - kini());
     } else if (x) {
-      o.t = x.nama + (buka.length > 1 ? ' +' + (buka.length - 1) : ''); o.s = x.next ? 'Petunjuk ke-' + (x.petunjuk.length + 1) + ' dalam ' + mundur(x.next - kini()) : 'Baca teka-tekinya';
+      o.t = x.nama + (buka.length > 1 ? ' +' + (buka.length - 1) : ''); o.s = x.next ? 'Petunjuk ke-' + (x.petunjuk.length + 1) + ' dalam ' + mundur(x.next - kini()) : 'Baca teka-tekinya'; if (x.next) o.p = 'Petunjuk ' + (x.petunjuk.length + 1) + ' \u00b7 ' + mundur(x.next - kini());
     } else if (m.lanjut) { o.t = m.lanjut.nama; o.s = 'Berbisik ' + kapan(m.lanjut.buka) + ' \u00b7 ' + mundur(m.lanjut.buka - kini()); }
     else { o.t = (m.punya || 0) + ' dari 12 bulan'; o.s = 'Kembali ke langit ' + kapan(m.selesai); }
     if (terbuka(m, true).length) o.go = m.kunci > kini() ? 'kunci' : 'tatap';
     if (o.go === 'kunci') o.k = mundur(m.kunci - kini());
     return o;
   }
+  function hp() { try { return !matchMedia('(min-width: 900px) and (min-height: 501px)').matches; } catch (e) { return false; } }
+  var kecilkan = null;
+  function mini() { return document.querySelector('.bl-mini'); }
+  function kecil() { if (kecilkan) { clearTimeout(kecilkan); kecilkan = null; } var k = mini(); if (k) { k.classList.remove('buka'); k.querySelector('.mp-btn').setAttribute('aria-expanded', 'false'); } }
+  function buka(ms) { var k = mini(); if (!k) return; if (kecilkan) clearTimeout(kecilkan); k.classList.add('buka'); k.querySelector('.mp-btn').setAttribute('aria-expanded', 'true'); kecilkan = setTimeout(kecil, ms || 6000); }
+  document.addEventListener('pointerdown', function (e) { var k = mini(); if (k && k.classList.contains('buka') && !k.contains(e.target)) kecil(); }, true);   // mengetuk permainan = langsung mengecil
+  function buatBilah() {
+    var d = document.createElement('div'); d.className = 'bl-bar'; d.innerHTML = '<button type="button" class="bl-info" aria-label="Buka almanak">' + IKON + '<div><b></b><span></span></div></button>';
+    d.querySelector('.bl-info').addEventListener('click', function () { kecil(); almanak(); }); return d;
+  }
   function bilah() {
-    var g = document.getElementById('travelRow'), lama = document.querySelector('.bl-bar'), m = b_(), kartuLaut = g && g.querySelector('#voyageCard');
-    var tampil = !!(g && m && m.kenal && !(state.voyage && state.voyage.encounterPending) && g.children.length);
-    if (!tampil) { if (lama) lama.remove(); if (g) g.classList.remove('bl-sisi'); document.body.classList.remove('bl-on'); return; }
-    var o = isiBilah(m), d = lama;
-    if (!d || d.parentNode !== g || g.firstChild !== d) {
-      if (d) d.remove(); d = document.createElement('div'); d.className = 'bl-bar'; d.innerHTML = '<button type="button" class="bl-info" aria-label="Buka almanak">' + IKON + '<div><b></b><span></span></div></button>';
-      d.querySelector('.bl-info').addEventListener('click', almanak); g.insertBefore(d, g.firstChild);
-    }
+    var g = document.getElementById('travelRow'), dok = document.getElementById('mpDock'), d = document.querySelector('.bl-bar'), k = mini(), m = b_();
+    if (!(g && m && m.kenal && !(state.voyage && state.voyage.encounterPending) && g.children.length)) { if (d) d.remove(); if (k) { kecil(); k.remove(); } document.body.classList.remove('bl-on'); return; }
+    var o = isiBilah(m);
+    if (dok && hp()) {
+      if (!k || k.parentNode !== dok) {
+        if (d) d.remove(); if (k) k.remove(); k = document.createElement('div'); k.className = 'bl-mini'; k.innerHTML = '<button type="button" class="mp-btn" aria-label="Bulan yang dicari" aria-expanded="false">' + IKON + '</button>';
+        k.querySelector('.mp-btn').addEventListener('click', function () { if (k.classList.contains('buka')) kecil(); else { au('page'); buka(); } });
+        d = buatBilah(); k.appendChild(d); dok.appendChild(k);
+      }
+      k.classList.toggle('ada', o.go === 'tatap'); k.classList.toggle('baru', o.baru); k.classList.toggle('sumpah', !!o.sumpah); if (o.p) o.s = o.p;
+      if (o.sumpah) buka(2500);                                         // hitungan sumpah bersama harus terlihat sampai selesai
+    } else if (!d || d.parentNode !== g || g.firstChild !== d) { if (d) d.remove(); if (k) k.remove(); d = buatBilah(); g.insertBefore(d, g.firstChild); }
     if (d.getAttribute('data-go') !== o.go) {
       var t = d.querySelector('.bl-go'); if (t) t.remove(); d.setAttribute('data-go', o.go);
-      if (o.go) { t = document.createElement('button'); t.type = 'button'; t.className = 'bl-go'; if (o.go === 'kunci') t.disabled = true; else { t.innerHTML = IKON_T + 'Tatap langit'; t.addEventListener('click', tatap); } d.appendChild(t); }
+      if (o.go) { t = document.createElement('button'); t.type = 'button'; t.className = 'bl-go'; if (o.go === 'kunci') t.disabled = true; else { t.innerHTML = IKON_T + 'Tatap langit'; t.addEventListener('click', function () { buka(4000); tatap(); }); } d.appendChild(t); }
     }
     var set = function (e, v) { if (e && e.textContent !== v) e.textContent = v; };
     set(d.querySelector('.bl-info b'), o.t); set(d.querySelector('.bl-info span'), o.s); if (o.go === 'kunci') set(d.querySelector('.bl-go'), o.k);
-    d.classList.toggle('baru', o.baru); g.classList.toggle('bl-sisi', !kartuLaut); document.body.classList.add('bl-on');
-    document.body.style.setProperty('--bl-naik', (g.offsetHeight + 22) + 'px');   // ikon chat dan daftar kapten naik, tidak menimpa bilah
+    d.classList.toggle('baru', o.baru); document.body.classList.add('bl-on');
   }
 
   /* ---------- panel Misi & lapau ---------- */
@@ -313,6 +341,7 @@ var BULAN = (function () {
     var baru = (m.bulan || []).filter(function (x) { return x.st === 'temu' && baca(kunciTemu(x.no)) !== '1'; }).map(function (x) { return x.no; });
     if (baru.length && !sibuk()) { rayakan(baru); return; }              // ditemukan bersama kapten lain, atau dari perangkat lain
     if (m.lanjut && !m.uji) { var sisa = m.lanjut.buka - kini(), k = 'mt_bl_dekat:' + siapa(); if (sisa > 0 && sisa <= 600000 && baca(k) !== String(m.lanjut.no)) { tulis(k, String(m.lanjut.no)); showToast(m.lanjut.nama + ' berbisik pukul ' + jamWib(m.lanjut.buka) + '. Bersiaplah, Kapten.', 'info'); } }
+    var kk = 'mt_bl_ikon:' + siapa(); if (mini() && !sapa.ikon && baca(kk) !== '1' && !adaBaru(m) && !sibuk()) { sapa.ikon = 1; tulis(kk, '1'); buka(7000); }   // sekali saja: menunjukkan di mana ikonnya
     if (!adaBaru(m) || m.uji) return;
     if (laut() || sibuk()) { var s = sidik(m); if (sapa.kabar !== s && !modalKu() && (laut() || modalTerbuka())) { sapa.kabar = s; showToast('Surat Nenek Ulin tiba. Buka almanakmu.', 'info'); } return; }   // sedang sibuk: bilahnya berdenyut, kartunya menyusul
     surat(m);
@@ -320,12 +349,12 @@ var BULAN = (function () {
 
   /* ---------- bersih: tidak ada yang tersisa sesudah event ---------- */
   function bersih() {
-    hidup = false; if (timer) { clearTimeout(timer); timer = null; } pantau = 0; sapa = {}; memo = {};
+    hidup = false; kecil(); if (timer) { clearTimeout(timer); timer = null; } pantau = 0; sapa = {}; memo = {};
     if (window.state) state.bulan = null;
     var a = null; try { a = S5Kartu.aktif(); } catch (e) { }
     var ku = modalKu(); if (a && /^bl-/.test(a)) S5Kartu.tutup(null, true); if (ku) { try { closeModal(); } catch (e) { } }
-    Array.prototype.forEach.call(document.querySelectorAll('.bl-bar, .bl-wrap, .bl-cine'), function (e) { e.remove(); });
-    var g = document.getElementById('travelRow'); if (g) g.classList.remove('bl-sisi'); document.body.classList.remove('bl-on'); document.body.style.removeProperty('--bl-naik');
+    Array.prototype.forEach.call(document.querySelectorAll('.bl-mini, .bl-bar, .bl-wrap, .bl-cine'), function (e) { e.remove(); });
+    document.body.classList.remove('bl-on');
     try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (/^mt_bl_/.test(k || '')) localStorage.removeItem(k); } ['bl-temui', 'bl-ulin', 'bl-surat', 'bl-akhir'].forEach(S5Kartu.lupa); } catch (e) { }
     if (!currentPanel) { try { loadState(); } catch (e) { } }           // keping hadiah langsung terlihat
   }

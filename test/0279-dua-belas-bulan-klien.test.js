@@ -19,15 +19,16 @@ class El {
   get textContent() { return this.anak.map(x => x instanceof El ? x.textContent : x).join(''); } set textContent(v) { this.anak = [String(v)]; }
   set innerHTML(h) { this.anak = []; let di = this; for (const m of h.matchAll(/<\/(\w+)>|<(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)/g)) {
     if (m[1]) { if (!VOID.test(m[1])) di = di.parentNode; } else if (m[2]) { const e = new El(m[2]); for (const a of m[3].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) e.attr[a[1]] = a[2] || ''; di.appendChild(e); if (!VOID.test(m[2])) di = e; } else di.anak.push(m[4].replace(/&ldquo;|&rdquo;/g, '"')); } }
+  contains(e) { return e === this || this.semua().includes(e); }
   semua() { return this.children.flatMap(x => [x, ...x.semua()]); }
   cocok(s) { const m = s.match(/^(\w+)?((?:[.#][\w-]+)*)(?:\[([\w-]+)\])?$/); return (!m[1] || m[1] === this.tag) && (m[2].match(/[.#][\w-]+/g) || []).every(x => x[0] === '#' ? this.id === x.slice(1) : this.classList.contains(x.slice(1))) && (!m[3] || m[3] in this.attr); }
   querySelectorAll(q) { return this.semua().filter(e => q.split(',').some(s => { const r = s.trim().split(/\s+/).reverse(); if (!e.cocok(r[0])) return false; let p = e.parentNode; for (const k of r.slice(1)) { while (p && !p.cocok(k)) p = p.parentNode; if (!p) return false; p = p.parentNode; } return true; })); }
   querySelector(q) { return this.querySelectorAll(q)[0] || null; }
 }
 
-function dunia(kota) {
+function dunia(kota, hp) {
   const w = { jam: MULAI, toast: [], panggil: [], jawab: {}, putar: [], muat: 0, gudang: { lain: '1' } }, body = new El('body'), buat = (id, di, cls) => { const e = new El('div'); e.attr.id = id; if (cls) e.className = cls; di.appendChild(e); return e; };
-  const main = buat('mainArea', body), row = buat('travelRow', main), ov = buat('modalOverlay', body), box = buat('modalBox', ov), isi = buat('modalContent', box); row.appendChild(new El('button'));
+  const main = buat('mainArea', body), row = buat('travelRow', main), ov = buat('modalOverlay', body), box = buat('modalBox', ov), isi = buat('modalContent', box); row.appendChild(new El('button')); const dok = hp ? buat('mpDock', main) : null; if (dok) dok.appendChild(new El('button'));
   let kartu = null, waktu = [];
   const ctx = { console: { warn: (...a) => { throw new Error(a.map(x => x && x.stack || x).join(' ')); } }, Math, Date: class extends Date { static now() { return w.jam; } }, innerWidth: 360, innerHeight: 740, currentPanel: null, combatSceneOpen: false,
     state: { username: 'uji', city: { CityId: kota }, voyage: null, bulan: null }, onTitle_: () => false, au_() { }, loadState: () => { w.muat++; }, showToast: t => w.toast.push(t), rumors_: () => ['gosip biasa'],
@@ -36,9 +37,9 @@ function dunia(kota) {
     S5Kartu: { buka: o => { kartu = o; const e = new El('div'); e.className = 's5k'; e.innerHTML = '<div>' + o.halaman.join('') + '</div>' + (o.aksi ? '<button>' + o.aksi.label + '</button>' : '<button>Tutup</button>'); o.host.appendChild(e); }, aktif: () => kartu && isi.querySelector('.s5k') ? kartu.id : null, tutup: () => { kartu = null; const e = isi.querySelector('.s5k'); if (e) e.remove(); }, lupa() { } },
     MTCine: { play: (c, k, o) => { w.putar.push([k, o.no]); return () => { }; } }, setTimeout: (f, ms) => { const o = { f, t: w.jam + (ms || 0) }; waktu.push(o); return o; }, clearTimeout: o => { waktu = waktu.filter(x => x !== o); }, setInterval: f => { w.tik = f; }, requestAnimationFrame: f => f(),
     localStorage: { getItem: k => k in w.gudang ? w.gudang[k] : null, setItem: (k, v) => { w.gudang[k] = v; }, removeItem: k => { delete w.gudang[k]; }, key: i => Object.keys(w.gudang)[i] || null, get length() { return Object.keys(w.gudang).length; } },
-    document: { body, hidden: false, documentElement: {}, createElement: t => new El(t), getElementById: id => body.querySelector('#' + id), querySelector: q => body.querySelector(q), querySelectorAll: q => body.querySelectorAll(q), addEventListener() { }, removeEventListener() { }, elementFromPoint: () => ({ closest: () => ({}) }) } };
+    matchMedia: () => ({ matches: !hp }), document: { body, hidden: false, documentElement: {}, createElement: t => new El(t), getElementById: id => body.querySelector('#' + id), querySelector: q => body.querySelector(q), querySelectorAll: q => body.querySelectorAll(q), addEventListener: (k, f) => { if (k === 'pointerdown') w.ketuk = f; }, removeEventListener() { }, elementFromPoint: () => ({ closest: () => ({}) }) } };
   ctx.wrap_ = (n, f) => { const a = ctx[n]; ctx[n] = function () { const r = a.apply(this, arguments); f(); return r; }; };
-  ctx.google = { script: { get run() { let ok; const r = { withSuccessHandler: f => (ok = f, r), withFailureHandler: () => r, api_bulan: (...a) => { w.panggil.push(a); ok(w.jawab[a[0]] ? w.jawab[a[0]]() : { bulan: ctx.state.bulan }); } }; return r; } } };
+  ctx.google = { script: { get run() { let ok; const r = { withSuccessHandler: f => (ok = f, r), withFailureHandler: () => r, api_bulan: (...a) => { w.panggil.push(a); const f = ok, balas = () => f(w.jawab[a[0]] ? w.jawab[a[0]]() : { bulan: ctx.state.bulan }); if (a[0] === 'status') ctx.setTimeout(balas, 0); else balas(); } }; return r; } } };
   ctx.window = ctx; vm.createContext(ctx); vm.runInContext(skrip('Bulan.html'), ctx);
   w.maju = d => { for (let i = 0; i < d; i++) { w.jam += 1000; const s = waktu.filter(x => x.t <= w.jam); waktu = waktu.filter(x => x.t > w.jam); s.forEach(x => x.f()); w.tik(); } return w; };
   w.kartu = () => ctx.S5Kartu.aktif(); w.k = () => kartu; w.bilah = () => row.querySelector('.bl-bar'); w.terbuka = () => ov.classList.contains('open');
@@ -46,8 +47,8 @@ function dunia(kota) {
 }
 const lihat = o => Object.assign({ kenal: true, now: MULAI, selesai: SELESAI, uji: false, keping: 1000, punya: 0, bulan: [{ no: 1, nama: 'Januari', st: 'buka', teks: 'Teka-teki palsu satu.', petunjuk: [], next: MULAI + 10 * MENIT, jawab: false }],
   lanjut: { no: 2, nama: 'Februari', buka: MULAI + 240 * MENIT }, hari: [{ no: 1, nama: 'Januari', buka: MULAI, st: 'buka' }, { no: 2, nama: 'Februari', buka: MULAI + 240 * MENIT, st: 'nanti' }], papan: [{ r: 1, n: 'Kapten Uji', b: 2, k: 2000, aku: true }], berikut: MULAI + 10 * MENIT }, o);
-const sisa = w => ({ el: w.body.querySelectorAll('.bl-bar, .bl-wrap, .bl-cine, .bl-go, .bl-aksi').length, kelas: w.body.className + w.row.className, naik: '--bl-naik' in w.body.style.v, kartu: w.kartu(), gosip: w.ctx.rumors_(4).length, simpan: Object.keys(w.gudang).filter(k => /^mt_bl_/.test(k)).length, bulan: w.ctx.state.bulan });
-const BERSIH = { el: 0, kelas: '', naik: false, kartu: null, gosip: 1, simpan: 0, bulan: null };
+const sisa = w => ({ el: w.body.querySelectorAll('.bl-mini, .bl-bar, .bl-wrap, .bl-cine, .bl-go, .bl-aksi').length, kelas: w.body.className + w.row.className, kartu: w.kartu(), gosip: w.ctx.rumors_(4).length, simpan: Object.keys(w.gudang).filter(k => /^mt_bl_/.test(k)).length, bulan: w.ctx.state.bulan });
+const BERSIH = { el: 0, kelas: '', kartu: null, gosip: 1, simpan: 0, bulan: null };
 
 // 1. sebelum check in: hanya gosip yang menyebut Bjorneo, tanpa bilah
 let w = dunia('sowtour'); w.ctx.state.bulan = { kenal: false, now: MULAI, selesai: SELESAI, uji: false }; w.maju(3);
@@ -91,7 +92,17 @@ w = dunia('sowtour'); w.ctx.state.voyage = { inTransit: true }; w.ctx.state.bula
 // 9. server mematikan event lebih awal (key hilang dari state)
 w = dunia('bjorneo'); w.gudang['mt_bl_baca:uji'] = '1.0'; w.ctx.state.bulan = lihat(); w.maju(2); w.ctx.BULAN.bicara(); assert.ok(w.kartu()); w.ctx.state.bulan = null; w.maju(1); assert.deepStrictEqual(sisa(w), BERSIH);
 
-// 10. urutan muat, kait, dan rahasia
+// 10. HP: satu ikon di samping obrolan, bukan bilah; terbuka saat diketuk, mengecil sendiri, dan ikut hilang saat event berakhir
+w = dunia('sowtour', true); w.gudang['mt_bl_baca:uji'] = '1.0'; w.gudang['mt_bl_ikon:uji'] = '1'; w.ctx.state.bulan = lihat({ now: w.jam }); w.maju(1);
+const ikon = () => w.body.querySelector('#mpDock .bl-mini'), terbukaMini = () => ikon().classList.contains('buka'), tekan = () => ikon().querySelector('.mp-btn').klik();
+assert.ok(ikon() && !w.bilah() && !terbukaMini(), 'HP: hanya ikon, baris Set Sail tidak tersentuh'); assert.ok(/Petunjuk 1 · 10:00/.test(ikon().textContent), ikon().textContent); assert.ok(ikon().classList.contains('ada') && !ikon().classList.contains('baru'));
+tekan(); assert.ok(terbukaMini()); w.maju(5); assert.ok(terbukaMini()); w.maju(2); assert.ok(!terbukaMini(), 'mengecil sendiri');
+tekan(); w.ketuk({ target: ikon().querySelector('.bl-go') }); assert.ok(terbukaMini()); w.ketuk({ target: w.row }); assert.ok(!terbukaMini(), 'mengetuk permainan langsung mengecilkan'); tekan(); tekan(); assert.ok(!terbukaMini(), 'ketuk lagi = tutup');
+w.jawab.tatap = () => ({ hasil: 'sumpah', bulan: lihat({ now: w.jam, sumpah: { no: 1, n: 1, habis: w.jam + 20000, kata: '{n} kapal palsu' } }) }); w.jawab.status = () => ({ bulan: w.ctx.state.bulan }); tekan(); ikon().querySelector('.bl-go').klik(); w.maju(15); assert.ok(terbukaMini() && /1 kapal palsu/.test(ikon().textContent), 'hitungan sumpah tetap terlihat'); w.maju(12); assert.ok(!terbukaMini());
+tekan(); w.jam = SELESAI; w.maju(1); assert.deepStrictEqual(sisa(w), BERSIH); w.maju(10); assert.deepStrictEqual(sisa(w), BERSIH);
+w = dunia('sowtour', true); w.gudang['mt_bl_baca:uji'] = '1.0'; w.ctx.state.bulan = lihat({ now: w.jam }); w.maju(1); assert.ok(terbukaMini(), 'pertama kali: terbuka sebentar supaya pemain tahu tempatnya'); w.maju(9); assert.ok(!terbukaMini()); w.maju(20); assert.ok(!terbukaMini(), 'hanya sekali');
+
+// 11. urutan muat, kait, dan rahasia
 const idx = baca('Index.html'), di = n => idx.indexOf(`include('${n}')`); ['S5Kartu', 'GosipLapau', 'EventKlaas', 'FajarPertama', 'CinemaBulan'].forEach(f => assert.ok(di(f) > 0 && di(f) < di('Bulan'), f + ' dimuat lebih dulu')); assert.ok(di('GmBulan') > 0);
 assert.strictEqual(baca('Fishing.html').split('BULAN.pancing(r)').length, 3); assert.ok(baca('CinemaBulan.html').includes("MTCine.register('bl_turun'")); new vm.Script(skrip('CinemaBulan.html')); new vm.Script(skrip('GmBulan.html'));
 console.log('0279 dua belas bulan klien: lulus');
