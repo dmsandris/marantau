@@ -1,0 +1,35 @@
+<!-- Panel GM: Mencari Dua Belas Bulan. Server: 0279-dua-belas-bulan.sql (api_gmBulan). Isi teka-teki hanya masuk, tidak pernah ditampilkan balik. -->
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function rpc(args) { return new Promise(function (ok, no) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(no); r.api_gmBulan.apply(r, args); }); }
+  function msg(t, err) { var m = $('blgMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+  function jam(ms) { return new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  var FASE = { off: 'mati', sepi: 'belum mulai', buka: 'berjalan', tutup: 'selesai' };
+  function lukis(d) {
+    var s = $('blgSum'); if (s) { s.textContent = d.terisi < 12 ? 'BELUM DIISI' : FASE[d.fase] || d.fase; s.classList.toggle('on', d.terisi < 12); }
+    $('blgInfo').textContent = 'Teka-teki terisi ' + d.terisi + '/12. ' + jam(d.mulai) + ' sampai ' + jam(d.tutup) + ' WIB. Check in: ' + d.peserta + ' kapten.' + (d.fase === 'tutup' ? (d.dibayar ? ' Keping sudah dibagikan.' : ' Keping dibagikan saat ada pemain memuat game.') : '');
+    $('blgTemu').textContent = d.temuan.map(function (x) { return x.nama + ' ' + x.n + (d.jatah ? '/' + d.jatah : ''); }).join(' \u00b7 ');
+    $('blgOn').textContent = d.on ? 'Matikan event' : 'Nyalakan event'; $('blgOn').setAttribute('data-v', d.on ? '0' : '1');
+    if (window.state && d.bulan !== undefined) state.bulan = d.bulan;
+  }
+  function jalan(args, teks) { msg('Sebentar\u2026'); rpc(args).then(function (d) { lukis(d); msg(teks || ''); }, function (e) { msg((e && e.message) || String(e), true); }); }
+  function pasang() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('blgGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child'), sec = document.createElement('div'); sec.id = 'blgGm'; sec.setAttribute('data-k', 'bulan');
+    sec.innerHTML = '<h4>Mencari Dua Belas Bulan<span class="mtp-sum" id="blgSum"></span></h4><div class="mtp-st" id="blgInfo"></div>' +
+      '<label>Isi teka-teki (salin seluruh isi berkas, dari [ sampai ])<textarea id="blgIsi" rows="3" autocomplete="off" spellcheck="false"></textarea></label>' +
+      '<div class="mtp-acts"><button type="button" id="blgSimpan">Simpan teka-teki</button><button type="button" class="alt" id="blgUlang">Hapus hasil ujiku</button><button type="button" class="alt" id="blgOn"></button></div>' +
+      '<div class="mtp-msg" id="blgMsg" aria-live="polite"></div><div class="mtp-hint" id="blgTemu"></div>' +
+      '<div class="mtp-hint">Uji sebelum event mulai: berlayar ke Bjorneo, temui Nenek Ulin. Semua bulan langsung terbuka, tidak dihitung, dan hangus saat event mulai.</div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    $('blgSimpan').onclick = function () { var t = $('blgIsi').value.trim(); if (!t) { msg('Tempel dulu isinya.', true); return; } msg('Sebentar\u2026');
+      rpc(['isi', t]).then(function (d) { $('blgIsi').value = ''; lukis(d); msg('Tersimpan: 12 bulan siap.'); }, function (e) { msg((e && e.message) || String(e), true); }); };
+    $('blgUlang').onclick = function () { jalan(['ulang'], 'Hasil ujimu dihapus. Temui Nenek Ulin lagi untuk mulai dari awal.'); };
+    $('blgOn').onclick = function () { var v = this.getAttribute('data-v'); if (v === '0' && !confirm('Matikan event untuk semua pemain? Temuan mereka tetap tersimpan.')) return; jalan(['on', v], v === '1' ? 'Event dinyalakan.' : 'Event dimatikan.'); };
+    var b = $('mtGmBtn'); if (b) b.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) jalan(['status']); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasang); else pasang();
+})();
+</script>
