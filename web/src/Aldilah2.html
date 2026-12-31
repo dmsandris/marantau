@@ -1,0 +1,237 @@
+<script>
+/* =====================================================================
+ * Side quest "Pria di Pojok" bagian kedua (server: 0281-aldilah-dua.sql, api_aldilah2)
+ *   state.aldilah2 = { step 0..3, siap, uji, minta? (gold), absen? (hari game sejak ia pergi), pusaka[]? }; tidak ada = tidak berhak / selesai.
+ *   Lapau Gading: memberi sekali -> ia menghilang (lamanya hanya diketahui server) -> kembali, memberi lagi -> besoknya bertamu ke
+ *   40 tahun lalu (Dok Garuda & Galangan Lembah, enam Pusaka Kapal) -> pulang -> Cik Lili.
+ *   Layar tunggu SENGAJA tidak menyebut sisa waktu. Perkakas & gaya dari Aldilah.html (ALD.alat, .ald-*).
+ *   Harus di-include SESUDAH Aldilah.
+ * ===================================================================== */
+var ALD2 = (function () {
+  if (!window.ALD || !ALD.alat || !window.S5Kartu || typeof wrap_ !== 'function') return {};
+  var A = ALD.alat, KOTA = 'gading_island', rp = A.rp, esc = A.esc, au = A.au;
+  function st() { return (window.state && state.aldilah2) || null; }
+  function kunciTunda() { return 'mt_ald2_tunda:' + A.uname(); }
+  function p_(t) { return '<p>' + t + '</p>'; }
+
+  /* ---------- tokoh ---------- */
+  function aldilah() { return { nama: 'Senyor Aldilah', gelar: 'Pria di meja mahjong', wajah: A.wajah(A.apOf('senyor-aldilah-pojok', 'saudagar', 0, { age: 0.5, hair: 0, hairStyle: 1, facial: 1, eye: 'none', ear: 'none', neck: 'scarf', head: 'none', outfit: 'rompi' })) }; }
+  function lili() {
+    var n = null; try { if (A.cid() === KOTA) n = npc_('lapau'); } catch (e) { }
+    return { nama: 'Cik Lili', gelar: 'Pemilik Rumah Mahjong, Gading', wajah: n ? n.svg || A.wajah(n.ap) : A.wajah(A.apOf('gading_island|lapau', 'lapau', 1)) };
+  }
+  function mandor() { return { nama: 'Mandor Dok Garuda', gelar: 'Dok Garuda, IKN', wajah: A.wajah(A.apOf('mandor-dok-garuda', 'tukang', 0, { age: 0.5, facial: 3 }), ['#8a6a34', '#2e1c0a']) }; }
+  function pandai() { return { nama: 'Pandai Kayu Lembah', gelar: 'Galangan Lembah Seribu Layar', wajah: A.wajah(A.apOf('pandai-kayu-lembah', 'tukang', 1, { age: 0.55 }), ['#6a7a3a', '#22280e']) }; }
+
+  /* ---------- naskah ---------- */
+  var KATA = [
+    ['"Kita bertemu lagi, Kapten. Bagaimana? Apakah sekarang Anda sudah percaya dengan saya?"',
+      '"Saya bilang pasirnya habis? Benar. Pasir yang di bandul. Yang di saku tidak pernah Anda tanyakan."',
+      '"Kebetulan masih ada sedikit. Apakah Anda mau kembali sekali lagi? Kali ini ke galangan. Ada <b>pusaka kapal</b> yang sudah tidak dibuat orang."',
+      '"Tidak perlu tiga kali bayar. Kita sudah seperti keluarga. <b>{n} gold</b>, sekali saja, dan besok kita berangkat."'],
+    ['"Kapten! Saya kenal wajah itu. Itu wajah orang yang menghitung hari."',
+      '"Saya tidak lari. Saya <b>ditahan</b>. Pasir saya disita pabean. Mereka kira itu gula. Ada yang mencicipinya, dan sekarang ia merasa hari ini hari Selasa."',
+      '"Tebusannya <b>{n} gold</b>. Saya tahu kedengarannya seperti apa. Saya sendiri tidak akan percaya."'],
+    ['"Anda datang. Saya sempat khawatir. Biasanya ada satu orang yang tidak datang, dan biasanya orang itu saya."',
+      '"Pasirnya kembali. Kurang sedikit, petugasnya penasaran. Cukup untuk <b>berangkat berdua dan pulang satu</b>. Jangan dipikirkan sekarang."',
+      '"Bawa emas, Kapten. Tukang kapal di sana tidak menerima janji. Sama seperti Cik Lili."']
+  ];
+  var SUDAH = ['"Besok, di kursi ini juga. Saya tidak ke mana-mana, Kapten. Lihat, barang saya saja masih di sini."</p><p><i>Di atas meja hanya ada satu keping mahjong.</i>',
+    '"Besok. Saya tahu, saya tahu. Tapi kali ini saya tinggalkan jaminan."</p><p><i>Ia melepas sebelah sepatunya dan menaruhnya di tengah meja.</i>'];
+  var NANTI = ['"Kapten, kita sudah pernah membahas dua kata itu."', '"Saya tunggu. Kali ini saya yang menunggu. Rasanya memang tidak enak."', '"Tentu. Hari kemarin tidak akan ke mana-mana."'];
+  var KEMBALIKAN = '"Emas Anda sudah menjadi pasir, Kapten. Kalau dihitung, sekarang Anda pemilik sah setengah hari Kamis."';
+  var LIRIK = ['<i>Di meja mahjong, seorang pria berjas marun kalah telak. Ia melihatmu, lalu merapikan kepingnya seolah sedang menang.</i>',
+    '<i>Pria berjas marun itu ada lagi. Jasnya sobek di bahu. Ia berdiri begitu melihatmu, lalu duduk lagi.</i>',
+    '<i>Senyor Aldilah duduk tegak dengan satu sepatu. Bandul di tangannya menyala perak.</i>'];
+  // kursi kosong: satu cerita per hari game sejak ia pergi. Tidak pernah menyebut kapan ia kembali
+  var KOSONG = [
+    ['"Tuan itu? Baru saja keluar. Katanya mau membeli rantai. Tehnya masih hangat, Kapten."'],
+    ['"Ia naik perahu subuh tadi, Kapten. Kopernya dibawa. Dua-duanya."', '"Kapten tidak memberinya uang, kan?"'],
+    ['"Oh, ada titipan untuk Kapten."</p><p><i>Secarik kertas bertuliskan: "Besok." Tanggalnya dua hari yang lalu.</i>'],
+    ['"Ada kapten lain mencarinya juga. Katanya, orang itu bilang cuma sekali bayar."', '<i>Di bawah kursinya ada daftar nama. Namamu paling atas, dilingkari, dengan catatan kecil: "baik hati".</i>'],
+    ['"Utang mahjongnya masih ada di buku saya. Kapten temannya, kan? Mau sekalian dilunasi?"', '"Tidak? Saya cuma bertanya."'],
+    ['"Kursinya mau saya jual, Kapten. Dulu ada orang yang yakin sekali ia pasti kembali. Kasihan orang itu."']
+  ];
+  var GOSIP = {
+    temui: 'Di pulau yang lampionnya tak pernah padam, ada orang asing yang kalah mahjong terus. Bayarnya pakai janji.',
+    hilang: ['Ada pria berjas marun mentraktir satu kedai penuh. Tunai. Katanya baru dapat rezeki dari seorang kapten.',
+      'Dengar-dengar ada kapten memberi emas kepada orang yang sama dua kali. Dua kali! Kasihan, ya.',
+      'Pria berkumis lengkung itu membeli tiga topi sekaligus di pelabuhan sebelah. Buru-buru sekali.'],
+    kembali: 'Orang asing yang kalah mahjong itu sudah duduk lagi di Gading. Jasnya sobek, dan ia menanyakan seorang kapten.',
+    siap: 'Di Gading ada pria bersepatu sebelah. Ia duduk menunggu seseorang sejak subuh.'
+  };
+
+  /* ---------- gosip di lapau lain ---------- */
+  function acak() { var k = A.cid() + '|ald2|' + ((window.state && state.gameDay) || 0), h = 0, i; for (i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return h; }
+  function gosipKini() {
+    var s = st(); if (!s || !A.docked() || A.cid() === KOTA) return '';
+    if (s.step === 0) return acak() % 3 === 0 ? GOSIP.temui : '';
+    if (s.step === 1) return s.siap ? GOSIP.kembali : acak() % 2 === 0 ? GOSIP.hilang[(acak() >>> 3) % 3] : '';
+    return s.step === 2 && s.siap ? GOSIP.siap : '';
+  }
+  var origRumors = window.rumors_;
+  if (typeof origRumors === 'function') window.rumors_ = function () { var out = origRumors.apply(this, arguments) || [], g = gosipKini(); if (g) out.unshift(g); return out; };
+
+  /* ---------- server ---------- */
+  var sedang = false;
+  function pasangState(r) { if (window.state) { if (r.aldilah2) state.aldilah2 = r.aldilah2; else delete state.aldilah2; } }
+  function call(args, ok, gagal) {
+    if (sedang) return; sedang = true;
+    google.script.run.withSuccessHandler(function (r) {
+      sedang = false; r = r || {}; pasangState(r);
+      if (r.newGold != null && typeof patchGold_ === 'function') { try { patchGold_(Number(r.newGold)); if (typeof renderSidebar === 'function') renderSidebar(); } catch (e) { } }
+      try { ok(r); } catch (e) { console.warn('[ALD2]', args[0], e); }
+    }).withFailureHandler(function (e) { sedang = false; gagal((e && e.message) || String(e)); }).api_aldilah2.apply(null, args);
+  }
+
+  /* ---------- lapau Gading ---------- */
+  function dekor() {
+    var s = st(); if (!s || currentPanel !== 'tavern' || A.cid() !== KOTA || !A.docked() || s.step > 2) return;
+    if (document.querySelector('#modalContent .s5k')) return;
+    if (s.siap) { A.kotak(LIRIK[s.step], s.step ? 'Hampiri' : 'Temui pria di meja mahjong', temui); return; }
+    if (s.step === 1) A.kotak('<i>' + (s.absen ? 'Kursi di meja mahjong itu kosong.' + (s.absen > 1 ? ' Lagi.' : '') : 'Kursinya kosong. Mungkin ia hanya sebentar.') + '</i>', 'Tanya Cik Lili', function (w) {
+      w.innerHTML = ''; S5Kartu.lupa('ald2-kosong');
+      S5Kartu.buka({ id: 'ald2-kosong', host: w, tokoh: lili(), halaman: KOSONG[Math.min(s.absen || 0, KOSONG.length - 1)].map(p_), tutup: true, onTutup: dekor });
+    });
+    else A.kotak('<i>Sebelah sepatu berdiri di tengah meja mahjong. Orangnya tidak ada.</i>', '', null, 'Katanya besok. Ia juga bilang begitu waktu itu.');
+  }
+  function kartu(o) { o.tutup = false; o.onTutup = null; S5Kartu.buka(o); }
+  function singkat(id, w, teks) { S5Kartu.lupa(id); S5Kartu.buka({ id: id, host: w, tokoh: aldilah(), halaman: [p_(teks)], tutup: true, onTutup: dekor }); }
+  function temui(w) {
+    var s = st(); if (!s) return; var k = s.step; w.innerHTML = '';
+    var hal = KATA[k].map(function (t) { return p_(t.replace('{n}', rp(s.minta))); }), pil;
+    function gagal(m) { showToast(m, 'error'); dekor(); }
+    if (k < 2) {
+      pil = [{ label: 'Beri ' + rp(s.minta) + ' gold' + (s.uji ? ' (uji GM, tidak dipotong)' : ''), fn: function () {
+        if (!s.uji && A.gold() < s.minta) { singkat('ald2-kurang', w, '"Kantong Anda lebih ringan daripada kepercayaan Anda, Kapten. Di pulau ini ada <b>Bank Giok</b>."'); return; }
+        call(['bayar', k + 1], function () { au('coin'); singkat('ald2-besok-' + k, w, SUDAH[k]); }, gagal);
+      } }];
+      if (k === 1) pil.push({ label: 'Kembalikan emasku', fn: function () { singkat('ald2-kembalikan', w, KEMBALIKAN); } });
+    } else {
+      hal[hal.length - 1] += '<p><i>Di tanganmu ada ' + rp(A.gold()) + ' gold.</i></p>';
+      pil = [{ label: 'Putar waktu', fn: function () { call(['berangkat'], function () { A.tulis(kunciTunda(), 'pergi'); try { closeModal(); } catch (e) { } lanjutkan(); }, gagal); } }];
+    }
+    pil.push({ label: k === 2 ? 'Belum siap' : 'Nanti saja', fn: function () { singkat('ald2-nanti', w, NANTI[k]); } });
+    kartu({ id: 'ald2-' + k, host: w, tokoh: aldilah(), halaman: hal, pilihan: pil });
+  }
+
+  /* ---------- sinematik ---------- */
+  var ADEGAN = {
+    pergi: ['ald2_pergi', ['Keping mahjong <b>berdiri satu per satu</b>, melawan jatuhnya sendiri. Pasir perak naik dari bandul.', 'Empat puluh tahun ke belakang. Di bawah lampu minyak, kapal-kapal di galangan ini <b>belum tahu akan karam</b>.']],
+    pusaka: ['ald2_pusaka', ['Derek menurunkan <b>{p}</b> ke geladakmu. Hari ini barang itu baru. Di zamanmu, umurnya empat puluh tahun.']],
+    pulang: ['ald2_pulang', ['Di ujung dermaga, Senyor Aldilah melambaikan topi. Ia <b>tidak naik ke kapal</b>.', 'Gading Island, hari ini. Lampion menyala seperti biasa. Satu kursi <b>kosong</b>.']]
+  };
+  function cine(nama, cb) {
+    A.putar(ADEGAN[nama][0], ADEGAN[nama][1], nama === 'pusaka' ? 'coin' : 'bell', function () { if (A.baca(kunciTunda()) === nama) A.tulis(kunciTunda(), ''); cb(); });
+  }
+  function cinePusaka(it) { window.ALD2CS = it.id; A.putar(ADEGAN.pusaka[0], [ADEGAN.pusaka[1][0].replace('{p}', esc(it.name))], 'coin', function () { }); }
+
+  /* ---------- bertamu: galangan 40 tahun lalu ---------- */
+  var T = null, IKON = { layar_garuda: 'wind', meriam_naga: 'cannon', kemudi_ikn: 'compass', lunas_ulin: 'log' };
+  var TEMPAT = { dok_garuda: { kota: 'ikn__lampau', tipe: 'FallenCapital', frac: 0.70, nama: 'Dok Garuda, IKN', tab: 'Dok Garuda', siapa: mandor,
+      ada: '"Kapal dari mana ini? Tiangnya seperti belum pernah digambar orang. Silakan lihat-lihat, Kapten."', habis: '"Semua buatan kami sudah ada di kapal Anda, Kapten. Aneh. Saya baru selesai mengecatnya pagi tadi."' },
+    lembah: { kota: 'sudyrman_lembah', tipe: 'PsLembah', frac: 0.70, nama: 'Galangan Lembah Seribu Layar', tab: 'Lembah Seribu Layar', siapa: pandai,
+      ada: '"Kayu di lembah ini memilih kapalnya sendiri. Coba sentuh. Kalau hangat, ia mau ikut."', habis: '"Semuanya sudah ikut Anda. Jaga baik-baik. Saya ingin mereka sampai tua."' } };
+  function daftar(src) { return (st().pusaka || []).filter(function (x) { return x.src === src; }); }
+  function sisa() { return (st().pusaka || []).filter(function (x) { return !x.owned; }).length; }
+  function tamu() {
+    if (T || !st() || st().step !== 3) return;
+    var ov = document.createElement('div'); ov.className = 'qt-cine ald-tamu'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '40 tahun lalu');
+    ov.innerHTML = '<canvas aria-hidden="true"></canvas><div class="ald-atas"><div class="judul">40 Tahun Lalu<small></small></div><button type="button">Pulang</button></div><div class="ald-lembar"></div>';
+    document.body.appendChild(ov); T = { ov: ov, sc: null, tab: 'dok_garuda', kabar: null, pulang: false };
+    try { if (window.MTScene) { T.sc = MTScene.create(ov.querySelector('canvas')); arah(); T.sc.start(); } } catch (e) { console.warn('[ALD2] latar', e); }
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(8); } catch (e) { }
+    T.ukur = function () { try { if (T && T.sc) T.sc.layout(); } catch (e) { } }; window.addEventListener('resize', T.ukur);
+    ov.querySelector('.ald-atas button').onclick = function () { T.pulang = !T.pulang; T.kabar = null; lembar(); };
+    requestAnimationFrame(function () { ov.classList.add('show'); }); lembar();
+  }
+  function arah() { var q = TEMPAT[T.tab], v = null; try { v = shipVisual_(); } catch (e) { } if (T.sc) T.sc.configure({ mode: 'port', cityId: q.kota, cityType: q.tipe, fixedFrac: q.frac, weather: null, ship: v }); }
+  function tutupTamu() {
+    if (!T) return; var t = T; T = null; window.removeEventListener('resize', t.ukur); t.ov.classList.add('out');
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(1); } catch (e) { }
+    setTimeout(function () { try { if (t.sc) t.sc.stop(); } catch (e) { } t.ov.remove(); }, 450);
+  }
+  function kabar(teks, baik) { if (T) { T.kabar = [teks, baik]; lembar(); } }
+  function lembar() {
+    var s = st(); if (!T || !s) return; var L = T.ov.querySelector('.ald-lembar'), q = TEMPAT[T.tab], h;
+    T.ov.querySelector('.judul small').textContent = q.nama; T.ov.querySelector('.ald-atas button').textContent = T.pulang ? 'Belum' : 'Pulang';
+    h = (s.uji ? '<div class="ald-uji">Uji GM: gold dan Pusaka tidak berubah.</div>' : '') + '<div class="ald-kabar' + (T.kabar && T.kabar[1] ? ' baik' : '') + '" role="status"' + (T.kabar ? '' : ' hidden') + '>' + (T.kabar ? esc(T.kabar[0]) : '') + '</div>';
+    if (T.pulang) {
+      var n = sisa();
+      h += A.kartuDiam(aldilah(), '"Pulanglah duluan, Kapten. Saya menyusul besok."') + '<div class="s5k"><div class="s5k-bd">' + p_((n ? '<b>' + n + ' pusaka belum kaubeli.</b> ' : 'Semua pusaka sudah kaumiliki. ') + 'Kau tak akan bisa kembali lagi. Pulang sekarang?') + '</div><div class="s5k-ft"><button type="button" data-a="belum">Belum</button><button type="button" class="utama" data-a="pulang">Pulang</button></div></div>';
+    } else {
+      h += '<div class="ald-tab" role="tablist">' + Object.keys(TEMPAT).map(function (k) { return '<button type="button" role="tab" data-t="' + k + '" aria-selected="' + (T.tab === k) + '">' + TEMPAT[k].tab + '</button>'; }).join('') + '</div>' +
+        A.kartuDiam(q.siapa(), daftar(T.tab).some(function (x) { return !x.owned; }) ? q.ada : q.habis) +
+        '<div class="ald-emas">Emas di tangan: <b>' + rp(A.gold()) + ' gold</b>. Pusaka dipasang di panel <b>Kapal</b> (3 slot).</div><div class="psl-list">' + daftar(T.tab).map(function (x) {
+          var bisa = s.uji || A.gold() >= x.price;
+          return '<div class="psl-it' + (x.owned ? ' own' : '') + '"><div class="ico">' + ic(IKON[x.id] || 'shield') + '</div><div><div class="n">' + esc(x.name) + '</div><div class="d">' + esc(x.desc) + '</div><div class="pr">' + rp(x.price) + ' gold (emas ditimbang)</div></div>' +
+            (x.owned ? '<span class="muted small">Dimiliki</span>' : '<button type="button" class="btn ' + (bisa ? 'btn-gold' : 'btn-ghost-ink') + '" data-b="' + esc(x.id) + '"' + (bisa ? '' : ' disabled') + '>Beli</button>') + '</div>';
+        }).join('') + '</div>';
+    }
+    L.innerHTML = h; L.scrollTop = 0; L.onclick = klik;
+  }
+  function klik(e) {
+    var b = e.target.closest && e.target.closest('button'); if (!b || b.disabled || !T || sedang) return;
+    var t = b.getAttribute('data-t'), id = b.getAttribute('data-b'), a = b.getAttribute('data-a');
+    if (t) { if (t !== T.tab) { T.tab = t; T.kabar = null; au('page'); try { arah(); } catch (x) { } lembar(); } return; }
+    if (id) {
+      b.disabled = true;
+      call(['pusaka', id], function () {
+        var it = (st().pusaka || []).filter(function (x) { return x.id === id; })[0] || { id: id, name: 'Pusaka' };
+        au('coin'); kabar(it.name + ' sekarang milikmu. Pasang di panel Kapal sesudah pulang.', true);
+        if (T && !T.derek) { T.derek = true; cinePusaka(it); }      // sekali per kunjungan: pembelian berikutnya cukup kabar
+      }, function (m) { kabar(m); });
+      return;
+    }
+    if (a === 'belum') { T.pulang = false; lembar(); }
+    else if (a === 'pulang') { b.disabled = true; call(['pulang'], function () { A.tulis(kunciTunda(), 'pulang'); lanjutkan(); }, function (m) { kabar(m); }); }
+  }
+  function penutup() {
+    tutupTamu();
+    var h; try { currentPanel = null; setModal_(panelHeader_('cup', 'Rumah Mahjong', 'Gading Island')); var box = document.getElementById('modalBox'); if (box) { box.classList.remove('size-wide'); box.classList.add('size-mid'); box.scrollTop = 0; } document.getElementById('modalOverlay').classList.add('open'); h = A.host(); } catch (e) { A.segar(); return; }
+    S5Kartu.lupa('ald2-tamat');
+    S5Kartu.buka({ id: 'ald2-tamat', host: h, tokoh: lili(), halaman: [p_('<i>Sebelah sepatu itu masih di tengah meja. Cik Lili membaliknya. Yang jatuh bukan pasir, melainkan emas, pas sebanyak utang mahjong seseorang.</i>'), p_('"Tuan yang selalu kalah itu? Semua utangnya lunas, Kapten. Katanya, kali ini <b>ia yang pulang</b>."')], tutup: true,
+      onTutup: function () { try { closeModal(); } catch (e) { } A.segar(); } });
+  }
+
+  /* ---------- otomatis: melanjutkan yang terputus ---------- */
+  function lanjutkan() {
+    if (A.main()) return; var tunda = A.baca(kunciTunda()), s = st();
+    if (tunda === 'pulang' && !s) { cine('pulang', penutup); tutupTamu(); return; }
+    if (!s || s.step !== 3) { if (T) tutupTamu(); return; }
+    if (tunda === 'pergi') { cine('pergi', tamu); return; }
+    tamu();
+  }
+  function cek() { if (!window.state || !A.docked() || (T && st())) return; if (!T && (sedang || A.sibuk())) return; if (st() || A.baca(kunciTunda()) === 'pulang') lanjutkan(); }
+  wrap_('setModal_', function () { try { dekor(); } catch (e) { console.warn('[ALD2]', e); } });
+  wrap_('applyFreshState_', function () { setTimeout(function () { try { cek(); } catch (e) { console.warn('[ALD2]', e); } }, 400); });
+  wrap_('closeModal', function () { setTimeout(function () { try { cek(); } catch (e) { } }, 800); });
+
+  /* ---------- Panel GM ---------- */
+  function pasangGm() {
+    var sblm = document.getElementById('aldGm'); if (!sblm || document.getElementById('aldGm2')) return;
+    var sec = document.createElement('div'); sec.id = 'aldGm2'; sec.setAttribute('data-k', 'aldilah2');
+    sec.innerHTML = '<h4>Senyor Aldilah di Gading<span class="mtp-sum" id="ald2Sum"></span></h4><div class="gmj-note" id="ald2Ket"></div><div class="mtp-acts"><button type="button" class="alt" data-a="gm_hari">Lewati tunggu</button><button type="button" class="alt" data-a="gm_reset">Ulangi dari awal</button><button type="button" class="red" data-a="gm_buka"></button></div><div class="mtp-msg" id="ald2Msg" aria-live="polite"></div>';
+    sblm.parentNode.insertBefore(sec, sblm.nextSibling);
+    var buka = false;
+    function jalan(args, pesan) {
+      google.script.run.withSuccessHandler(function (r) {
+        buka = !!r.buka; pasangState(r);
+        document.getElementById('ald2Sum').textContent = buka ? 'Terbuka' : 'Tertutup';
+        document.getElementById('ald2Ket').textContent = 'Lapau Gading Island. Akun GM selalu mode uji: gold dan Pusaka tidak berubah. Langkahmu: ' + (r.aldilah2 ? r.aldilah2.step + ' dari 3' : 'selesai') + '. Kapten lain: ' + r.jalan + ' berjalan (' + r.hilang + ' sedang menunggu ia kembali), ' + r.tamat + ' selesai.';
+        sec.querySelector('[data-a=gm_buka]').textContent = buka ? 'Tutup untuk kapten baru' : 'Buka untuk semua'; document.getElementById('ald2Msg').textContent = pesan || '';
+      }).withFailureHandler(function (e) { document.getElementById('ald2Msg').textContent = (e && e.message) || String(e); }).api_aldilah2.apply(null, args);
+    }
+    sec.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button'), a = b && b.getAttribute('data-a'); if (!a) return;
+      if (a === 'gm_buka') { if (!buka && !confirm('Munculkan Senyor Aldilah di Gading untuk SEMUA kapten yang selesai di Sowtour?')) return; jalan(['gm_buka', buka ? '0' : '1'], buka ? 'Ditutup. Kapten yang sudah memberi tetap bisa melanjutkan.' : 'Terbuka untuk semua.'); return; }
+      if (a === 'gm_reset') A.tulis(kunciTunda(), '');
+      jalan([a], a === 'gm_reset' ? 'Diulang. Temui dia di lapau Gading Island.' : 'Tunggu dilewati.');
+    });
+    var btn = document.getElementById('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) jalan(['gm_status']); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangGm); else pasangGm();
+
+  return { cek: cek, gosip: GOSIP, _: { KATA: KATA, SUDAH: SUDAH, NANTI: NANTI, KOSONG: KOSONG, KEMBALIKAN: KEMBALIKAN, LIRIK: LIRIK, ADEGAN: ADEGAN, TEMPAT: TEMPAT, cine: cine, cinePusaka: cinePusaka, tamu: tamu } };
+})();
+</script>
