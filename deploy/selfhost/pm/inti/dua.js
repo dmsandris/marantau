@@ -151,7 +151,7 @@
   });
 
   /* ---------- Balas Pantun: isi pantun ada di klien (bank PANTUN), server hanya memegang urutan dan letak jawabannya ---------- */
-  I.PANTUN_N = 20;
+  I.PANTUN_N = 14;
   I.daftar('pantun', {
     n: 'Balas Pantun', j: 'waktu', teks: function (s, w) { return s + ' benar · ' + I.jam(w); },
     buat: function (r) { var u = [], i; for (i = 0; i < I.PANTUN_N; i++) u.push(i); return { ronde: r.kocok(u).slice(0, 10).map(function (n) { return { n: n, letak: r.kocok(['ok', 'bad', 'miss']), a: r.i(0, 999) }; }) }; },
@@ -265,7 +265,7 @@
         for (var i = 0; i < a.length; i++) { if (!Array.isArray(a[i]) || !I.bulat(a[i][0], tl, 60000) || !I.bulat(a[i][1], 0, 2)) return { tolak: 'catatan rusak' }; tl = a[i][0]; }
         var cocok = function (g) { var pk = {}, d = []; N.forEach(function (q) { var b = -1, bd = 161; a.forEach(function (x, j) { if (pk[j] || x[1] !== q.d) return; var v = Math.abs(x[0] - g - q.t); if (v < bd) { bd = v; b = j; } }); if (b >= 0) { pk[b] = 1; d.push(a[b][0] - g - q.t); } }); return d; };
         var D = cocok(I.jepit(I.tengah(cocok(0)), -100, 100)); D.forEach(function (v) { p += 100 - Math.floor(Math.abs(v) * 100 / 160); }); p -= Math.max(0, a.length - D.length) * 25;
-        n += N.length; lama += N[N.length - 1].t; beda = beda.concat(D);
+        n += N.length; lama += N[N.length - 1].t + 3500; beda = beda.concat(D);
       }
       return { s: Math.max(0, Math.floor(p * 10 / n)), w: Math.round(I.sebar(beda) * 10), lama: lama, robot: beda.length > 45 && I.sebar(beda) < 4 };
     }

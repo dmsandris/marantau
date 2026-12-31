@@ -254,7 +254,7 @@ var MTGames3 = (function () {
       '<div class="tsg-msg">' + cfg.intro + '</div><ul class="tsg-list"></ul>';
     var stage = S.body.querySelector('.tsg-stage'), svg = stage.querySelector('svg'), cv = stage.querySelector('canvas'), ctx = cv.getContext('2d');
     var msg = S.body.querySelector('.tsg-msg'), list = S.body.querySelector('.tsg-list'), nEl = S.body.querySelector('.jj-n'), batEl = S.body.querySelector('.tsg-bat i');
-    var found = {}, nFound = 0, lx = 500, ly = 300, lastFind = Date.now(), hint = null, bat = 100, outUntil = 0, outs = 0, misses = 0, seenDecoy = {}, phase = 'search', t0 = Date.now();
+    var found = {}, nFound = 0, lx = 500, ly = 300, lastFind = Date.now(), hint = null, bat = 100, outUntil = 0, outs = 0, misses = 0, seenDecoy = {}, phase = 'search', t0 = Date.now(), ketukan = [];
     list.innerHTML = cfg.clues.map(function (c, i) { return '<li data-i="' + i + '"><span class="ck">?</span><span>Jejak ' + (i + 1) + '</span></li>'; }).join('');
     var slots = [];
     function size() { var r = stage.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0); draw(); }
@@ -311,6 +311,7 @@ var MTGames3 = (function () {
       lx = p.x; ly = p.y;
       // Di layar sentuh, ketukan jauh dari lingkar senter hanya memindahkan senter (tanpa memeriksa).
       if (touch && moved > radius() * 0.9) { drain(1); draw(); return; }
+      if (opts.pulau) ketukan.push([Math.round(Math.max(0, Math.min(1000, p.x))), Math.round(Math.max(0, Math.min(600, p.y)))]);   // BroomBack Island
       var tol = touch ? 10 : 4, best = null, bd = 1e9;
       cfg.clues.forEach(function (c) { if (found[c.id]) return; var d = Math.hypot(c.x - p.x, c.y - p.y); if (d < c.r + tol && d < bd) { bd = d; best = c; } });
       if (best) {
@@ -319,6 +320,7 @@ var MTGames3 = (function () {
         var li = list.querySelector('[data-i="' + idx + '"]'); li.classList.add('got'); li.querySelector('.ck').textContent = '✓';
         li.querySelector('span:last-child').innerHTML = '<b>' + esc(best.t) + '.</b> ' + best.th;
         msg.className = 'tsg-msg good'; msg.innerHTML = best.th;
+        if (nFound >= N && opts.pulau) { phase = 'usai'; au('success'); S.close(false, { log: { ketuk: ketukan } }); return; }
         if (nFound >= N) startDeduce();
       } else {
         var dec = null;
@@ -463,8 +465,9 @@ var MTGames3 = (function () {
       { clue: 'Ronde 2 &middot; Sarung tangan bernoda cat perunggu', hint: 'Noda anggur itu merah; noda tinta itu biru. Cat perunggu warnanya seperti sayap Garuda.' },
       { clue: 'Ronde 3 &middot; Tamu yang tidak membungkuk saat lagu kebesaran', hint: 'Dengarkan lagu kebesaran. Semua membungkuk&hellip; hampir semua.' }
     ];
-    var round = 0, miss = 0;
+    var round = 0, miss = 0, pilihan = [], kunci = false;
     function guests(rd) {
+      if (opts.pulau) return opts.guests(rd);
       if (opts.guests) return shuffle(opts.guests(rd, GOWNS.slice()));
       if (opts.art === 'pasar') return shuffle(pasarGuests(rd));
       var gs = GOWNS.map(function (c, i) { return { id: i, gown: c, mask: 'porc', glove: null, target: i === 0 }; });
@@ -481,12 +484,15 @@ var MTGames3 = (function () {
           var late = round === BOW && g.id === 4;
           return '<button class="tsg-guest' + (round === BOW && g.target ? ' proud' : '') + (late ? ' late' : '') + '" type="button" data-id="' + g.id + '" aria-label="' + (opts.art === 'pasar' ? 'Pengunjung pasar' : 'Tamu bertopeng') + '">' + (opts.art === 'pasar' ? pasarSvg(g) : guestSvg(g, round)) + '</button>';
         }).join('') + '</div></div><div class="tsg-msg">' + (round === BOW ? (opts.bowMsg || 'Gamelan istana berhenti. Pengeras suara corong berderak: <b>"Lagu kebesaran!"</b>') : (opts.tapMsg || 'Ketuk tamu yang cocok dengan petunjuk.')) + '</div>';
-      var ball = S.body.querySelector('.tsg-ball'), msg = S.body.querySelector('.tsg-msg');
+      kunci = false; var ball = S.body.querySelector('.tsg-ball'), msg = S.body.querySelector('.tsg-msg');
       if (round === BOW) S.timers.push(setTimeout(function () { ball.classList.add('bow'); au('page'); }, REDUCE ? 200 : 1500));
       ball.querySelectorAll('.tsg-guest').forEach(function (b) {
         b.onclick = function () {
           if (round === BOW && !ball.classList.contains('bow')) { msg.innerHTML = opts.bowWait || 'Tunggu lagu kebesarannya dimulai, Kapten.'; return; }
           var id = +b.getAttribute('data-id');
+          if (opts.pulau) {   // BroomBack Island: semua tunjukan dicatat
+            if (kunci) return; pilihan.push(id); if (id !== 0) miss = -1; else { kunci = true; if (round + 1 >= ROUNDS.length) { au('success'); S.close(false, { log: { pilih: pilihan } }); return; } }
+          }
           if (id === 0) {
             b.classList.add('yes'); au('coin');
             msg.className = 'tsg-msg good';
@@ -501,7 +507,7 @@ var MTGames3 = (function () {
                   '<div class="tsg-msg good">' + (opts.finalText || 'Ketiga petunjuk menunjuk satu orang: pria tinggi bertopeng <b>Garuda perunggu</b>. Ia tidak lari. Ia malah menoleh, dan mengangkat gelasnya ke arahmu.') + '</div>';
                 finishBtn(S, opts.finalBtn || 'Hampiri dia', { win: true, kind: 'pesta' });
               }
-            }, 1100));
+            }, opts.pulau ? 600 : 1100));
           } else {
             miss++; au('error'); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
             msg.className = 'tsg-msg bad';
@@ -543,7 +549,7 @@ var MTGames3 = (function () {
     return s + '</svg>';
   }
   function playJarum(opts, cb) {
-    var S = shell('Gading Island &middot; Kedai Stumpy', 'Kunci Dua Jarum');
+    var S = shell(opts.kicker || 'Gading Island &middot; Kedai Stumpy', opts.title || 'Kunci Dua Jarum'), PL2 = opts.pulau, putaran = [], kunci = false;
     S.cb = cb;
     var GOAL = [3, 3, 9], stage = 0, a = [0, 0, 0], asked = false, phase = 'rings', still = false, tries = 0;
     var STAGES = [
@@ -559,8 +565,9 @@ var MTGames3 = (function () {
     }
     function solved() { var st = STAGES[stage]; return a[0] === GOAL[0] && a[1] === GOAL[1] && (st.rings.indexOf(2) < 0 || a[2] === GOAL[2]); }
     function setup() {
-      a = GOAL.slice(); asked = false;
+      a = GOAL.slice(); asked = false; kunci = false;
       var st = STAGES[stage];
+      if (PL2) { a = PL2.P.tahap[stage].slice(); render(''); return; }   // BroomBack Island: acakan dari soal server, tanpa geser sendiri dan tanpa palu
       for (var k = 0; k < st.scramble; k++) { var i = st.rings[Math.floor(Math.random() * st.rings.length)]; turn(i, Math.random() < 0.5 ? 1 : -1); }
       if (solved()) turn(st.rings[0], 2);
       if (st.rings.indexOf(2) < 0) a[2] = 0;
@@ -582,11 +589,13 @@ var MTGames3 = (function () {
       st.rings.forEach(function (i) { ctrl += '<button class="btn" data-r="' + i + '" data-d="-1" aria-label="Putar cincin ' + ['emas', 'perak', 'merah'][i] + ' ke kiri">&#9664;</button><span style="color:' + ['#e8c35a', '#cfd6de', '#ff8a7a'][i] + '">Cincin ' + ['emas', 'perak', 'merah'][i] + '</span><button class="btn" data-r="' + i + '" data-d="1" aria-label="Putar cincin ' + ['emas', 'perak', 'merah'][i] + ' ke kanan">&#9654;</button>'; });
       S.body.innerHTML = '<div class="tsg-row" style="justify-content:space-between;align-items:center"><span class="tsg-clue">Tahap ' + (stage + 1) + ' dari 3</span><span class="tsg-pips">' + pips + '</span></div>' +
         '<div class="tsg-stage"><div class="tsg-lock">' + compassSvg(a, st.rings.length - 2, false, false) + '</div></div>' +
-        '<div class="tsg-msg ' + (cls || '') + '">' + (m || st.note) + '</div><div class="tsg-ctrl">' + ctrl + '</div>' +
-        '<div class="tsg-row"><button class="btn btn-ghost-ink" data-ask="1"' + (asked ? ' disabled' : '') + ' style="color:#f4e7c8;border-color:rgba(232,200,120,.45)">Tanya felyx</button><button class="btn btn-ghost-ink" data-reset="1" style="color:#f4e7c8;border-color:rgba(232,200,120,.45)">Setel ulang</button></div>';
+        '<div class="tsg-msg ' + (cls || '') + '">' + (m || (PL2 && stage === 2 ? STAGES[1].note.replace('Tahap 2', 'Tahap 3').replace('Cincin merah terbuka. ', '') : st.note)) + (PL2 ? ' Putaran <b>' + putaran.length + '</b>.' : '') + '</div><div class="tsg-ctrl">' + ctrl + '</div>' +
+        (PL2 ? '' : '<div class="tsg-row"><button class="btn btn-ghost-ink" data-ask="1"' + (asked ? ' disabled' : '') + ' style="color:#f4e7c8;border-color:rgba(232,200,120,.45)">Tanya felyx</button><button class="btn btn-ghost-ink" data-reset="1" style="color:#f4e7c8;border-color:rgba(232,200,120,.45)">Setel ulang</button></div>');
       S.body.querySelectorAll('[data-r]').forEach(function (b) {
         b.onclick = function () {
+          if (PL2) { if (kunci) return; putaran.push([+b.getAttribute('data-r'), +b.getAttribute('data-d')]); }
           turn(+b.getAttribute('data-r'), +b.getAttribute('data-d')); au('page');
+          if (PL2 && solved()) { kunci = true; au('coin', { n: 2 }); if (stage === 2) { au('success'); S.close(false, { log: { putar: putaran } }); return; } stage++; b.closest('.tsg-body').querySelector('.tsg-msg').innerHTML = '<b>Klik.</b> Roda gigi mengunci.'; S.timers.push(setTimeout(setup, 600)); return; }
           if (solved()) { au('coin', { n: 2 }); if (stage < 2) { stage++; render('<b>Klik.</b> Roda gigi mengunci. ' + STAGES[stage].note, 'good'); setTimeout(setup, 900); return; } hammer(); return; }
           render('');
         };
@@ -596,7 +605,7 @@ var MTGames3 = (function () {
     }
     // tahap 3: si merah bergeser sendiri
     S.timers.push(setInterval(function () {
-      if (phase !== 'rings' || stage !== 2) return;
+      if (PL2 || phase !== 'rings' || stage !== 2) return;
       if (a[0] === GOAL[0] && a[1] === GOAL[1] && a[2] === GOAL[2]) return;
       turn(2, Math.random() < 0.5 ? 1 : -1); // lewat roda gigi (perak ikut terseret) - teka-teki tetap bisa diselesaikan
       var lock = S.body.querySelector('.tsg-lock'); if (lock) lock.innerHTML = compassSvg(a, 1, false, false);
@@ -650,7 +659,7 @@ var MTGames3 = (function () {
     var S = shell(opts.kicker || 'Otoland &middot; puncak kincir tua', opts.title || 'Sandi Pelikan');
     glyphOver = typeof opts.glyph === 'function' ? opts.glyph : null;
     S.cb = function (res) { glyphOver = null; if (cb) cb(res); };
-    var PANELS = opts.panels || ['UNTUK G', 'PESTA BULAN MATI', 'RAJAMU AKAN PULANG'], known = {}, pi = 0, sel = null;
+    var PANELS = opts.panels || ['UNTUK G', 'PESTA BULAN MATI', 'RAJAMU AKAN PULANG'], known = {}, pi = 0, sel = null, tebakan = [];
     (opts.known || 'ANU').split('').forEach(function (c) { known[c] = 1; });
     function solved(t) { for (var i = 0; i < t.length; i++) if (t[i] !== ' ' && !known[t[i]]) return false; return true; }
     function render() {
@@ -671,7 +680,7 @@ var MTGames3 = (function () {
       S.body.querySelectorAll('.tsg-cell:not(.known)').forEach(function (b) { b.onclick = function () { sel = b.getAttribute('data-c'); au('page'); render(); }; });
       S.body.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
-          if (!sel) return;
+          if (!sel) return; tebakan.push(sel + b.getAttribute('data-k'));
           if (b.getAttribute('data-k') === sel) {
             known[sel] = 1; sel = null; au('coin');
             if (solved(PANELS[pi])) { pi++; if (pi >= PANELS.length) return done(); }
@@ -683,6 +692,7 @@ var MTGames3 = (function () {
     }
     function done() {
       au('success');
+      if (opts.pulau) { S.close(false, { log: { tebak: tebakan } }); return; }
       S.body.innerHTML = '<div class="tsg-stage"><div class="tsg-ciph"><div class="ln" style="flex-direction:column;gap:6px;font-family:Georgia,serif;font-size:1.1em;text-align:center">' + (opts.reveal || '') + '</div></div></div>';
       finishBtn(S, 'Lipat suratnya', { win: true, kind: 'sandi' });
     }
