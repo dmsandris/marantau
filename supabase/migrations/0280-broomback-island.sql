@@ -12,17 +12,21 @@
 --   paradiso_tick ditulis ulang: laju pemulihan per kota (pulau 1 detik, lainnya tetap 5 detik). Aman diulang.
 -- =====================================================================
 insert into game.config(key, value) values
-  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-05T21:00:00+07:00'), ('PmCair', '2027-01-05T21:30:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00'),
+  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-04T12:00:00+07:00'), ('PmCair', '2027-01-04T12:59:00+07:00'), ('PmAkhir', '2027-01-04T12:59:00+07:00'),
   ('PmDibayar', '0'), ('PmPerJam', '60'), ('PmHpDetik', '1'), ('PmAkunSebelum', '2026-12-31T00:00:00+07:00')
 on conflict (key) do nothing;
+-- jadwal dimajukan pemilik (31 Des 2026): papan ditutup 4 Jan 12.00, pulau hilang sekaligus hadiah dibayar 12.59. Hanya mengganti nilai bawaan yang lama.
+update game.config c set value = x.baru
+  from (values ('PmTutup', '2027-01-05T21:00:00+07:00', '2027-01-04T12:00:00+07:00'), ('PmCair', '2027-01-05T21:30:00+07:00', '2027-01-04T12:59:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00', '2027-01-04T12:59:00+07:00')) x(key, lama, baru)
+ where c.key = x.key and c.value = x.lama;
 
--- permainan dan hadiah juara 1-3 (keputusan pemilik, Hadiah-BroomBack-Island.xlsx)
+-- permainan dan hadiah juara 1-3 (keputusan pemilik, Hadiah-BroomBack-Island.xlsx; lima di antaranya direvisi 31 Des 2026)
 create table if not exists game.pm_game (
   kode text primary key, urut int not null, nama text not null, jenis text not null, h1 int not null, h2 int not null, h3 int not null
 );
 alter table game.pm_game enable row level security;
 insert into game.pm_game(kode, urut, nama, jenis, h1, h2, h3)
-select k, o, n, j, case t when 'B' then 800 when 'S' then 500 else 300 end, case t when 'B' then 500 when 'S' then 300 else 200 end, case t when 'B' then 300 when 'S' then 200 else 100 end
+select k, o, n, j, coalesce(y.a, case t when 'B' then 800 when 'S' then 500 else 300 end), coalesce(y.b, case t when 'B' then 500 when 'S' then 300 else 200 end), coalesce(y.c, case t when 'B' then 300 when 'S' then 200 else 100 end)
   from (values
   ('ombak', 1, 'Susur Ombak', 'aksi', 'B'), ('tombak', 2, 'Tombak Laut', 'aksi', 'S'), ('lempar', 3, 'Lempar Tombak', 'aksi', 'S'), ('dapur', 4, 'Dapur Ramai', 'aksi', 'S'),
   ('batu', 5, 'Timbang Batu', 'waktu', 'S'), ('tali', 6, 'Jalin Tali', 'waktu', 'S'), ('tupai', 7, 'Bisik Tupai', 'aksi', 'S'), ('dengar', 8, 'Dengar Tanah', 'aksi', 'S'),
@@ -32,6 +36,7 @@ select k, o, n, j, case t when 'B' then 800 when 'S' then 500 else 300 end, case
   ('gasing', 21, 'Adu Gasing', 'aksi', 'B'), ('angin', 22, 'Jaring Angin', 'aksi', 'S'), ('genderang', 23, 'Tari Genderang', 'aksi', 'S'), ('jejak', 24, 'Olah Jejak', 'waktu', 'R'),
   ('pesta', 25, 'Mata Pesta', 'waktu', 'R'), ('jarum', 26, 'Kunci Dua Jarum', 'waktu', 'S'), ('sandi', 27, 'Sandi Pelikan', 'waktu', 'R'), ('selam', 28, 'Selam Mutiara', 'aksi', 'B'),
   ('sembunyi', 29, 'Menyelinap', 'aksi', 'S'), ('buntuti', 30, 'Buntuti di Keramaian', 'aksi', 'R')) x(k, o, n, j, t)
+  left join (values ('syahbandar', 500, 300, 200), ('jarum', 800, 500, 300), ('sandi', 1000, 800, 500), ('genderang', 1500, 1200, 900), ('dengar', 1000, 800, 500)) y(kode, a, b, c) on y.kode = x.k
 on conflict (kode) do update set urut = excluded.urut, nama = excluded.nama, jenis = excluded.jenis, h1 = excluded.h1, h2 = excluded.h2, h3 = excluded.h3;
 
 -- batas "cepat sekali" (ms): hanya tanda untuk GM di daftar periksa, tidak menolak apa pun

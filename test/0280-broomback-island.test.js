@@ -108,7 +108,9 @@ const { main, I } = require('../tools/pulau-bot');
   // 7. papan: terbaik disimpan, urut benar
   await H.sql(`insert into game.pm_terbaik(player_id, kode, s, w, at) values ($1,'ombak',500,1,now()), ($2,'ombak',500,1,now() - interval '1 minute'), ($3,'ombak',900,1,now()), ($4,'ombak',10,1,now())`, [a.id, b.id, c.id, d.id]);
   r = await d.call('api_pulau', ['papan', 'ombak']); assert.deepStrictEqual(r.papan.map(x => x.n), ['Kapten cici', 'Kapten budi', 'Kapten ani', 'Kapten dodi']); assert.deepStrictEqual(r.h, [800, 500, 300]); assert(r.papan[3].aku && !/player/i.test(JSON.stringify(r)));
-  assert.strictEqual((await satu('select sum(h1 + h2 + h3)::int n from game.pm_game')).n, 30600);
+  assert.strictEqual((await satu('select sum(h1 + h2 + h3)::int n from game.pm_game')).n, 37200);
+  assert.deepStrictEqual((await H.sql(`select kode, h1, h2, h3 from game.pm_game where kode in ('syahbandar','jarum','sandi','genderang','dengar') order by urut`)).map(x => [x.kode, x.h1, x.h2, x.h3]),
+    [['dengar', 1000, 800, 500], ['syahbandar', 500, 300, 200], ['genderang', 1500, 1200, 900], ['jarum', 800, 500, 300], ['sandi', 1000, 800, 500]]);
 
   // 7b. Hall of Fame: jumlah juara 1-3 dari semua papan, lalu emas; juara keempat tidak dihitung
   await H.expectError(() => H.sql(`select game.pm_sohor('x')`), /uuid/);
@@ -122,7 +124,8 @@ const { main, I } = require('../tools/pulau-bot');
   const keping = async u => Number((await satu(`select coalesce(sum(delta), 0) n from game.keping_log where player_id = $1 and sumber = 'pulau'`, [u.id])).n);
   await cfg('PmTutup', jam(-60e3)); await H.expectError(() => a.call('api_pulau', ['mulai', 'kas']), /ditutup/);
   await cfg('PmTutup', jam(-5 * 60e3)); await H.sql('select game.pm_rawat()'); assert.strictEqual(await keping(c), 0, 'belum jam bayar');
-  await cfg('PmCair', jam(-60e3)); await H.sql(`update game.pm_main set status = 'menunggu', ambil = now() where id = $1`, [m.id]);
+  await cfg('PmCair', jam(-60e3)); await cfg('PmAkhir', jam(-60e3));   // hadiah dibayar pada saat pulau hilang
+  await H.sql(`update game.pm_main set status = 'menunggu', ambil = now() where id = $1`, [m.id]);
   await H.sql('select game.pm_rawat()'); assert.strictEqual(await keping(c), 0, 'menunggu antrean dulu');
   await H.sql(`update game.pm_main set status = 'sah' where id = $1`, [m.id]);
   await H.sql('select game.pm_rawat()'); await H.expectError(() => gm.call('api_gmPulau', ['coret', idKoin]), /sudah dibayar/); await H.sql('select game.pm_rawat()'); await cfg('PmDibayar', '0'); await H.sql('select game.pm_rawat()');
@@ -142,5 +145,10 @@ const { main, I } = require('../tools/pulau-bot');
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await H.db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   r = await lihat(b); assert(r.p && r.p.fase === 'buka' && r.peta && r.daftar, 'sesudah deploy ulang');
   assert.strictEqual((await satu(`select game.city_open($1, 'bjorneo') o`, [b.id])).o, true);
+  // jadwal bawaan lama diganti yang baru; jadwal yang disetel pemilik tidak disentuh
+  const pasang = () => H.db.exec(fs.readFileSync(path.join(dir, '0280-broomback-island.sql'), 'utf8')), jadwal = async () => (await H.sql(`select value v from game.config where key in ('PmTutup','PmCair','PmAkhir') order by key`)).map(x => x.v);
+  await cfg('PmTutup', '2027-01-05T21:00:00+07:00'); await cfg('PmCair', '2027-01-05T21:30:00+07:00'); await cfg('PmAkhir', '2027-01-05T23:59:00+07:00'); await pasang();
+  assert.deepStrictEqual(await jadwal(), ['2027-01-04T12:59:00+07:00', '2027-01-04T12:59:00+07:00', '2027-01-04T12:00:00+07:00']);
+  await cfg('PmAkhir', '2027-01-06T10:00:00+07:00'); await pasang(); assert.strictEqual((await jadwal())[0], '2027-01-06T10:00:00+07:00');
   console.log('OK 0280 BroomBack Island'); process.exit(0);
 })().catch(e => { console.error('GAGAL:', e.stack || e); process.exit(1); });
