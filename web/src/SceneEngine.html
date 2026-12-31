@@ -9848,8 +9848,9 @@ var MTAudio = (function () {
   // Lewat AudioContext yang sudah dibuka ketukan pertama pemain, jadi bisa mulai sendiri tanpa ketukan baru (iPhone menolak <audio> di situ).
   // Mengikuti suara utama dan sakelar suara game. ulang: [awal, akhir] detik. Selama lagu berbunyi, gamelan latar diam.
   function lagu(url, siap) {
-    var buf = null, src = null, g = null, mulaiDi = 0, dariDetik = 0, ulang = null, diam = false, tamat = false;
-    function kuat() { return diam || !prefs.on || !prefs.music ? 0 : prefs.master * (0.55 + 0.45 * prefs.music); }
+    var buf = null, src = null, g = null, mulaiDi = 0, dariDetik = 0, ulang = null, diam = false, tamat = false, latar = null, terakhir = -1;
+    // lagu adegan: tampil di depan. lagu latar (latar 0..1): sekeras gamelan, mengikuti penggeser musik.
+    function kuat() { return diam || !prefs.on || !prefs.music ? 0 : latar != null ? prefs.master * prefs.music * latar : prefs.master * (0.55 + 0.45 * prefs.music); }
     function lepas(s, gg, dtk) { var t = ctx.currentTime; gg.gain.cancelScheduledValues(t); gg.gain.setTargetAtTime(0, t, dtk / 4); try { s.stop(t + dtk); } catch (e) { } s.onended = function () { try { gg.disconnect(); } catch (e) { } }; }
     function posisi() {
       if (!src) return -1;
@@ -9873,6 +9874,7 @@ var MTAudio = (function () {
       .then(function (a) { return new Promise(function (ok, no) { ctx.decodeAudioData(a, ok, no); }); })
       .then(function (b) { if (!tamat) buf = b; if (siap) siap(true); }, function (e) { console.warn('[Lagu]', e); if (siap) siap(false); });
     return { putar: putar, posisi: posisi, setUlang: setUlang, henti: henti, siap: function () { return !!buf; },
+      latar: function (k) { latar = k; var v = kuat(); if (v === terakhir) return; terakhir = v; if (src) g.gain.setTargetAtTime(v, ctx.currentTime, 0.18); },
       bisu: function (b) { diam = !!b; if (src) g.gain.setTargetAtTime(kuat(), ctx.currentTime, 0.05); }, redup: function (dtk) { if (src) g.gain.setTargetAtTime(0, ctx.currentTime, dtk / 4); } };
   }
 
@@ -9887,6 +9889,7 @@ var MTAudio = (function () {
     blockMusic: function (b) { blockedMusic = !!b; applyPrefs(); },
     /** Mini game dengan musiknya sendiri (Trektrek-an): gamelan latar diam sementara, tanpa mengubah preferensi. */
     duckMusic: function (b) { duckedMusic = !!b; applyPrefs(); },
+    teredam: function () { return duckedMusic; },
     sfx: sfx, talk: talk, thunder: thunder,
     state: function () { return ctx ? ctx.state : 'none'; },
     _mood: function () { return currentMood(); },
