@@ -297,6 +297,19 @@ language sql stable as $$
     from game.pm_game g
 $$;
 
+-- Hall of Fame: siapa paling sering berdiri di juara 1-3 dari semua papan. Seri: emas, perak, lalu keping yang sedang dipegang.
+create or replace function game.pm_sohor(p_pid uuid) returns jsonb
+language sql stable as $$
+  with q as (select g.kode, x.r, x.player_id, x.nama, case x.r when 1 then g.h1 when 2 then g.h2 else g.h3 end keping from game.pm_game g cross join lateral game.pm_papan(g.kode) x where x.r <= 3),
+  t as (select player_id, max(nama) nama, count(*) filter (where r = 1) e, count(*) filter (where r = 2) p, count(*) filter (where r = 3) b, count(*) n, sum(keping) k from q group by player_id),
+  u as (select t.*, (row_number() over (order by n desc, e desc, p desc, k desc, nama, player_id))::int r from t)
+  select jsonb_build_object('kosong', (select count(*) from game.pm_game g where not exists (select 1 from q where q.kode = g.kode)), 'papan',
+    (select coalesce(jsonb_agg(jsonb_build_object('r', u.r, 'n', u.nama, 'e', u.e, 'p', u.p, 'b', u.b, 'k', u.k, 'aku', u.player_id = p_pid)
+       || case when u.r <= 3 then jsonb_build_object('ap', pl.appearance, 'ar', pl.archetype) else '{}'::jsonb end order by u.r), '[]'::jsonb)
+       from u join game.players pl on pl.player_id = u.player_id where u.r <= 20 or u.player_id = p_pid))
+$$;
+revoke all on function game.pm_sohor(uuid) from public, anon, authenticated;
+
 -- Timbang Koin: koin beratnya hanya diketahui server; tiap timbangan dijawab di sini.
 create or replace function game.pm_koin_baru(p_ronde int) returns jsonb
 language sql volatile as $$ select jsonb_build_object('odd', 'c' || (1 + floor(random() * 12))::int, 'ronde', p_ronde, 'w', '[]'::jsonb) $$;
@@ -350,6 +363,7 @@ begin
   if v_act = 'lihat' then
     return jsonb_build_object('pulau', game.pm_view(v_pid), 'berhak', v_uji or game.pm_berhak(v_pid), 'daftar', game.pm_daftar(v_pid));
   end if;
+  if v_act = 'sohor' then return game.pm_sohor(v_pid); end if;
   if v_act = 'papan' then
     select * into g from game.pm_game where kode = v_kode; if not found then raise exception 'Permainan tidak dikenal.'; end if;
     return jsonb_build_object('k', g.kode, 'h', jsonb_build_array(g.h1, g.h2, g.h3), 'papan',
