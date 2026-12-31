@@ -5,13 +5,13 @@ const akar = path.join(__dirname, '..'), baca = (f) => fs.readFileSync(path.join
 const kode = baca('web/src/PulauMusik.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 
 function dunia() {
-  const d = { jam: 1000, prefs: { on: true, master: 0.8, music: 0.5, gamelan: true }, main: null, layar: '', mood: 'port', redam: false, minta: 0, lagu: null, siap: null };
+  const d = { jam: 1000, prefs: { on: true, master: 0.8, music: 0.5, gamelan: true }, main: null, layar: '', mood: 'port', redam: false, minta: 0, lagu: null, siap: null, mesin: 'running', buka: 0 };
   const w = {
     Date: { now: () => d.jam }, setInterval: () => 1, PulauMain: { kini: () => d.main }, MT_BUILD: 'uji',
     state: { pulau: { akhir: 9e6 }, city: { CityId: 'pm_pulau' }, voyage: null },
     document: { hidden: false, getElementById: () => null, querySelector: (s) => (d.layar && s.split(',').includes(d.layar) ? {} : null) },
     MTAudio: {
-      prefs: () => d.prefs, state: () => 'running', _mood: () => d.mood, teredam: () => d.redam, duckMusic: (b) => { d.redam = b; },
+      prefs: () => d.prefs, state: () => d.mesin, unlock: () => { d.buka++; return true; }, _mood: () => d.mood, teredam: () => d.redam, duckMusic: (b) => { d.redam = b; },
       lagu(url, siap) {
         d.minta++; d.siap = siap; const L = d.lagu = { url, ada: false, latarKini: null, putaran: null, usai: false };
         return { siap: () => L.ada, latar: (k) => { L.latarKini = k; }, putar: (t, u) => { L.putaran = u; d.redam = true; return true; }, henti: () => { L.usai = true; d.redam = false; }, posisi: () => 0 };
@@ -42,11 +42,16 @@ function dunia() {
   for (const s of ['.fj-cine', '.rk-ov']) assert.strictEqual(k(() => { d.layar = s; }), 0, s);
   assert.strictEqual(k(() => { d.layar = ''; d.mood = 'combat'; }), 0);
   assert.strictEqual(k(() => { d.mood = 'port'; d.prefs.music = 0; }), 0);
-  assert.strictEqual(k(() => { d.prefs.music = 0.5; d.prefs.gamelan = false; }), 0, 'musik game dimatikan pemain');
+  assert.strictEqual(k(() => { d.prefs.music = 0.5; d.prefs.gamelan = false; }), 1, 'sakelar gamelan mati: lagu pulau tetap berbunyi');
 }
 { // pemain mematikan suara: tidak mengunduh. Gagal unduh: coba lagi sesudah 30 detik
   const d = dunia(); d.prefs.on = false; d.detak(); assert.strictEqual(d.minta, 0);
   d.prefs.on = true; d.detak(); d.siap(false); d.detak(); assert.strictEqual(d.minta, 1); d.jam += 30001; d.detak(); assert.strictEqual(d.minta, 2);
+}
+{ // HP memutus suara (telepon, layar terkunci): dibangunkan lagi, dan Panel GM menyebut sebabnya
+  const d = dunia(), K = () => d.w.MTPulauMusik.kabar(); d.mesin = 'interrupted'; d.detak(); assert.strictEqual(d.buka, 1); assert.strictEqual(d.minta, 0); assert.ok(/ketuk layar/.test(K()));
+  d.mesin = 'running'; d.muat(); assert.strictEqual(K(), 'berputar');
+  d.prefs.music = 0; assert.ok(/di nol/.test(K())); d.prefs.on = false; assert.ok(/dimatikan/.test(K()));
 }
 { // berkasnya ada, modulnya terpasang, dan nama permainannya memang ada di pulau
   const b = fs.readFileSync(path.join(akar, 'web', dunia().w.MTPulauMusik.LAGU)); assert.ok(b.length > 100000 && b.length < 2000000);
