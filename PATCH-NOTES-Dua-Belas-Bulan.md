@@ -5,7 +5,8 @@ Event Tahun Baru, 1 Januari 2027 00.01 sampai 4 Januari 2027 07.00 WIB. Mare saj
 ## Untuk pemain
 - Gosip lapau menyebut seseorang di Bjorneo. Sesudah check in ke Nenek Ulin, gosipnya berhenti.
 - Empat bulan per hari: 08.00, 12.00, 16.00, 20.00 WIB. Tiap bulan punya satu teka-teki dan tiga petunjuk, berjarak 10 menit.
-- Bilah di atas Set Sail (dan di atas kartu pelayaran) menampilkan bulan yang sedang dicari, hitung mundur, dan tombol Tatap langit. Ketuk namanya untuk membuka almanak.
+- HP: satu ikon bulan kecil di kiri ikon obrolan. Ketuk untuk membuka nama bulan, hitung mundur, dan tombol Tatap langit; mengecil sendiri sesudah 6 detik atau saat permainan diketuk. Ikon menyala bila ada bulan yang bisa dicari, titik merah bila ada petunjuk baru. Hitungan sumpah bersama tetap terbuka sampai selesai.
+- PC: bilah di atas Set Sail (dan di atas kartu pelayaran). Ketuk nama bulannya untuk membuka almanak.
 - Kabar masuk 10 menit sebelum bulan berikutnya. Teka-teki dan petunjuk datang sebagai surat saat kapal merapat; di laut cukup kabar singkat.
 - Salah menatap: tunggu 15 menit. Tempat dan waktunya benar tapi syaratnya kurang: 5 menit.
 - Setiap bulan hanya untuk 12 kapten pertama. 1 bulan = 1.000 keping.
