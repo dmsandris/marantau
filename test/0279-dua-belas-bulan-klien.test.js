@@ -83,8 +83,17 @@ assert.ok(w.bilah().querySelector('.bl-go').disabled && /^15:00$/.test(w.bilah()
 const ditemu = () => lihat({ now: w.jam, punya: 1, bulan: [{ no: 1, nama: 'Januari', st: 'temu', teks: 'x', petunjuk: [], jawab: false }] }); w.jawab.tatap = () => ({ hasil: 'temu', temu: [1], bulan: ditemu() }); w.jawab.status = () => ({ bulan: ditemu() });
 w.ctx.state.bulan = lihat({ now: w.jam }); w.maju(1); w.bilah().querySelector('.bl-go').klik(); assert.deepStrictEqual(w.putar, [['bl_turun', 1]]); w.maju(20); assert.strictEqual(w.putar.length, 1); assert.ok(!w.bilah().querySelector('.bl-go'), 'tombol hilang bila tidak ada yang bisa ditatap'); assert.ok(w.toast.some(t => /1\.000 keping/.test(t)));
 
-// 7. ditemukan lewat kapten lain (bersama) atau perangkat lain: sinematiknya menyusul; event berakhir di tengah sinematik = ikut dibuang
-w = dunia('sowtour'); w.ctx.state.bulan = lihat({ punya: 1, bulan: [{ no: 3, nama: 'Maret', st: 'temu', teks: 'x', petunjuk: [], jawab: false }] }); w.maju(1); assert.deepStrictEqual(w.putar, [['bl_turun', 3]]); assert.ok(w.body.querySelector('.bl-cine')); w.jam = SELESAI; w.maju(1); assert.deepStrictEqual(sisa(w), BERSIH); w.maju(10); assert.deepStrictEqual(w.toast, [], 'tidak ada kabar hadiah basi');
+// 7. ditemukan bersama kapten lain selagi game terbuka: sinematiknya menyusul; event berakhir di tengah sinematik = ikut dibuang
+w = dunia('sowtour'); w.gudang['mt_bl_baca:uji'] = '1.0'; w.ctx.state.bulan = lihat(); w.maju(1); assert.deepStrictEqual(w.putar, []); w.ctx.state.bulan = lihat({ now: w.jam, punya: 1, bulan: [{ no: 3, nama: 'Maret', st: 'temu', teks: 'x', petunjuk: [], jawab: false }] }); w.maju(1); assert.deepStrictEqual(w.putar, [['bl_turun', 3]]); assert.ok(w.body.querySelector('.bl-cine')); w.jam = SELESAI; w.maju(1); assert.deepStrictEqual(sisa(w), BERSIH); w.maju(10); assert.deepStrictEqual(w.toast, [], 'tidak ada kabar hadiah basi');
+
+// 7b. masuk lagi (browser ditutup, PC lalu HP, atau mode uji GM) dengan bulan yang sudah dimiliki: sinematik tidak pernah diputar ulang
+for (const uji of [false, true]) for (const hp of [false, true]) {
+  const punya = no => ({ no, nama: 'Bulan' + no, st: 'temu', teks: 'x', petunjuk: [], jawab: false, akhir: no === 12 ? ['Akhir palsu.'] : undefined }), sudah = d => lihat({ now: d.jam, uji, punya: 2, bulan: [punya(1), punya(12)] });
+  const d = dunia('bjorneo', hp); d.ctx.state.bulan = sudah(d); d.jawab.status = () => ({ bulan: sudah(d) }); d.maju(30); d.ctx.applyFreshState_(); d.maju(30); assert.deepStrictEqual(d.putar, [], 'login ulang tidak memutar sinematik'); assert.strictEqual(d.kartu(), null);
+}
+// GM menghapus hasil uji lalu menemukannya lagi: boleh diputar lagi, sekali
+w = dunia('sowtour'); w.ctx.state.bulan = lihat({ uji: true, punya: 1, bulan: [{ no: 1, nama: 'Januari', st: 'temu', teks: 'x', petunjuk: [] }] }); w.maju(2); w.ctx.state.bulan = { kenal: false, now: w.jam, selesai: SELESAI, uji: true }; w.maju(2); w.ctx.state.bulan = lihat({ now: w.jam, uji: true }); w.maju(2);
+w.jawab.tatap = () => ({ hasil: 'temu', temu: [1], bulan: lihat({ now: w.jam, uji: true, punya: 1, bulan: [{ no: 1, nama: 'Januari', st: 'temu', teks: 'x', petunjuk: [] }] }) }); w.bilah().querySelector('.bl-go').klik(); w.maju(20); assert.deepStrictEqual(w.putar, [['bl_turun', 1]]);
 
 // 8. di laut: bilah di atas kartu pelayaran, tidak ada kartu yang menyela; dicegat = bilah menyingkir
 w = dunia('sowtour'); w.ctx.state.voyage = { inTransit: true }; w.ctx.state.bulan = lihat(); w.maju(3); assert.ok(w.bilah() && !w.kartu()); assert.strictEqual(w.toast.filter(t => /Surat Nenek Ulin/.test(t)).length, 1); w.ctx.state.voyage.encounterPending = true; w.maju(1); assert.ok(!w.bilah());

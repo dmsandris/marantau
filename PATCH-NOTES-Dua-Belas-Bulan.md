@@ -9,6 +9,7 @@ Event Tahun Baru, 1 Januari 2027 00.01 sampai 4 Januari 2027 07.00 WIB. Mare saj
 - PC: bilah di atas Set Sail (dan di atas kartu pelayaran). Ketuk nama bulannya untuk membuka almanak.
 - Kabar masuk 10 menit sebelum bulan berikutnya. Teka-teki dan petunjuk datang sebagai surat saat kapal merapat; di laut cukup kabar singkat.
 - Salah menatap: tunggu 15 menit. Tempat dan waktunya benar tapi syaratnya kurang: 5 menit.
+- Sinematik bulan ditemukan tayang sekali, saat bulannya ditemukan. Masuk lagi atau pindah perangkat tidak memutarnya ulang.
 - Setiap bulan hanya untuk 12 kapten pertama. 1 bulan = 1.000 keping.
 - Papan 8 teratas ada di Nenek Ulin. Keping semua penemu dibagikan sekaligus 4 Januari 07.00.
 

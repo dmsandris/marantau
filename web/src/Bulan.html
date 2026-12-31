@@ -78,7 +78,7 @@ var BULAN = (function () {
     '<p>"Mereka tidak mati. Mereka bersembunyi. Tiap bulan masih berbisik, dan aku masih bisa mendengarnya, asal tidak diburu-buru."</p>',
     '<p>"Begitu ada yang berbisik, kukirimkan kata-katanya. Kau yang mencari. Mataku sudah tidak sampai ke sana."</p>'
   ];
-  var WIB = 'Asia/Jakarta', hidup = false, sedang = false, timer = null, pantau = 0, memo = {}, sapa = {}, cine = false, tungguCine = [];
+  var WIB = 'Asia/Jakarta', hidup = false, sedang = false, timer = null, pantau = 0, memo = {}, sapa = {}, cine = false, usai = null;
 
   /* ---------- keadaan ---------- */
   function kini(m) { m = m || (window.state && state.bulan); return Date.now() + (m && m._sk || 0); }
@@ -230,11 +230,16 @@ var BULAN = (function () {
   }
 
   /* ---------- bulan ditemukan ---------- */
-  function kunciTemu(no) { return 'mt_seen_bl' + no + ':' + siapa(); }
+  // Sinematik hanya untuk temuan yang TERJADI selagi game terbuka. Bulan yang sudah dimiliki saat masuk dianggap sudah ditonton,
+  // jadi login ulang atau pindah perangkat (PC, HP) tidak pernah memutarnya lagi; tidak bergantung pada penyimpanan browser.
+  function kenali(m) {
+    if (!usai || usai.siapa !== siapa()) { usai = { siapa: siapa(), no: {} }; (m.bulan || []).forEach(function (x) { if (x.st === 'temu') usai.no[x.no] = 1; }); }
+    else if (!m.kenal) usai.no = {};                                   // GM menghapus hasil ujinya: mulai dari awal
+  }
   function daftar(n) { return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' dan ' + n[n.length - 1]; }
   function rayakan(nos) {
-    var m = b_(); if (!m) return; nos = (nos || []).filter(function (n) { return baca(kunciTemu(n)) !== '1'; }); if (!nos.length || cine) return;
-    nos.forEach(function (n) { tulis(kunciTemu(n), '1'); });
+    var m = b_(); if (!m) return; if (!usai) usai = { siapa: siapa(), no: {} }; nos = (nos || []).filter(function (n) { return !usai.no[n]; }); if (!nos.length || cine) return;
+    nos.forEach(function (n) { usai.no[n] = 1; });
     var ada = (m.bulan || []).filter(function (x) { return nos.indexOf(x.no) >= 0; }), akhir = ada.filter(function (x) { return x.akhir; })[0], keping = (nos.length * (m.keping || 1000)).toLocaleString('id-ID');
     try { closeModal(); } catch (e) { }
     putar(nos[0], daftar(ada.map(function (x) { return x.nama; })), !!akhir, function () {
@@ -338,8 +343,8 @@ var BULAN = (function () {
   }
   function otomatis(m) {
     if (!m.kenal) { if (!diUlin()) sapa.ulin = 0; else if (!sapa.ulin && !sibuk()) { sapa.ulin = 1; bicara(); } return; }
-    var baru = (m.bulan || []).filter(function (x) { return x.st === 'temu' && baca(kunciTemu(x.no)) !== '1'; }).map(function (x) { return x.no; });
-    if (baru.length && !sibuk()) { rayakan(baru); return; }              // ditemukan bersama kapten lain, atau dari perangkat lain
+    var baru = (m.bulan || []).filter(function (x) { return x.st === 'temu' && !usai.no[x.no]; }).map(function (x) { return x.no; });
+    if (baru.length && !sibuk()) { rayakan(baru); return; }              // ditemukan bersama kapten lain selagi game terbuka
     if (m.lanjut && !m.uji) { var sisa = m.lanjut.buka - kini(), k = 'mt_bl_dekat:' + siapa(); if (sisa > 0 && sisa <= 600000 && baca(k) !== String(m.lanjut.no)) { tulis(k, String(m.lanjut.no)); showToast(m.lanjut.nama + ' berbisik pukul ' + jamWib(m.lanjut.buka) + '. Bersiaplah, Kapten.', 'info'); } }
     var kk = 'mt_bl_ikon:' + siapa(); if (mini() && !sapa.ikon && baca(kk) !== '1' && !adaBaru(m) && !sibuk()) { sapa.ikon = 1; tulis(kk, '1'); buka(7000); }   // sekali saja: menunjukkan di mana ikonnya
     if (!adaBaru(m) || m.uji) return;
@@ -349,19 +354,19 @@ var BULAN = (function () {
 
   /* ---------- bersih: tidak ada yang tersisa sesudah event ---------- */
   function bersih() {
-    hidup = false; kecil(); if (timer) { clearTimeout(timer); timer = null; } pantau = 0; sapa = {}; memo = {};
+    hidup = false; kecil(); if (timer) { clearTimeout(timer); timer = null; } pantau = 0; sapa = {}; memo = {}; usai = null;
     if (window.state) state.bulan = null;
     var a = null; try { a = S5Kartu.aktif(); } catch (e) { }
     var ku = modalKu(); if (a && /^bl-/.test(a)) S5Kartu.tutup(null, true); if (ku) { try { closeModal(); } catch (e) { } }
     Array.prototype.forEach.call(document.querySelectorAll('.bl-mini, .bl-bar, .bl-wrap, .bl-cine'), function (e) { e.remove(); });
     document.body.classList.remove('bl-on');
-    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (/^mt_bl_/.test(k || '')) localStorage.removeItem(k); } ['bl-temui', 'bl-ulin', 'bl-surat', 'bl-akhir'].forEach(S5Kartu.lupa); } catch (e) { }
+    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (/^mt_(bl_|seen_bl\d)/.test(k || '')) localStorage.removeItem(k); } ['bl-temui', 'bl-ulin', 'bl-surat', 'bl-akhir'].forEach(S5Kartu.lupa); } catch (e) { }
     if (!currentPanel) { try { loadState(); } catch (e) { } }           // keping hadiah langsung terlihat
   }
   function detak(paksa) {
     if (!window.state) return; var m = b_();
     if (!m) { if (hidup) bersih(); return; }
-    if (!hidup) { hidup = true; jadwalkan(); }
+    kenali(m); if (!hidup) { hidup = true; jadwalkan(); }
     bilah();
     Array.prototype.forEach.call(document.querySelectorAll('.bl-mundur[data-t]'), function (e) { var v = mundur(Number(e.getAttribute('data-t')) - kini()); if (e.textContent !== v) e.textContent = v; });
     if (pantau && Date.now() < pantau) { if (Date.now() % 4000 < 1000 && !sedang) segar(); } else pantau = 0;
