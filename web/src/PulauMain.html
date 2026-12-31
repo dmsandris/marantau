@@ -1,0 +1,206 @@
+<style>
+  /* ================= BroomBack Island: kartu hasil permainan ================= */
+  .pmh { position: fixed; inset: 0; z-index: 2147482600; display: grid; place-items: center; padding: 16px; background: rgba(5,8,18,.78); opacity: 0; transition: opacity .25s ease; overflow: hidden; }
+  .pmh.on { opacity: 1; }
+  .pmh .krt { position: relative; width: min(400px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 20px 16px 16px; border-radius: 16px; text-align: center; color: #3a2414;
+    background: linear-gradient(180deg, #fff6e0, #f3dfb4); border: 2px solid #8f5a22; box-shadow: 0 20px 60px rgba(0,0,0,.6), inset 0 0 0 4px rgba(255,255,255,.35); transform: translateY(12px); transition: transform .25s ease; }
+  .pmh.on .krt { transform: none; }
+  .pmh .nm { font: 700 13px var(--font-title, Georgia, serif); letter-spacing: .04em; color: #8a5a20; }
+  .pmh .nl { margin: 6px 0 2px; font: 700 34px/1.15 var(--font-title, Georgia, serif); color: #a3301c; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .pmh .st { min-height: 66px; display: grid; align-content: center; gap: 4px; font: 400 16px/1.45 var(--font-body, Georgia, serif); }
+  .pmh .st b { color: #7a2a14; } .pmh .st small { font-size: 14px; color: #6b5030; }
+  .pmh .tb { display: grid; gap: 12px; margin-top: 12px; }
+  .pmh .tb .btn { min-height: 46px; width: 100%; }
+  .pmh .tb .dua { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pmh i.kf { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; animation: pmhKf 3.4s linear forwards; }
+  @keyframes pmhKf { to { transform: translateY(105vh) rotate(720deg); opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { .pmh, .pmh .krt { transition: none; } .pmh i.kf { display: none; } }
+</style>
+<script>
+/* =====================================================================
+ * PulauMain - penghubung 30 permainan BroomBack Island (server 0280, layanan marantau-pm)
+ *   PulauMain.main(kode, selesai)  -> minta bibit soal, buka permainan aslinya dalam mode pulau, kirim catatan ketukan, tampilkan hasil
+ *   Tiap permainan menerima { pulau: ctx }:
+ *     ctx.P = soal (PmInti.soal) · ctx.siap() = hitung mundur selesai · ctx.jam() = ms sejak dibuka · ctx.gerak() = penggerak langkah tetap
+ *   dan menutup diri dengan { log } (catatan), { gagal: teks }, atau { cancelled: true }. Nilai resmi dihitung server dari catatannya.
+ * ===================================================================== */
+var PulauMain = (function () {
+  'use strict';
+  if (!window.PmInti) return {};
+  var I = PmInti, NAMA = 'BroomBack Island', sedang = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function rpc(a) { return new Promise(function (ok, no) { google.script.run.withSuccessHandler(ok).withFailureHandler(no).api_pulau.apply(null, a); }); }
+  function au(n) { try { if (window.MTAudio && MTAudio.sfx) MTAudio.sfx(n); } catch (e) { } }
+  function nanti(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+  var BUDDY = { name: 'Buddy The Clown', title: 'Perompak yang sedang libur', clown: true, ap: { fem: 0, skin: 1, hair: 5, hairStyle: 2, facial: 0, head: 'tricorne', cloth: 3, eyes: 1, seed: 90417, role: 'lapau', age: 0.42 } };
+  function wajah() { try { return MTFace.svg(BUDDY.ap, { bgColors: ['#7a2f4a', '#1c0f2a'], clown: true }); } catch (e) { return ''; } }
+  BUDDY.svg = null;
+  function npc() { if (!BUDDY.svg) BUDDY.svg = wajah(); return { name: BUDDY.name, title: BUDDY.title, ap: BUDDY.ap, svg: BUDDY.svg, clown: true }; }
+
+  /* ---------- barang tercecer untuk Olah Jejak: tujuh milik Buddy, empat macam sampah ---------- */
+  var BARANG = [
+    ['Hidung merah', '<circle r="15" fill="#d8392c"/><circle cx="-5" cy="-6" r="4" fill="#ff9a8a"/>'],
+    ['Sepatu kebesaran', '<path d="M-22 10V-8q0-6 7-6h6q5 0 6 7 14 1 22 9 4 6-2 8Z" fill="#c9782a" stroke="#5a2c0c" stroke-width="2.5"/><path d="M-22 10H20" stroke="#f0d080" stroke-width="4"/>'],
+    ['Kartu keriting', '<g transform="rotate(-14)"><rect x="-13" y="-19" width="26" height="38" rx="4" fill="#fff4dc" stroke="#6a3a1a" stroke-width="2"/><path d="M0-9C8-16 14-4 0 9C-14-4-8-16 0-9Z" fill="#c22f2a"/></g>'],
+    ['Peluit kaleng', '<circle cx="6" cy="3" r="13" fill="#b8c4cc" stroke="#4a5660" stroke-width="2.5"/><rect x="-22" y="-10" width="26" height="11" rx="3" fill="#dfe8ec" stroke="#4a5660" stroke-width="2.5"/><circle cx="6" cy="3" r="4" fill="#4a5660"/>'],
+    ['Bola lempar', '<circle r="17" fill="#f0c040"/><path d="M-17 0A17 17 0 0 1 0-17V0Z M17 0A17 17 0 0 1 0 17V0Z" fill="#2f7a9a"/><circle r="17" fill="none" stroke="#3a2410" stroke-width="2"/>'],
+    ['Dasi kupu-kupu', '<path d="M0 0L-23-13V13Z M0 0L23-13V13Z" fill="#8a3a9a" stroke="#3a1444" stroke-width="2"/><circle r="6" fill="#f0d080"/>'],
+    ['Balon tiup', '<path d="M0-21C17-21 17 4 0 12C-17 4-17-21 0-21Z" fill="#e0587a" stroke="#6a1430" stroke-width="2"/><path d="M-4 17L0 11L4 17Z" fill="#6a1430"/><ellipse cx="-6" cy="-11" rx="3" ry="6" fill="#ffc0d0"/>']
+  ];
+  var SAMPAH = [
+    ['Gulungan tali biasa.', '<g fill="none" stroke="#a08050" stroke-width="5"><circle r="14"/><circle r="6"/></g>'],
+    ['Botol kosong.', '<path d="M-7 18V-2q0-5 4-7V-20H3v11q4 2 4 7V18Z" fill="#4a6a4a" stroke="#1e2e1e" stroke-width="2"/>'],
+    ['Paku bengkok.', '<path d="M-15 12L6-9Q12-14 14-6" stroke="#8a8f96" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M-20 8L-11 17" stroke="#8a8f96" stroke-width="6" stroke-linecap="round"/>'],
+    ['Cangkang kerang.', '<path d="M-17 9Q-14-17 0-17T17 9Q0 17-17 9Z" fill="#cbb69a" stroke="#6a563c" stroke-width="2"/><path d="M0-15V10M-8-12L-5 10M8-12L5 10" stroke="#6a563c" stroke-width="1.6"/>']
+  ];
+  function adeganTenda(P) {
+    var s = '<rect width="1000" height="600" fill="#5a3f28"/>', i;
+    for (i = 0; i < 15; i++) s += '<rect y="' + i * 40 + '" width="1000" height="38" fill="' + (i % 2 ? '#6a4a30' : '#61442b') + '"/><path d="M' + ((i * 233) % 900 + 40) + ' ' + i * 40 + 'v38" stroke="#3a2616" stroke-width="3"/>';
+    for (i = 0; i < 12; i++) s += '<path d="M' + i * 84 + ' 0h42l-8 46h-26z" fill="' + (P.ruang === 'brankas' ? '#a3301c' : '#2f6a7a') + '"/><path d="M' + (i * 84 + 42) + ' 0h42l-8 46h-26z" fill="#f0dcb0"/>';
+    s += '<rect x="24" y="470" width="150" height="110" fill="#7a5530" stroke="#3a2616" stroke-width="4"/><path d="M24 470l150 110M174 470L24 580" stroke="#3a2616" stroke-width="4"/><ellipse cx="905" cy="520" rx="70" ry="50" fill="#6e4c2c" stroke="#3a2616" stroke-width="4"/><ellipse cx="905" cy="496" rx="70" ry="22" fill="#8a6238" stroke="#3a2616" stroke-width="4"/>';
+    function taruh(q, g) { return '<g transform="translate(' + q.x + ' ' + q.y + ') rotate(' + q.p + ')"><ellipse cx="3" cy="6" rx="20" ry="14" fill="rgba(0,0,0,.28)"/>' + g + '</g>'; }
+    P.kecoh.forEach(function (q) { s += taruh(q, SAMPAH[q.k][1]); }); P.jejak.forEach(function (q) { s += taruh(q, BARANG[q.k][1]); });
+    return s;
+  }
+
+  var PETUNJUK = { logam: ['Topengnya dari logam, bukan porselen', 'Topeng porselen berkilau putih. Cari yang buram dan berpaku.'], cat: ['Sarung tangannya bernoda cat perunggu', 'Noda anggur merah, noda tinta biru, noda daun hijau. Cat perunggu warnanya seperti tembaga tua.'],
+    emasbiru: ['Bertopeng emas, dan ada noda tinta biru di sarung tangannya', 'Dua-duanya harus cocok.'], logammerah: ['Bertopeng logam, dan ada noda anggur merah di sarung tangannya', 'Dua-duanya harus cocok.'], tegak: ['Tamu yang tidak membungkuk', 'Tunggu musiknya, lalu lihat siapa yang tetap tegak.'] };
+
+  /* ---------- pembuka tiap permainan: (ctx, cb) ---------- */
+  function o(ctx, x) { return Object.assign({ kicker: NAMA, title: I.G[ctx.kode].n, npc: npc(), opponent: npc(), pulau: ctx }, x || {}); }
+  function S6(jenis) { return function (c, cb) { MTS6.main(o(c, { jenis: jenis, preset: 'pulau' }), cb); }; }
+  function mt(kind, x) { return function (c, cb) { MTGames.open(kind, o(c, x), cb); }; }
+  function mt2(kind, x) { return function (c, cb) { MTGames2.open(kind, o(c, x), cb); }; }
+  var ADA = function () { return !!(window.MTGames && window.MTGames2 && window.MTGames3 && window.MTGames4 && window.MTGames5 && window.MTGames6 && window.MTGames7 && window.MTGames8 && window.MTGames9 && window.MTGames10 && window.MTGames11 && window.MTS6 && window.MTSembunyi && window.PSK && PSK._buntuti); };
+  var BUKA = {
+    ombak: function (c, cb) { MTGames10.main(o(c, { preset: 'pulau' }), cb); },
+    tombak: function (c, cb) { MTGames11.main(o(c, { preset: 'pulau' }), cb); },
+    dengar: function (c, cb) { MTGames9.main(o(c, { preset: 'pulau' }), cb); },
+    lempar: S6('kadet'), dapur: S6('pesta'), batu: S6('batu'), tali: S6('tali'), tupai: S6('tupai'), sumur: S6('sumur'),
+    tempa: function (c, cb) {
+      MTGames4.open('tempa', o(c, { catat: true, voice: { start: 'Nah, sekarang pukul yang benar.', hot: 'Terlalu panas, Kapten. Itu besi, bukan sate.', cold: 'Dingin. Dia tidak merasakan apa-apa.', streak: 'Wah, tukang beneran.', quench: 'Celup, celup!' },
+        intro: 'Tahan ububan sampai besi berwarna <b>kuning jerami</b>, lalu ketuk palu tepat di zona hijau. Terakhir, celup sekali saat warnanya oranye-kuning. <b>Waktu berjalan sejak ububan pertama.</b>' }), cb);
+    },
+    trek: function (c, cb) {
+      var G = MTGames8.open({}), sudah = false; function usai(r) { if (sudah) return; sudah = true; cb(r); }
+      c.siap(); G.race({ ship: c.P.kapal, rival: Object.keys(MTTrekSim.RIVALS)[1], seed: c.P.seed, hint: true }, function (r) {
+        if (!r || r.cancelled) return usai({ cancelled: true }); setTimeout(function () { G.close(true); usai({ log: { log: r.log } }); }, 900);
+      });
+    },
+    peti: function (c, cb) {
+      MTGames5.open('susun', o(c, { level: c.P, intro: 'Muat semua peti ke rak. Yang <b>berat</b> di dasar, yang <b>basah</b> jangan di atas kain, yang <b>rapuh</b> jangan ditindih. Begitu rapi, tekan <b>Selesai</b>.', ready: 'Rapi. Tekan <b>Selesai</b>, cepat!',
+        lines: { berat: 'Yang berat di lantai rak, Kapten. Rakku sudah tua.', topang: 'Peti itu melayang. Aku badut, bukan pesulap.', basah: 'Jangan di atas kain. Nanti kostumku lembap.', rapuh: 'Yang itu gampang pecah. Jangan ditindih.' } }), cb);
+    },
+    manifest: function (c, cb) {
+      MTGames5.open('manifest', o(c, { level: c.P, numerals: true, foundSeal: '', foundNote: 'Tidak cocok dengan buku.', intro: '<b>Empat peti</b> tidak cocok dengan buku: isinya, capnya, atau beratnya. Tunjuk keempatnya. Salah tunjuk menambah <b>10 detik</b>, salah tiga kali berarti ulang dari awal.',
+        foundLines: ['Satu.', 'Dua. Matamu bagus.', 'Tiga. Satu lagi!'], okLine: 'Yang itu cocok dengan buku. Tambah sepuluh detik.', resetLine: 'Tiga kali salah. Kita hitung dari awal, Kapten.' }), cb);
+    },
+    koin: function (c, cb) {
+      MTGames6.open('timbang', o(c, { level: c.P, lines: { weigh: ['Neracanya berderit.', 'Hm. Catat itu, Kapten.', 'Neraca tidak suka bercanda. Aku suka.'], out: 'Timbangannya habis. Tunjuk sekarang.', wrong: 'Bukan koin itu. Kuacak lagi, ya.', lucky: 'Tebakan beruntung tidak dihitung. Neraca harus membuktikannya.' } }), cb);
+    },
+    kas: function (c, cb) { MTGames6.open('kas', o(c, { level: c.P, intro: 'Tiga putaran, bayar pas. Kurs ada di papan. Koin retak tidak boleh dipakai.' }), cb); },
+    cap: function (c, cb) {
+      MTGames7.open('cap', o(c, { level: c.P, intro: 'Delapan cap, ketuk dari yang <b>paling tua</b>. Cap yang menimpa selalu lebih baru. Salah ketuk menambah <b>10 detik</b>.', lines: { ok: ['Ya. Lanjut.', 'Benar. Tintanya lebih pucat.', 'Betul, Kapten.'], wrong: 'Bukan yang itu. Tambah sepuluh detik.', reset: 'Tiga kali salah. Mulai lagi dari cap yang paling bawah.' } }), cb);
+    },
+    pantun: mt('pantun', { place: NAMA }), syahbandar: mt('syahbandar'), mercusuar: mt('mercusuar', { guideName: 'Buddy' }), pusaran: mt('pusaran'),
+    gasing: mt2('gasing'), angin: mt2('angin', { kilat: 'kilat' }), genderang: mt2('genderang'),
+    jejak: function (c, cb) {
+      var P = c.P; MTGames3.open('jejak', o(c, { sceneSvg: adeganTenda(P), light: { nama: 'Minyak lentera', habis: '<b>Lentera padam.</b> Tunggu, Buddy mencari minyak.', nyala: 'Lentera menyala lagi, minyaknya tinggal setengah.', warna: '255,190,110' }, cfg: { kicker: NAMA, title: I.G.jejak.n,
+        intro: '<b>Tujuh barang Buddy</b> tercecer di tenda gelap: hidung merah, sepatu, kartu, peluit, bola, dasi, balon. Tali, botol, paku, dan kerang hanya sampah. Ketukan sembarangan menghabiskan minyak.',
+        clues: P.jejak.map(function (q) { return { id: 'j' + q.k, x: q.x, y: q.y, r: q.r, t: BARANG[q.k][0], th: 'Ketemu.' }; }), decoys: P.kecoh.map(function (q) { return { x: q.x, y: q.y, r: q.r, th: SAMPAH[q.k][0] }; }), deduce: [] } }), cb);
+    },
+    pesta: function (c, cb) {
+      var R = c.P.ronde; MTGames3.open('pesta', o(c, { rounds: R.map(function (q, i) { return { clue: (i + 1) + ' dari 5 &middot; ' + PETUNJUK[q.c][0], hint: PETUNJUK[q.c][1], ok: 'Itu dia.' }; }), guests: function (i) { return R[i].tamu; },
+        bowRound: R.map(function (q) { return q.c; }).indexOf('tegak'), bowMsg: 'Musiknya berhenti. <b>"Beri hormat!"</b>', bowWait: 'Tunggu mereka membungkuk dulu.', tapMsg: 'Ketuk tamu yang cocok. Salah tunjuk menambah <b>10 detik</b>.' }), cb);
+    },
+    jarum: function (c, cb) { MTGames3.open('jarum', o(c), cb); },
+    sandi: function (c, cb) { MTGames3.open('sandi', o(c, { panels: c.P.baris, known: c.P.tahu, intro: 'Tiga baris aksara. Ketuk aksara yang belum terbaca, lalu pilih hurufnya. Salah huruf menambah <b>3 detik</b>.' }), cb); },
+    selam: function (c, cb) {
+      MTGames4.open('selam', o(c, { haveHeart: false, guide: false, targetName: 'Mutiara induk', intro: 'Kumpulkan mutiara, lalu <b>naik sebelum napas habis</b>. Kima di dasar menyimpan mutiara induk, nilainya tiga. Waktu naik, pelankan di <b>garis hijau</b> dan tunggu dua hitungan, atau separuh mutiaramu lepas.' }), cb);
+    },
+    sembunyi: function (c, cb) { MTSembunyi.open('istana', o(c, { rupa: 'istana', title: 'Menyelinap', berhenti: 'Permainan ini tidak dihitung.' }), cb); },
+    buntuti: function (c, cb) { PSK._buntuti({ pulau: c, kicker: NAMA, cb: cb }); }
+  };
+
+  /* ---------- penggerak langkah tetap 1/60 dtk untuk enam permainan gerak ---------- */
+  function penggerak(kode, P, siap) {
+    var g = I.G[kode], C = g.baru(P), D = { C: C, log: [], kejadian: null, tamat: false }, lalu = 0, sisa = 0;
+    function kabar() { if (!C.ev.length) return; var e = C.ev.slice(); C.ev.length = 0; if (D.kejadian) e.forEach(function (x) { try { D.kejadian(x); } catch (z) { console.warn('[Pulau]', kode, z); } }); }
+    D.masuk = function (k, v) { if (C.usai) return; D.log.push(v === undefined ? [C.k, k] : [C.k, k, v]); C.ev.length = 0; g.masuk(C, k, v); kabar(); };
+    D.maju = function (fn) {
+      if (fn) D.kejadian = fn; var t = performance.now(); if (!lalu) { lalu = t; siap(); }
+      sisa += Math.min(0.25, (t - lalu) / 1000); lalu = t;   // layar tertutup = jeda
+      while (sisa >= I.DT && !C.usai) { sisa -= I.DT; C.ev.length = 0; g.langkah(C); C.k++; kabar(); }
+    };
+    return D;
+  }
+
+  /* ---------- jam berjalan di judul kecil permainan adu cepat ---------- */
+  function jamJudul(ctx) {
+    var el = null; return setInterval(function () {
+      if (!el || !el.isConnected) { el = null; document.querySelectorAll('.k').forEach(function (e) { if (!el && e.textContent === NAMA) el = e; }); if (!el) return; el.style.fontVariantNumeric = 'tabular-nums'; }
+      var d = Math.floor(ctx.jam() / 1000); el.textContent = NAMA + ' · ' + Math.floor(d / 60) + ':' + ('0' + d % 60).slice(-2);
+    }, 250);
+  }
+
+  /* ---------- satu permainan, dari soal sampai hasil ---------- */
+  function main(kode, selesai) {
+    var g = I.G[kode]; if (!g || sedang) return; if (!ADA()) { showToast('Tendanya belum siap. Muat ulang game, Kapten.', 'error'); return; }
+    sedang = kode; selesai = selesai || function () { };
+    rpc(['mulai', kode]).then(function (r) {
+      var t0 = performance.now(), tSiap = 0, iv = 0, usai = false, P = I.soal(kode, r.bibit), jawab = P.jawab; if (jawab) delete P.jawab;
+      var ctx = { kode: kode, id: r.id, P: P, koin: function (act, x) { return rpc(['koin', r.id, act, x]); }, jam: function () { return Math.round(performance.now() - t0); }, siap: function () { if (tSiap) return; tSiap = performance.now(); if (g.j === 'aksi') rpc(['siap', r.id]).catch(function () { }); }, gerak: function () { return penggerak(kode, P, ctx.siap); } };
+      if (g.j === 'waktu') iv = jamJudul(ctx);
+      try { window.MT_SCENE_HOLD = true; } catch (e) { }
+      BUKA[kode](ctx, function (h) {
+        if (usai) return; usai = true; clearInterval(iv); window.MT_SCENE_HOLD = false; sedang = null; h = h || {};
+        if (!h.log) { if (h.gagal) hasil(kode, null, h.gagal, selesai); else { rpc(['batal', r.id]).catch(function () { }); selesai('batal'); } return; }
+        var diServer = kode === 'sumur' || kode === 'koin';   // jawabannya dipegang database
+        if (g.j === 'waktu' && !diServer && h.log.t == null) h.log.t = ctx.jam();
+        var lokal = diServer ? { ok: true, sumur: true, t: ctx.jam() } : I.periksa(kode, r.bibit, JSON.parse(JSON.stringify(h.log)), performance.now() - (g.j === 'aksi' && tSiap ? tSiap : t0));
+        if (!lokal.ok) { rpc(['batal', r.id]).catch(function () { }); hasil(kode, null, /terhenti/.test(lokal.alasan) ? 'Permainannya sempat terhenti terlalu lama, jadi tidak dihitung.' : 'Permainan ini tidak bisa dihitung: ' + lokal.alasan + '.', selesai); return; }
+        hasil(kode, lokal, null, selesai, { id: r.id, log: h.log });
+      });
+    }, function (e) { sedang = null; showToast((e && e.message) || 'Sambungan terputus.', 'error'); selesai('batal'); });
+  }
+
+  function hasil(kode, h, gagal, selesai, kirim) {
+    var g = I.G[kode], el = document.createElement('div'), tutupan = false; el.className = 'pmh'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Hasil ' + g.n);
+    var nol = h && !h.sumur && !(h.s > 0);
+    el.innerHTML = '<div class="krt"><div class="nm">' + esc(g.n) + '</div><div class="nl">' + (h ? h.sumur ? 'Ketemu!' : esc(g.teks(h.s, h.w)) : 'Belum') + '</div><div class="st" aria-live="polite">' + (h ? nol ? 'Belum ada nilainya. Coba sekali lagi.' : 'Buddy sedang menghitung…' : esc(gagal)) + '</div>' +
+      '<div class="tb"><button type="button" class="btn btn-gold" data-a="lagi">Main lagi</button><div class="dua"><button type="button" class="btn" data-a="papan">Papan</button><button type="button" class="btn" data-a="tutup">Tutup</button></div></div></div>';
+    document.body.appendChild(el); requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
+    var st = el.querySelector('.st'), nl = el.querySelector('.nl'); au(h && !nol ? 'success' : 'page');
+    function tutup(a) { if (tutupan) return; tutupan = true; el.classList.remove('on'); document.removeEventListener('keydown', esk, true); setTimeout(function () { el.remove(); if (a === 'lagi') main(kode, selesai); else selesai(a); }, 250); }
+    function esk(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tutup('tutup'); } } document.addEventListener('keydown', esk, true);
+    el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { au('page'); tutup(b.getAttribute('data-a')); }; });
+    try { el.querySelector('.btn-gold').focus({ preventScroll: true }); } catch (e) { }
+    if (!kirim || nol) { if (kirim) rpc(['batal', kirim.id]).catch(function () { }); return; }
+    var coba = 0;
+    (function antar() {
+      rpc(['kirim', kirim.id, I.V, kirim.log]).then(cek, function (e) {
+        var m = (e && e.message) || ''; if (/ditutup|padam|tidak dikenal|terbaca/i.test(m)) { st.textContent = m; return; }
+        if (++coba < 4) { st.textContent = 'Sambungannya putus-putus. Mengirim lagi…'; return nanti(1500 * coba).then(antar); }
+        st.innerHTML = 'Hasilnya belum terkirim.<button type="button" class="btn btn-sm">Kirim lagi</button>'; st.querySelector('button').onclick = function () { coba = 0; st.textContent = 'Mengirim…'; antar(); };
+      });
+    })();
+    var n = 0;
+    function cek() {
+      if (tutupan) return; n++;
+      rpc(['cek', kirim.id]).then(function (r) {
+        if (tutupan) return;
+        if (r.status === 'menunggu') { if (n > 25) { st.innerHTML = 'Sudah tercatat.<small>Hitungannya menyusul dan masuk papan sendiri.</small>'; return; } return nanti(n < 6 ? 700 : 2000).then(cek); }
+        if (r.status !== 'sah') { st.innerHTML = 'Hitungannya tidak cocok.<small>' + esc(r.alasan || 'Coba sekali lagi.') + '</small>'; return; }
+        nl.textContent = g.teks(Number(r.s), Number(r.w));
+        if (r.uji) { st.innerHTML = 'Nilai resmi: <b>' + esc(g.teks(Number(r.s), Number(r.w))) + '</b><small>Permainan uji GM, tidak masuk papan.</small>'; return; }
+        if (!r.berhak) { st.innerHTML = 'Nilaimu tidak masuk papan.<small>Papan hanya untuk kapten lama yang sudah menamatkan Harta Uda Gala.</small>'; return; }
+        var hd = (window.MTPulau && MTPulau.hadiah(kode)) || [], t = '<span>Peringkat <b>' + r.r + '</b>' + (r.r <= 3 && hd[r.r - 1] ? ', <b>' + hd[r.r - 1] + ' keping</b> kalau bertahan' : '') + '</span>';
+        t += '<small>' + (r.terbaik ? r.r === 1 ? 'Rekor pulau ini, untuk sementara.' : 'Nilai terbaikmu.' + (r.atas ? ' Di atasmu ' + esc(r.atas.n) + ', ' + esc(g.teks(Number(r.atas.s), Number(r.atas.w))) + '.' : '') : 'Nilai terbaikmu masih yang lama.') + '</small>';
+        st.innerHTML = t; if (r.terbaik && r.r <= 3) { au('victory'); for (var i = 0; i < 26; i++) { var k = document.createElement('i'); k.className = 'kf'; k.style.cssText = 'left:' + (i * 3.9) + '%;background:' + ['#d8392c', '#f0c040', '#2f7a9a', '#8a3a9a'][i % 4] + ';animation-delay:' + (i * 7 % 10) / 20 + 's'; el.appendChild(k); } }
+      }, function () { if (n < 30) nanti(2000).then(cek); });
+    }
+  }
+  return { main: main, npc: npc, siap: ADA, nama: NAMA, _buka: BUKA, _penggerak: penggerak };
+})();
+</script>

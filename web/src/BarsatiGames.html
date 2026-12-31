@@ -649,14 +649,14 @@ var MTGames = (function () {
       var BANK = opts.bank && opts.bank.length >= 6 ? opts.bank : PANTUN; // Tide v31: bank pantun khusus (mis. versi protokoler em pe'er de pe'er)
       var PL = opts.place || 'Balai Adat &middot; Sunda Empire', TL = opts.title || 'Balas Pantun Adat';
       var PTN = opts.sebut || 'Pantun', ptn = PTN.toLowerCase();   // S6: di aula Asgard yang dibalas adalah sajak
-      var ROUNDS = 5, PASS = opts.pass || 4, COOLDOWN = (opts.cooldownSec != null ? opts.cooldownSec : 60) * 1000;
+      var PL2 = opts.pulau, ROUNDS = PL2 ? 10 : 5, PASS = opts.pass || 4, COOLDOWN = (opts.cooldownSec != null ? opts.cooldownSec : 60) * 1000;
       var gov = opts.npc || cityNpc('sunda_empire', 'Gubernur Sunda Empire', 'sunda_empire|syahbandar', 'Gubernur Sunda Empire');
       var govName = gov.name || 'Gubernur', who = esc(govName) + (gov.title && gov.title !== govName ? ', ' + esc(gov.title) : '');
       var G = { deck: [], round: 0, res: [], busy: false, cdTimer: 0 };
       S.stage.innerHTML = '';
       var deco = '<div class="pt-orn t"></div><div class="pt-lamp l"></div><div class="pt-lamp r"></div>';
 
-      function prog() { S.progress(S.pips(ROUNDS, G.res, G.round < ROUNDS ? G.round : -1)); }
+      function prog() { if (PL2) { S.progress('<span class="mtg-chip">Benar ' + G.res.filter(Boolean).length + '</span>'); return; } S.progress(S.pips(ROUNDS, G.res, G.round < ROUNDS ? G.round : -1)); }
       function newDeck() {
         var withK = shuffle(BANK.filter(function (p) { return p.k; }));
         var fin = withK[0];
@@ -682,6 +682,7 @@ var MTGames = (function () {
       function start() { newDeck(); S.attempts = S.attempts || 0; nextRound(); }
       function nextRound() {
         S.keyDown = null;
+        if (PL2) { if (G.round >= ROUNDS) { S.finish({ log: { pilih: G.pilih, t: G.usai } }); return; } prog(); roundChoose(); return; }
         if (G.round >= ROUNDS) return evaluate();
         prog();
         if (G.round === ROUNDS - 1) roundBuild(); else roundChoose();
@@ -692,6 +693,10 @@ var MTGames = (function () {
         var P = G.deck[G.round];
         var miss = shuffle(BANK.filter(function (q) { return q !== P && q.r[0] !== P.r[0] && q.r[1] !== P.r[1]; }))[0] || BANK[(BANK.indexOf(P) + 3) % BANK.length];
         var opts3 = shuffle([{ t: 'ok', l: P.i }, { t: 'bad', l: P.bad }, { t: 'miss', l: miss.i }]);
+        if (PL2) {   // BroomBack Island: urutan dan letak jawaban dari soal server
+          var q0 = PL2.P.ronde[G.round], lain = BANK.filter(function (q) { return q !== P && q.r[0] !== P.r[0] && q.r[1] !== P.r[1]; }), isi3 = { ok: P.i, bad: P.bad, miss: (lain[q0.a % (lain.length || 1)] || miss).i };
+          opts3 = q0.letak.map(function (t) { return { t: t, l: isi3[t] }; });
+        }
         var l1 = ptLineHtml(P.s[0], '', 0.25, true), l2 = ptLineHtml(P.s[1], '', l1.end + 0.15, true);
         var intro = pick(['Dengarkan baik-baik, Kapten.', 'Sampiran kedua. Jawablah dengan hati.', 'Laut punya bahasanya sendiri. Balaslah.', 'Hampir sampai. Jangan tergesa.']);
         if (G.round === 0) intro = 'Dengarkan baik-baik, Kapten. Balaslah dengan isi yang pantas.';
@@ -705,7 +710,7 @@ var MTGames = (function () {
         opts3.forEach(function (o, idx) {
           var b = h('button', 'pt-opt', '<span class="nn">' + (idx + 1) + '</span>' + esc(o.l[0]) + '<br>' + esc(o.l[1]));
           b.type = 'button'; b.setAttribute('data-t', o.t); b.style.animationDelay = (t0 + idx * 0.12).toFixed(2) + 's';
-          b.onclick = function () { choose(o, b, P); };
+          b.onclick = function () { if (PL2 && !G.busy) G.pilih.push(idx); choose(o, b, P); };
           box.appendChild(b);
         });
         G.busy = false;
@@ -728,6 +733,7 @@ var MTGames = (function () {
         G.res[G.round] = ok; prog();
         if (ok) { au('success'); AX.bonang(587, 0.06); AX.bonang(784, 0.05, 0.1); } else { au('error'); vib(60); }
         revealIsi(P, P.i);
+        if (PL2) { G.usai = PL2.jam(); S.later(function () { G.round++; nextRound(); }, 1100); return; }
         var rimaTxt = '<b>-' + esc(P.r[0]) + '</b> / <b>-' + esc(P.r[1]) + '</b> / <b>-' + esc(P.r[0]) + '</b> / <b>-' + esc(P.r[1]) + '</b>';
         var head, body;
         if (ok) { head = pick(['Tepat!', 'Bagus, Kapten!', PTN + ' yang berbudi.']); body = 'Rima a-b-a-b ' + rimaTxt + ', dan isinya pantas diucapkan di ' + (opts.hall || 'Balai Adat') + '.'; }
@@ -839,7 +845,7 @@ var MTGames = (function () {
         upd(); G.cdTimer = setInterval(function () { if (S.done) { clearInterval(G.cdTimer); return; } upd(); }, 250);
       }
 
-      showIntro();
+      if (PL2) { G.deck = PL2.P.ronde.map(function (q) { return PANTUN[q.n]; }); G.pilih = []; G.res = []; G.round = 0; S.stage.innerHTML = deco; nextRound(); } else showIntro();
       return {
         destroy: function () { clearInterval(G.cdTimer); },
         debugWin: function () { S.hideCard(); if (!G.deck.length) newDeck(); G.res = [true, true, true, true, true]; G.round = ROUNDS; evaluate(); },
@@ -975,7 +981,7 @@ var MTGames = (function () {
   GAMES.syahbandar = {
     title: 'Mata Syahbandar', kicker: 'Kantor Syahbandar · Joungjava',
     create: function (S, opts) {
-      var ROUNDS = 3, MAXM = opts.maxMistakes != null ? opts.maxMistakes : 2;
+      var ROUNDS = 3, MAXM = opts.maxMistakes != null ? opts.maxMistakes : 2, PL2 = opts.pulau, tuduhan = [];
       // Tide v49: opts.text (teks pengganti) & opts.noRaven (tanpa gagak mesin) untuk dipakai ulang quest lain. Default Quest 4 tidak berubah.
       var TX = Object.assign({ target: 'kapal penyamar', manifestNote: 'Catatan Syahbandar: kapal resmi tidak membawa burung apa pun di tiangnya.',
         failTitle: 'Tikusnya Lolos', failQuote: 'Tiga tuduhan salah, Kapten. Pedagang jujur mulai menggerutu. Kita amati konvoi berikutnya.',
@@ -997,6 +1003,7 @@ var MTGames = (function () {
 
       function prog() {
         var m = ''; for (var i = 0; i < MAXM + 1; i++) m += i < G.mistakes ? '&#10005;' : '&#9675;';
+        if (PL2) { S.progress(S.pips(ROUNDS, G.res, G.round) + '<span class="mtg-chip' + (G.totalMist ? ' bad' : '') + '">&#10005; ' + G.totalMist + '</span>'); return; }
         S.progress(S.pips(ROUNDS, G.res, G.round) + '<span class="mtg-chip' + (G.mistakes ? ' bad' : '') + '" title="Salah tunjuk (maks ' + MAXM + ')">' + m + '</span>');
       }
       function helpText() {
@@ -1012,11 +1019,12 @@ var MTGames = (function () {
       function startRound(r) {
         G.round = r; G.mistakes = 0; G.flash = []; G.reveal = null; G.freeze = 1; G.state = 'play';
         var n = r === 0 ? 5 : 6, nFar = r === 0 ? 0 : r === 1 ? 2 : 3;
-        var pickF = shuffle(FLEET).slice(0, n), diff = G.usedDiff[r] || chooseDiff(r); G.usedDiff[r] = diff;
-        var spyIdx = Math.floor(Math.random() * n), lvl = r;
+        var SP = PL2 && PL2.P.ronde[r], ac = SP && PmInti.acak(SP.bibit), kocok = ac ? ac.kocok : shuffle;   // BroomBack Island: konvoi dari soal server
+        var pickF = kocok(FLEET).slice(0, n), diff = SP ? SP.beda : G.usedDiff[r] || chooseDiff(r); G.usedDiff[r] = diff;
+        var spyIdx = SP ? SP.spy : Math.floor(Math.random() * n), lvl = r;
         // penyamar dengan perbedaan halus berada di lajur dekat
         var nearIdx = []; for (var q = 0; q < n - nFar; q++) nearIdx.push(q);
-        var lanes = shuffle(pickF.map(function (_, i) { return i < n - nFar ? 0 : 1; }));
+        var lanes = kocok(pickF.map(function (_, i) { return i < n - nFar ? 0 : 1; }));
         if ((diff === 'bendera' || diff === 'lambung') && lanes[spyIdx] === 1) { var sw = lanes.indexOf(0); lanes[sw] = 1; lanes[spyIdx] = 0; }
         var cnt = [0, 0];
         G.ships = pickF.map(function (F, i) {
@@ -1275,18 +1283,21 @@ var MTGames = (function () {
         var g = GE; if (!g || Math.hypot(x - g.cx, y - g.cy) > g.R) return;
         var s = hitShip(x, y);
         if (!s) { au('click'); return; }
+        if (PL2) tuduhan.push(G.ships.indexOf(s));
         if (s.spy) {
+          if (PL2 && G.round + 1 >= ROUNDS) G.usai = PL2.jam();
           G.state = 'reveal'; G.reveal = { s: s, t0: S.t }; G.res[G.round] = true; prog();
           au('success'); AX.bonang(660, 0.08); AX.bonang(880, 0.07, 0.12); vib(40);
           var txt = SY_REVEAL[s.diff] || ('Manifes mencatat ' + s.F.masts + ' tiang &mdash; kapal ini bertiang ' + (s.F.masts === 3 ? 2 : 3) + '!');
           S.msg('<b>Ketahuan!</b> ' + txt, 'good', 2600);
           S.later(function () {
             G.reveal = null; G.lens = null;
-            if (G.round + 1 >= ROUNDS) { G.state = 'done'; winNow(); }
+            if (G.round + 1 >= ROUNDS) { G.state = 'done'; if (PL2) S.finish({ log: { tuduh: tuduhan, t: G.usai } }); else winNow(); }
             else startRound(G.round + 1);
-          }, 2700);
+          }, PL2 ? 1300 : 2700);
         } else {
           s.wrong = 1.4; G.mistakes++; G.totalMist++; prog(); au('error'); AX.buzz(); vib([50, 40, 50]);
+          if (PL2) { S.msg(TX.wrong, 'bad', 1400); return; }
           if (G.mistakes > MAXM) {
             G.state = 'failed'; S.fail({ round: G.round + 1 });
             S.later(function () {
@@ -1306,6 +1317,7 @@ var MTGames = (function () {
         });
       }
 
+      if (PL2) { G.usedDiff = []; G.res = []; startRound(0); return { destroy: function () {}, _G: G }; }
       // intro: konvoi lewat pelan di latar
       G.usedDiff = []; startRound(0); G.state = 'idle'; G.res = []; S.progress(S.pips(ROUNDS, [], -1)); helpText();
       S.intro({
@@ -1352,7 +1364,9 @@ var MTGames = (function () {
   GAMES.mercusuar = {
     title: 'Sandi Mercusuar', kicker: 'Puncak Mercusuar · Bjorneo',
     create: function (S, opts) {
-      var LENS = opts.lengths || [4, 5, 6, 7, 8], ROUNDS = LENS.length;
+      var PL2 = opts.pulau, LENS = opts.lengths || [4, 5, 6, 7, 8], ulang = [];   // PL2: BroomBack Island, mulai 3 kilatan dan terus bertambah sampai keliru
+      if (PL2) { LENS = []; for (var l0 = 3; l0 <= PL2.P.seq.length; l0++) LENS.push(l0); }
+      var ROUNDS = LENS.length;
       var gov = opts.npc || cityNpc('bjorneo', 'Gubernur Bjorneo', 'bjorneo|syahbandar', 'Gubernur Bjorneo');
       var govWho = esc(gov.name || 'Gubernur') + (gov.title && gov.title !== gov.name ? ', ' + esc(gov.title) : '');
       var allies = MC_ALLY.map(function (a, i) { var o = Object.assign({}, a); var L = opts.allies && opts.allies[i]; if (L) { o.n = typeof L === 'string' ? L : (L.name || o.n); o.sh = typeof L === 'string' ? L : (L.short || L.name || o.sh); } return o; });
@@ -1362,7 +1376,7 @@ var MTGames = (function () {
       var st = h('div', 'mc-status', '<div class="a"></div><div class="b"></div>'), keys = h('div', 'mc-keys', 'Ketuk lensa atau tekan <b>1</b> merah &middot; <b>2</b> hijau &middot; <b>3</b> biru &middot; <b>4</b> kuning');
       S.stage.appendChild(st); S.stage.appendChild(keys);
       function status(a, b) { st.querySelector('.a').innerHTML = a || ''; st.querySelector('.b').innerHTML = b || ''; }
-      function prog() { S.progress(S.pips(ROUNDS, G.res, G.phase === 'idle' ? -1 : G.round) + (G.mistakes ? '<span class="mtg-chip bad">Keliru ' + G.mistakes + '&times;</span>' : '')); }
+      function prog() { if (PL2) { S.progress('<span class="mtg-chip">' + LENS[G.round] + ' kilatan</span>'); return; } S.progress(S.pips(ROUNDS, G.res, G.phase === 'idle' ? -1 : G.round) + (G.mistakes ? '<span class="mtg-chip bad">Keliru ' + G.mistakes + '&times;</span>' : '')); }
       function geo() {
         var W = K.W, H = K.H, wide = W > H * 1.05;
         var hy = wide ? H * 0.37 : H * 0.31, R = wide ? Math.min(W * 0.15, H * 0.2) : Math.min(W * 0.39, H * 0.235);
@@ -1375,10 +1389,11 @@ var MTGames = (function () {
       /* ---------- alur ---------- */
       function begin() {
         G.seq = []; for (var i = 0; i < LENS[ROUNDS - 1]; i++) { var n; do { n = Math.floor(Math.random() * 4); } while (i >= 2 && n === G.seq[i - 1] && n === G.seq[i - 2]); G.seq.push(n); }
+        if (PL2) { G.seq = PL2.P.seq.slice(); PL2.siap(); }
         G.round = 0; G.mistakes = 0; G.res = []; G.lit = [0, 0, 0, 0, 0]; G.fire = 0; show(0.9);
       }
       function show(delay) {
-        G.phase = 'show'; G.si = 0; G.timer = -(delay || 0.6); prog();
+        G.phase = 'show'; G.si = 0; G.timer = -(delay || 0.6); G.isi = []; prog();
         status('Perhatikan&hellip;', (opts.guideName || 'Nenek Ulin') + ' menyalakan sandi &middot; ' + LENS[G.round] + ' kilatan');
       }
       function onDur() { return [0.5, 0.45, 0.41, 0.37, 0.34][G.round] || 0.34; }
@@ -1386,7 +1401,8 @@ var MTGames = (function () {
       function press(i) {
         AX.ensure();
         if (G.phase !== 'input') return;
-        flash(i, 0.22);
+        flash(i, 0.22); G.isi.push(i);
+        if (PL2 && G.seq[G.ii] !== i) { G.phase = 'wrong'; G.shake = 1; AX.buzz(0.05); au('error'); vib([60, 40, 60]); status('Sandi keliru', ''); ulang.push(G.isi); tamatPulau(); return; }
         if (G.seq[G.ii] !== i) {
           G.phase = 'wrong'; G.mistakes++; G.shake = 1; S.fail({ round: G.round + 1 });
           AX.buzz(0.05); au('error'); vib([60, 40, 60]); prog();
@@ -1397,19 +1413,20 @@ var MTGames = (function () {
         }
         G.ii++;
         status('Giliranmu', G.ii + ' / ' + LENS[G.round]);
-        if (G.ii >= LENS[G.round]) { G.phase = 'answer'; G.res[G.round] = true; S.later(answer, 380); }
+        if (G.ii >= LENS[G.round]) { G.phase = 'answer'; G.res[G.round] = true; ulang.push(G.isi); if (PL2 && G.round + 1 >= ROUNDS) return tamatPulau(); S.later(answer, PL2 ? 200 : 380); }
       }
+      function tamatPulau() { var lg = { ulang: ulang, t: PL2.jam() }; S.later(function () { S.finish({ log: lg }); }, 900); }
       function answer() {
-        var r = G.round, g = geo(); prog();
+        var r = PL2 ? G.round % 5 : G.round, g = geo(); prog(); if (PL2 && r === 0) G.lit = [0, 0, 0, 0, 0];
         G.beam = { i: r, t: 0, x0: g.lx, y0: g.ly - g.R * 1.05, x1: g.W * g.ax[r], y1: g.hy - 3 };
-        status(esc(allies[r].n) + ' menjawab!', 'Lentera ' + (r + 1) + ' dari ' + ROUNDS + ' menyala di cakrawala');
+        status(esc(allies[r].n) + ' menjawab!', PL2 ? 'Sekarang ' + LENS[G.round + 1] + ' kilatan' : 'Lentera ' + (r + 1) + ' dari ' + ROUNDS + ' menyala di cakrawala');
         AX.whoosh(0, 0.1);
-        S.later(function () { G.lit[r] = 1; G.litT[r] = S.t; AX.bonang(587.3, 0.08); AX.bonang(880, 0.07, 0.12); AX.bonang(1174.7, 0.06, 0.24); au('bell'); }, 820);
+        S.later(function () { G.lit[r] = 1; G.litT[r] = S.t; AX.bonang(587.3, 0.08); AX.bonang(880, 0.07, 0.12); AX.bonang(1174.7, 0.06, 0.24); au('bell'); }, PL2 ? 520 : 820);
         S.later(function () {
           G.beam = null;
-          if (r + 1 >= ROUNDS) finale();
+          if (!PL2 && r + 1 >= ROUNDS) finale();
           else { G.round++; show(0.5); }
-        }, 2300);
+        }, PL2 ? 1200 : 2300);
       }
       function finale() {
         G.phase = 'final'; G.fireT = S.t; prog();
@@ -1594,6 +1611,7 @@ var MTGames = (function () {
       });
 
       status('', '');
+      if (PL2) { begin(); return { destroy: function () {}, press: press, _G: G }; }
       S.progress(S.pips(ROUNDS, [], -1));
       S.intro({
         face: gov, kicker: 'Puncak Mercusuar &middot; Bjorneo', title: 'Sandi Mercusuar',
@@ -1663,7 +1681,7 @@ var MTGames = (function () {
       var shipIco = '<svg viewBox="0 0 24 24"><path d="M12 2c3 3 4.5 7 4.5 11.5 0 3.5-1.2 6.5-4.5 8.5-3.3-2-4.5-5-4.5-8.5C7.5 9 9 5 12 2z" fill="#c9922f" stroke="#3a2405" stroke-width="1.3"/><path d="M8 10h8M8.4 14.5h7.2" stroke="#fbeabb" stroke-width="1.6" stroke-linecap="round"/></svg>';
       function paintLives() { var s = ''; for (var i = 0; i < LIVES; i++) s += shipIco.replace('<svg', '<svg class="' + (i < G.lives ? '' : 'lost') + '"'); elLives.innerHTML = s; }
       paintLives();
-      function prog() { var p = clamp(G.s / S_TOT, 0, 1), loop = Math.min(LOOPS, Math.floor(phiAt(G.s) / 6.2832) + 1), dn = []; for (var i = 0; i < LOOPS; i++) dn.push(i < loop - 1 ? true : null); if (G.lastLoop !== loop) { G.lastLoop = loop; S.progress(S.pips(LOOPS, dn, loop - 1)); if (loop > 1 && G.state === 'play') S.msg(loop === LOOPS ? 'Lingkaran terakhir &mdash; tarikan pusat makin kuat!' : 'Lingkaran ' + loop + ' &mdash; arus makin deras', 'good', 1800); } elLoop.textContent = 'Lingkaran ' + loop + ' / ' + LOOPS; elBar.style.width = (p * 100).toFixed(1) + '%'; }
+      function prog() { var p = clamp(G.s / S_TOT, 0, 1), loop = Math.min(LOOPS, Math.floor(phiAt(G.s) / 6.2832) + 1), dn = []; for (var i = 0; i < LOOPS; i++) dn.push(i < loop - 1 ? true : null); if (G.lastLoop !== loop) { G.lastLoop = loop; S.progress(S.pips(LOOPS, dn, loop - 1)); if (loop > 1 && G.state === 'play') S.msg(loop === LOOPS ? 'Lingkaran terakhir &mdash; tarikan pusat makin kuat!' : 'Lingkaran ' + loop + ' &mdash; arus makin deras', 'good', 1800); } elLoop.textContent = GK ? Math.floor((GK.C.lap * S_TOT + G.s) / 4) + ' m' : 'Lingkaran ' + loop + ' / ' + LOOPS; elBar.style.width = (p * 100).toFixed(1) + '%'; }
 
       /* ---------- persiapan putaran ---------- */
       function genDebris() {
@@ -1681,11 +1699,12 @@ var MTGames = (function () {
       function begin() {
         G.state = 'play'; G.s = 0; G.d = 0; G.vd = 0; G.lives = LIVES; G.hits = 0; G.inv = 1.2; G.out = 0; G.deb = genDebris(); G.bolts = []; G.parts = []; G.wake = []; G.sparks = [];
         G.time = 0; G.nextBolt = 6; G.lastLoop = 0; G.flung = 0; G.arrive = 0; G.red = 0;
-        paintLives(); elPerf.classList.remove('lost'); prog();
+        paintLives(); elPerf.classList.remove('lost'); if (GK) { elPerf.style.display = 'none'; salin(); }
+        prog();
         AX.ensure(); AX.stopAll(); G.storm = AX.loop(true, 'lowpass', 380, 0.7, 0.13); G.rain = AX.loop(false, 'highpass', 2600, 0.7, 0.03); G.nextBeat = AX.now() + 0.3; G.beat = 0;
         S.msg('Ikuti jalur cahaya mahkota!', 'good', 2200);
       }
-      function speed() { return (34 + 10 * clamp(G.s / S_TOT, 0, 1)) * SPD; }
+      function speed() { return GK ? GK.C.v || 34 : (34 + 10 * clamp(G.s / S_TOT, 0, 1)) * SPD; }
 
       /* ---------- benturan ---------- */
       function hit(kind, at) {
@@ -1702,10 +1721,31 @@ var MTGames = (function () {
         if (G.lives <= 0) { G.state = 'flung'; G.flung = 0; AX.whoosh(0, 0.2); S.fail({ progress: G.s / S_TOT }); }
       }
 
+      /* ---------- BroomBack Island: gerak dihitung inti langkah tetap (PmInti), di sini hanya gambar dan bunyinya ---------- */
+      var GK = opts.pulau ? opts.pulau.gerak() : null;
+      function salin() {
+        var C = GK.C; ['s', 'd', 'vd', 'lives', 'hits', 'inv', 'out', 'deb', 'bolts', 'time'].forEach(function (k) { G[k] = C[k]; });
+        G.deb.forEach(function (o) { if (o.ph == null) o.ph = wpos(o.s, 0).ph; }); G.bolts.forEach(function (B) { if (B.x == null) { var P = wpos(B.s, B.d); B.x = P.x; B.y = P.y; } });
+      }
+      function majuPulau() {
+        var C = GK.C, inp = (G.steerL ? 1 : 0) - (G.steerR ? 1 : 0); if (inp !== C.in) GK.masuk('k', inp);
+        GK.maju(function (e) {
+          if (e[0] === 'kena') { salin(); G.inv = 0; G.lives = C.lives + 1; G.hits = C.hits - 1; hit(e[1]); }
+          else if (e[0] === 'sambar') { salin(); sambar(e[1]); }
+          else if (e[0] === 'lap') { G.wake = []; G.sparks = []; G.flash = REDUCE ? 0.4 : 1; G.flashCol = '255,235,190'; G.lastLoop = 0; au('success'); S.msg('Pusaran ke-' + (C.lap + 1) + '. Arusnya makin deras!', 'good', 2000); }
+        });
+        salin(); warn.classList.toggle('show', G.out > 0.08); elWarnI.style.width = Math.min(100, G.out / (C.grace || 1.6) * 100) + '%'; prog();
+        if (C.usai && G.state === 'play') { G.state = 'flung'; G.flung = 0; }
+      }
+      function sambar(B) {
+        G.flash = REDUCE ? 0.35 : 0.9; G.flashCol = '170,195,255'; AX.zap(0.02); try { if (window.MTAudio && MTAudio.thunder) MTAudio.thunder(0.15); } catch (e) {}
+        for (var k = 0; k < 14; k++) G.parts.push({ x: B.x, y: B.y, vx: rnd(-18, 18), vy: rnd(-18, 18), life: rnd(0.3, 0.7), age: 0, r: rnd(0.3, 0.8), c: '200,225,255' });
+      }
       /* ---------- update ---------- */
       function update(dt) {
         var p = clamp(G.s / S_TOT, 0, 1);
-        if (G.state === 'play') {
+        if (GK && G.state === 'play') majuPulau();
+        else if (G.state === 'play') {
           G.time += dt;
           var v = speed(); G.s += v * dt;
           var inp = (G.steerL ? 1 : 0) - (G.steerR ? 1 : 0);
@@ -1743,7 +1783,7 @@ var MTGames = (function () {
         } else if (G.state === 'flung') {
           G.flung += dt; G.d += 60 * dt; G.s += speed() * dt * 0.4;
           warn.classList.remove('show');
-          if (G.flung > 1.5 && !G.failShown) { G.failShown = true; showFail(); }
+          if (G.flung > 1.5 && !G.failShown) { G.failShown = true; if (GK) { S.finish({ log: { log: GK.log } }); return; } showFail(); }
         } else if (G.state === 'arrive') {
           G.arrive += dt; G.s += speed() * dt * Math.max(0, 1 - G.arrive / 1.6); G.d += (laneC(G.s) - G.d) * dt * 2;
           if (G.arrive > 2 && !G.winShown) { G.winShown = true; winNow(); }
@@ -1753,7 +1793,7 @@ var MTGames = (function () {
         if (G.inv > 0) G.inv -= dt; if (G.red > 0) G.red -= dt * 1.6; if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 2.2); if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 2.4);
         // petir: peringatan → sambar
         var sp = wpos(G.s, G.d);
-        for (var b = G.bolts.length - 1; b >= 0; b--) {
+        for (var b = GK ? -1 : G.bolts.length - 1; b >= 0; b--) {
           var B = G.bolts[b]; B.age += dt;
           if (!B.struck && B.age >= B.warn) {
             B.struck = true; B.sAge = 0; G.flash = REDUCE ? 0.35 : 0.9; G.flashCol = '170,195,255'; AX.zap(0.02);
@@ -1991,7 +2031,7 @@ var MTGames = (function () {
         if (G.state === 'arrive') { c.fillStyle = 'rgba(255,220,140,' + (0.25 * smooth(G.arrive / 2)).toFixed(3) + ')'; c.fillRect(0, 0, W, H); }
         tl.classList.toggle('on', G.steerL); tr.classList.toggle('on', G.steerR);
       }
-      S.loop(function (dt, t) { update(dt); render(dt, t); });
+      S.loop(function (dt, t) { update(dt); if (!S.done) render(dt, GK ? GK.C.time : t); });
 
       /* ---------- kontrol ---------- */
       var ptrs = {};
@@ -2037,6 +2077,7 @@ var MTGames = (function () {
       S.progress(S.pips(LOOPS, [], 0));
       var IC = opts.introCard || {};
       if (opts.celah) S.root.classList.add('mtg-celah');
+      if (GK) { begin(); return { destroy: function () { AX.stopAll(); }, _G: G }; }
       S.intro({
         seal: SEAL, kicker: IC.kicker || 'Pusaran Bjorneo &middot; The Maelstrom', title: IC.title || 'Arus Pusaran',
         quote: IC.quote || 'Mahkota sudah kembali ke laut. Ikuti cahayanya &mdash; laut hanya membuka jalan sekali.', who: IC.who || 'Nenek Ulin',

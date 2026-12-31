@@ -78,7 +78,7 @@ var MTS6 = (function () {
     el.innerHTML = '<div class="latar"></div><div class="hd"><div><div class="k">' + esc(o.kicker || '') + '</div><div class="t">' + esc(o.title || I.t) + '</div></div><button type="button" class="kel">Tinggalkan</button></div><div class="pg"></div><div class="kk"></div>';
     document.body.appendChild(el);
     var fokus0 = document.activeElement, elL = el.querySelector('.latar'), elP = el.querySelector('.pg'), elK = el.querySelector('.kk'), tenang = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    var U = { el: el, pg: elP, kk: elK, latar: elL, tenang: tenang, mati: false, main: false, timer: [], raf: 0, hasil: null, P: null, henti: null, selesai: selesai, bunyi: bunyi, nanti: nanti, tiap: tiap, ket: ket, batas: batas, waktu: function () { return Math.round(performance.now() - U.t0); } };
+    var U = { el: el, pg: elP, kk: elK, latar: elL, tenang: tenang, mati: false, main: false, timer: [], raf: 0, hasil: null, P: null, henti: null, selesai: selesai, tutup: tutup, bunyi: bunyi, nanti: nanti, tiap: tiap, ket: ket, batas: batas, waktu: function () { return Math.round(performance.now() - U.t0); } };
     cur = U;
     var AC = null, sid = null, gambarUlang = null;
     function nanti(f, ms) { var t = setTimeout(function () { if (!U.mati) f(); }, ms); U.timer.push(t); return t; }
@@ -92,6 +92,7 @@ var MTS6 = (function () {
       } catch (e) { }
     }
     function batas(ms, habis) {   // garis waktu
+      if (o.pulau && o.jenis !== 'pesta') return function () { };   // BroomBack Island: adu cepat, tanpa batas
       var w = document.createElement('div'); w.className = 'wkt'; w.innerHTML = '<i></i>'; elK.insertBefore(w, elK.firstChild); var i = w.firstChild, mulai = performance.now(), iv;
       function d() { var s = 1 - (performance.now() - mulai) / ms; i.style.transform = 'scaleX(' + Math.max(0, s) + ')'; w.classList.toggle('tipis', s < .25); if (s <= 0) { clearInterval(iv); if (U.main) habis(); } }
       iv = setInterval(d, 200); U.timer.push(iv); return function () { clearInterval(iv); };
@@ -113,12 +114,13 @@ var MTS6 = (function () {
     }
     function keluar() {
       if (U.hasil) return tutup(U.hasil); if (!U.main || o.jenis === 'sumur') return tutup({ win: false, cancelled: true });
-      kartu('', '<h3>Berhenti sekarang?</h3><p>' + (o.tanpaJeda ? 'Kamu boleh mengulanginya kapan saja.' : 'Ini dihitung gagal, dan kamu harus menunggu sebelum mencoba lagi.') + '</p>', [{ l: 'Teruskan', u: 1, f: function () { el.querySelector('.krt').remove(); } }, { l: 'Berhenti', f: function () { U.menyerah = true; selesai(U.kosong ? U.kosong() : {}); } }]);
+      kartu('', '<h3>Berhenti sekarang?</h3><p>' + (o.tanpaJeda || o.pulau ? 'Kamu boleh mengulanginya kapan saja.' : 'Ini dihitung gagal, dan kamu harus menunggu sebelum mencoba lagi.') + '</p>', [{ l: 'Teruskan', u: 1, f: function () { el.querySelector('.krt').remove(); } }, { l: 'Berhenti', f: function () { U.menyerah = true; selesai(U.kosong ? U.kosong() : {}); } }]);
     }
     el.querySelector('.kel').onclick = keluar; document.addEventListener('keydown', papan, true); window.addEventListener('resize', ukur);
 
     function selesai(log) {
       if (!U.main || U.mati) return; U.main = false; U.tombol = null;
+      if (o.pulau) { if (U.menyerah) return tutup({ cancelled: true }); if (U.sambung) return U.sambung(log); log.t = U.waktu(); nanti(function () { tutup({ log: log }); }, 900); return; }
       var tunda = U.menyerah ? 0 : 650, t0 = performance.now(), coba = 0;
       (function kirim() {
         rpc('api_mg_finish', [sid, log]).then(function (h) { nanti(function () { hasil(h.status === 'won', h.efek || {}, h.result || {}, h.pesan); }, Math.max(0, tunda - (performance.now() - t0))); }, function (e) {
@@ -146,6 +148,21 @@ var MTS6 = (function () {
       } }, { l: 'Nanti dulu', f: function () { tutup({ win: false, cancelled: true }); } }]);
     }
     gambarUlang = function () { LATAR[o.jenis](elL, el.clientWidth, el.clientHeight); }; gambarUlang();
+    if (o.pulau) {   // BroomBack Island: langsung main; soal dari penghubung, catatannya diserahkan lewat cb({ log })
+      U.P = o.pulau.P; U.main = true; U.t0 = performance.now(); o.pulau.siap();
+      if (o.jenis === 'sumur') { sumur(U, o, hasil); return U; }
+      if (o.jenis !== 'batu') { GAME[o.jenis](U, U.P, o); return U; }
+      var bagian = [], judul = el.querySelector('.hd .t'), jt = judul.textContent;
+      (function satu() {   // tiga timbangan beruntun; yang tumpah diulang dengan batu yang sama
+        var q = U.P.soal[bagian.length]; U.main = true; judul.textContent = jt + ' · ' + (bagian.length + 1) + ' dari 3';
+        U.sambung = function (l) {
+          var ok = PmInti.batuNilai(q, l.taruh); if (ok) { bagian.push(l.taruh); [494, 587, 784].forEach(function (f, i) { nanti(function () { bunyi(f, .5, .14); }, i * 90); }); }
+          if (bagian.length === 3) { var t = U.waktu(); nanti(function () { tutup({ log: { soal: bagian, t: t } }); }, 700); } else nanti(satu, ok ? 700 : 1000);
+        };
+        GAME.batu(U, q, o);
+      })();
+      return U;
+    }
     if (o.jenis === 'sumur') buka(); else rpc('api_s6', ['mg_jeda', o.jenis, o.preset]).then(function (r) {
       if (U.mati) return; if (!(r.jeda > 0)) return buka();
       hitung(kartu('kalah', '<h3>Istirahat dulu</h3><p>Coba lagi dalam <b data-j></b>.</p>', [{ l: 'Tutup', u: 1, f: function () { tutup({ win: false, cancelled: true }); } }]), r.jeda, buka);
@@ -197,7 +214,7 @@ var MTS6 = (function () {
       function nyala(i, ms, c) { rn[i].classList.add(c || 'on'); bunyi1(i, ms); nanti1(function () { rn[i].classList.remove(c || 'on'); }, ms); }
       function bunyi1(i, ms) { U.bunyi(NADA[i], ms / 1000 + .15, .2); } var nanti1 = U.nanti;
       function putar() {
-        giliran = false; isi = []; var n = P.ronde[ronde]; U.ket('Ronde ' + (ronde + 1) + ' dari ' + P.ronde.length + '. Dengarkan.');
+        giliran = false; isi = []; var n = P.ronde[ronde]; U.ket('Ronde ' + (ronde + 1) + (P.semua ? '' : ' dari ' + P.ronde.length) + '. Dengarkan.');
         for (var k = 0; k < n; k++) (function (k) { U.nanti(function () { nyala(P.seq[k], P.nada * .62); tp.setAttribute('transform', 'translate(0 ' + (k % 2 ? 0 : -6) + ')'); }, 700 + k * P.nada); })(k);
         U.nanti(function () { giliran = true; tp.removeAttribute('transform'); U.ket('Giliranmu. <b>0</b> dari ' + n); }, 750 + n * P.nada);
       }
@@ -273,13 +290,13 @@ var MTS6 = (function () {
     },
     kadet: function (U, P) {
       U.pg.style.padding = '0'; U.pg.innerHTML = '<canvas style="width:100%;height:100%;display:block;touch-action:none;cursor:crosshair" tabindex="0" aria-label="Lapangan lempar tombak"></canvas>'; U.kk.innerHTML = '<div class="ket" aria-live="polite"></div>';
-      var cv = U.pg.firstChild, c = cv.getContext('2d'), W, H, s, ox, oy, i = 0, t0 = performance.now(), log = [], tb = null, kena = 0, tunggu = false, had = [], bd = { x: 500, y: 400 };
+      var cv = U.pg.firstChild, c = cv.getContext('2d'), W, H, s, ox, oy, i = 0, t0 = performance.now(), log = [], tb = null, kena = 0, poin = 0, tunggu = false, had = [], bd = { x: 500, y: 400 };
       U.ukur = function () { var d = Math.min(2, window.devicePixelRatio || 1); W = U.pg.clientWidth; H = U.pg.clientHeight; cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0); s = Math.min(W, 900) / 1000; ox = (W - 1000 * s) / 2; oy = Math.max(0, (H - 1000 * s) * .35); }; U.ukur();
       function skY() { return Math.min(s, (H * .8) / 700); } function px(x, y) { return [ox + x * s, oy + (y - 150) * skY() * (H > W ? 1.25 : 1)]; } function dari(X, Y) { return [Math.round(jepit((X - ox) / s, 0, 1000)), Math.round(jepit((Y - oy) / (skY() * (H > W ? 1.25 : 1)) + 150, 0, 1000))]; }
       function sx(q, t) { var f = (q.x + Math.floor(q.v * t / 1000)) % 1520; return 120 + (f < 760 ? f : 1520 - f); }
-      function giliran() { if (i >= P.sasaran.length) return U.selesai({ lempar: log }); t0 = performance.now(); tb = null; tunggu = false; var a = P.sasaran[i].a; U.ket('Tombak ' + (i + 1) + ' dari ' + P.sasaran.length + '. Kena <b>' + kena + '</b>, perlu ' + P.perlu + '. Angin ke ' + (a < 0 ? 'kiri' : 'kanan') + ', kekuatan <b>' + Math.abs(a) + '</b>'); }
-      function lempar(x, y) { if (tunggu || !U.main) return; var t = Math.round(performance.now() - t0); if (t > P.giliran_ms) return; tunggu = true; log.push([t, x, y]); var q = P.sasaran[i], ax = x + q.a * P.dorong, dx = ax - sx(q, t + P.terbang), dy = y - q.y, ok = dx * dx + dy * dy <= P.r * P.r; tb = { t: t, x: x, y: y, ax: ax, ok: ok }; U.bunyi(700, .15, .08, 'sine');
-        U.nanti(function () { if (ok) { kena++; U.bunyi(880, .4, .2); } else U.bunyi(180, .25, .12); had.push({ ok: ok, t: performance.now(), p: px(ax, y) }); }, P.terbang); U.nanti(function () { i++; if (kena >= P.perlu || kena + P.sasaran.length - i < P.perlu) { while (log.length < P.sasaran.length) log.push(null); U.selesai({ lempar: log }); } else giliran(); }, P.terbang + 750); }
+      function giliran() { if (i >= P.sasaran.length) return U.selesai({ lempar: log }); t0 = performance.now(); tb = null; tunggu = false; var a = P.sasaran[i].a; U.ket('Tombak ' + (i + 1) + ' dari ' + P.sasaran.length + (P.semua ? '. Poin <b>' + poin + '</b>' : '. Kena <b>' + kena + '</b>, perlu ' + P.perlu) + '. Angin ke ' + (a < 0 ? 'kiri' : 'kanan') + ', kekuatan <b>' + Math.abs(a) + '</b>'); }
+      function lempar(x, y) { if (tunggu || !U.main) return; var t = Math.round(performance.now() - t0); if (t > P.giliran_ms) return; tunggu = true; log.push([t, x, y]); var q = P.sasaran[i], ax = x + q.a * P.dorong, dx = ax - sx(q, t + P.terbang), dy = y - q.y, ok = dx * dx + dy * dy <= P.r * P.r, np = P.semua ? PmInti.lemparNilai(dx, dy, P.r) : 0; tb = { t: t, x: x, y: y, ax: ax, ok: ok }; U.bunyi(700, .15, .08, 'sine');
+        U.nanti(function () { if (ok) { kena++; poin += np; U.bunyi(880, .4, .2); } else U.bunyi(180, .25, .12); had.push({ ok: ok, np: np, t: performance.now(), p: px(ax, y) }); }, P.terbang); U.nanti(function () { i++; if (!P.semua && (kena >= P.perlu || kena + P.sasaran.length - i < P.perlu)) { while (log.length < P.sasaran.length) log.push(null); U.selesai({ lempar: log }); } else giliran(); }, P.terbang + 750); }
       cv.addEventListener('pointerdown', function (e) { e.preventDefault(); var b = cv.getBoundingClientRect(), g = dari(e.clientX - b.left, e.clientY - b.top); bd.x = g[0]; bd.y = g[1]; lempar(g[0], g[1]); });
       cv.addEventListener('pointermove', function (e) { var b = cv.getBoundingClientRect(), g = dari(e.clientX - b.left, e.clientY - b.top); bd.x = g[0]; bd.y = g[1]; });
       U.tombol = function (e) { var d = { ArrowLeft: [-25, 0], ArrowRight: [25, 0], ArrowUp: [0, -25], ArrowDown: [0, 25] }[e.key]; if (d) { e.preventDefault(); bd.x = jepit(bd.x + d[0], 0, 1000); bd.y = jepit(bd.y + d[1], 0, 1000); bd.key = 1; } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); lempar(bd.x, bd.y); } };
@@ -300,7 +317,7 @@ var MTS6 = (function () {
         var tt = tb && tb.ok ? Math.min(t, tb.t + P.terbang) : t, xx = sx(q, tt), p = px(xx, q.y), arah = sx(q, tt + 30) >= xx ? 1 : -1; kuda(p[0], p[1], jepit(s * 2.1, .7, 1.5), arah, tm, tb && tb.ok && t > tb.t + P.terbang); bendera(q.a, tm);
         if (!tunggu) { var b = px(bd.x, bd.y); c.strokeStyle = 'rgba(255,240,200,.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(b[0], b[1], 12, 0, TAU); c.moveTo(b[0] - 18, b[1]); c.lineTo(b[0] + 18, b[1]); c.moveTo(b[0], b[1] - 18); c.lineTo(b[0], b[1] + 18); c.stroke(); var fr = 1 - t / P.giliran_ms; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - 60, H - 14, 120, 5); c.fillStyle = '#f0cf72'; c.fillRect(W / 2 - 60, H - 14, 120 * Math.max(0, fr), 5); }
         if (tb) { var u = jepit((t - tb.t) / P.terbang, 0, 1), a0 = [W / 2, H + 20], a1 = px(tb.x + (tb.ax - tb.x) * u, tb.y), X = a0[0] + (a1[0] - a0[0]) * u, Y = a0[1] + (a1[1] - a0[1]) * u - Math.sin(u * Math.PI) * 40, sk = 1.5 - u * .8, an = Math.atan2(a1[1] - a0[1] - Math.cos(u * Math.PI) * 60, a1[0] - a0[0]); if (u < 1 || !tb.ok || t < tb.t + P.terbang + 700) { c.save(); c.translate(X, Y); c.rotate(an); c.scale(sk, sk); if (u >= 1 && !tb.ok) c.globalAlpha = jepit(1 - (t - tb.t - P.terbang) / 500, 0, 1); c.strokeStyle = '#7a4c22'; c.lineWidth = 4; c.beginPath(); c.moveTo(-46, 0); c.lineTo(2, 0); c.stroke(); c.fillStyle = '#eef2ff'; c.beginPath(); c.moveTo(16, 0); c.lineTo(0, -5); c.lineTo(0, 5); c.fill(); c.strokeStyle = '#c8402a'; c.lineWidth = 3; c.beginPath(); c.moveTo(-10, -5); c.lineTo(-10, 5); c.stroke(); c.restore(); } }
-        had = had.filter(function (z) { return performance.now() - z.t < 700; }); had.forEach(function (z) { var v = (performance.now() - z.t) / 700; c.globalAlpha = 1 - v; c.fillStyle = z.ok ? '#ffe9a0' : '#e8b0a0'; c.font = '700 22px Georgia,serif'; c.textAlign = 'center'; c.fillText(z.ok ? 'Kena' : 'Meleset', z.p[0], z.p[1] - 50 - v * 20); if (z.ok) for (var j = 0; j < 12; j++) { var an2 = j / 12 * TAU; c.beginPath(); c.arc(z.p[0] + Math.cos(an2) * v * 70, z.p[1] + Math.sin(an2) * v * 70, 3, 0, TAU); c.fill(); } c.globalAlpha = 1; });
+        had = had.filter(function (z) { return performance.now() - z.t < 700; }); had.forEach(function (z) { var v = (performance.now() - z.t) / 700; c.globalAlpha = 1 - v; c.fillStyle = z.ok ? '#ffe9a0' : '#e8b0a0'; c.font = '700 22px Georgia,serif'; c.textAlign = 'center'; c.fillText(z.ok ? z.np ? '+' + z.np : 'Kena' : 'Meleset', z.p[0], z.p[1] - 50 - v * 20); if (z.ok) for (var j = 0; j < 12; j++) { var an2 = j / 12 * TAU; c.beginPath(); c.arc(z.p[0] + Math.cos(an2) * v * 70, z.p[1] + Math.sin(an2) * v * 70, 3, 0, TAU); c.fill(); } c.globalAlpha = 1; });
       });
       function mod1(a, b) { return ((a % b) + b) % b; }
       U.kosong = function () { while (log.length < P.sasaran.length) log.push(null); return { lempar: log }; }; U.rinci = function (x) { return (x.kena || 0) + ' dari ' + P.sasaran.length + ' tombak mengenai sasaran, perlu ' + P.perlu + '.'; }; giliran();
@@ -330,7 +347,7 @@ var MTS6 = (function () {
         P.tamu.forEach(function (c, i) { var sn = saji[i] && t < saji[i] + 700; if (sn || (!saji[i] && t >= c.t && t <= c.t + P.sabar)) { var j = i % P.kursi; if (kursi[j] >= 0 && sn) return; kursi[j] = i; } });
         kursi.forEach(function (i, j) { if (i >= 0) h += prajurit(j, i, jepit(1 - (t - P.tamu[i].t) / P.sabar, 0, 1), !!saji[i]); }); tm.innerHTML = h; tk.innerHTML = tungku(0, t) + tungku(1, t) + tungku(2, t);
         if (fk) { var f = svg.querySelector(fk[0] != null ? '[data-k="' + fk[0] + '"]' : '[data-p="' + fk[1] + '"]'); if (f) f.focus({ preventScroll: true }); }
-        U.ket('Tersaji <b>' + n + '</b>, perlu ' + P.perlu); });
+        U.ket('Tersaji <b>' + n + '</b>' + (P.semua ? '' : ', perlu ' + P.perlu)); });
       U.batas(P.max_ms, akhir); U.kosong = function () { return { aksi: aksi }; }; U.rinci = function (x) { return (x.tersaji || 0) + ' prajurit makan kenyang, perlu ' + P.perlu + '.'; };
     }
   };
@@ -347,9 +364,17 @@ var MTS6 = (function () {
       if (v.selesai) { U.katamenang = 'Airnya jernih'; return U.nanti(function () { hasil(true, v.efek || {}, {}); }, 900); } if (v.gagal || v.jeda > 0) return U.nanti(function () { hasil(false, { jeda: v.jeda }, {}); }, v.gagal ? 1100 : 0); U.ket('Kesempatan tersisa <b>' + (6 - v.tebakan.length) + '</b>');
     }
     function tekan(h) {
-      if (sibuk || !V || !U.main) return; if (h === 'DEL') isi = isi.slice(0, -1); else if (h === 'OK') { if (isi.length < 5) { U.ket('Katanya lima huruf.'); return; } sibuk = true; U.ket('Airnya beriak…'); return rpc('api_s6', ['sumur_tebak', o.preset, isi]).then(function (v) { sibuk = false; if (!U.mati) { U.bunyi(v.benar ? 520 : 240, .4, .15, 'sine'); terima(v); } }, function (e) { sibuk = false; if (!U.mati) U.ket(esc(e.message || 'Sambungan terputus.')); }); } else if (isi.length < 5) { isi += h; U.bunyi(300 + isi.length * 40, .06, .07, 'sine'); } gambar();
+      if (sibuk || !V || !U.main) return; if (h === 'DEL') isi = isi.slice(0, -1); else if (h === 'OK') { if (isi.length < 5) { U.ket('Katanya lima huruf.'); return; } sibuk = true; U.ket('Airnya beriak…'); if (o.pulau) return tebakPulau(isi); return rpc('api_s6', ['sumur_tebak', o.preset, isi]).then(function (v) { sibuk = false; if (!U.mati) { U.bunyi(v.benar ? 520 : 240, .4, .15, 'sine'); terima(v); } }, function (e) { sibuk = false; if (!U.mati) U.ket(esc(e.message || 'Sambungan terputus.')); }); } else if (isi.length < 5) { isi += h; U.bunyi(300 + isi.length * 40, .06, .07, 'sine'); } gambar();
+    }
+    function tebakPulau(k) {
+      rpc('api_pulau', ['tebak', o.pulau.id, k]).then(function (r) {
+        sibuk = false; if (U.mati) return; U.bunyi(r.tepat ? 520 : 240, .4, .15, 'sine'); V.tebakan.push({ k: k, w: r.warna }); isi = ''; gambar();
+        if (r.tepat || !(r.sisa > 0)) { U.main = false; U.ket(r.tepat ? 'Airnya jernih.' : 'Airnya keruh lagi.'); return U.nanti(function () { U.tutup(r.tepat ? { log: {} } : { gagal: 'Kata itu: ' + r.kata + '.' }); }, 1100); }
+        U.ket('Kesempatan tersisa <b>' + r.sisa + '</b>');
+      }, function (e) { sibuk = false; if (!U.mati) U.ket(esc(e.message || 'Sambungan terputus.')); });
     }
     U.kk.onclick = function (e) { var b = e.target.closest('[data-h]'); if (b) tekan(b.getAttribute('data-h')); }; U.tombol = function (e) { if (e.ctrlKey || e.metaKey) return; if (/^[a-z]$/i.test(e.key)) tekan(e.key.toUpperCase()); else if (e.key === 'Backspace') tekan('DEL'); else if (e.key === 'Enter' && !(document.activeElement && document.activeElement.closest(".hrf"))) { e.preventDefault(); tekan('OK'); } };
+    if (o.pulau) { V = { tebakan: [] }; gambar(); U.ket('Tebak kata lima huruf. Kesempatan <b>6</b>'); return; }
     rpc('api_s6', ['sumur', o.preset]).then(function (v) { if (!U.mati) terima(v); }, function (e) { if (!U.mati) U.ket(esc(e.message || 'Sambungan terputus.')); });
   }
   return { main: main, isOpen: function () { return !!cur; }, INFO: INFO, TUPAI: TUPAI, _u: function () { return cur; } };

@@ -169,6 +169,12 @@ begin
     if v_sv is not null then r := r || jsonb_build_object('bulan', v_sv); end if;
   exception when others then raise warning '[bulan] state: %', sqlerrm;
   end;
+  -- BroomBack Island (0280): key 'pulau' hanya selama pulaunya ada, di Mare masa kini
+  begin
+    v_sv := game.pm_view(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('pulau', v_sv); end if;
+  exception when others then raise warning '[pulau] state: %', sqlerrm;
+  end;
   -- Pria di Pojok (0256): key 'aldilah' hanya untuk yang berhak dan belum selesai
   begin
     v_sv := game.ald_view(v_pid);

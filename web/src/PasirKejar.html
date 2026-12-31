@@ -175,11 +175,12 @@ var PSK = (function () {
    * 2. Buntuti di Keramaian — tahan untuk berjalan, berhenti saat ia menoleh
    * ===================================================================== */
   function buntuti(m) {
+    var GK = m && m.pulau ? m.pulau.gerak() : null, terakhir = 'jalan';   // BroomBack Island: gerak dihitung inti langkah tetap (PmInti), tanpa ujung
     K.busy(true);
     var lvl = Math.min(3, (kj() && kj().n) || 1);
     var ov = document.createElement('div'); ov.className = 'psk-ov';
-    ov.innerHTML = '<h3>Buntuti di Keramaian &middot; ' + esc(here()) + '</h3>' +
-      '<div class="msg"><b>Tahan</b> untuk berjalan, <b>lepas</b> untuk berhenti. Bila payung rendanya <b>berhenti berputar</b>, ia akan menoleh. Berlindunglah di balik lapak, dan jangan sampai tertinggal.</div>' +
+    ov.innerHTML = '<h3>Buntuti di Keramaian &middot; ' + esc(GK ? m.kicker : here()) + '</h3>' +
+      '<div class="msg"><b>Tahan</b> untuk berjalan, <b>lepas</b> untuk berhenti. ' + (GK ? 'Bila payung renda itu' : 'Bila payung rendanya') + ' <b>berhenti berputar</b>, ia akan menoleh. Berlindunglah di balik lapak, dan jangan sampai tertinggal.</div>' +
       '<canvas width="' + (window.innerWidth < 560 ? 460 : 760) + '" height="250"></canvas><div class="meters"><span><b>Curiga</b><i></i><i></i><i></i></span><span><b>Hilang</b><i></i><i></i><i></i></span></div>' +
       '<div class="row"><button class="btn btn-gold hold" type="button">Tahan untuk berjalan</button><button class="btn btn-ghost-ink" type="button" data-x>Nanti dulu</button></div>';
     document.body.appendChild(ov);
@@ -189,14 +190,16 @@ var PSK = (function () {
     var st = 'jalan', stT = 2.2, spin = 0, fake = false, caughtCd = 0;
     var STALL = [22, 38, 55, 71, 88, 104], CROWD = [];
     for (var i = 0; i < 22; i++) CROWD.push({ x: Math.random() * L, v: (Math.random() < .5 ? -1 : 1) * (0.6 + Math.random()), c: ['#7a3a2a', '#2a4a6a', '#5a6a2a', '#6a2a5a', '#8a6a2a'][i % 5], y: 205 + (i % 3) * 14 });
+    if (GK) { L = 1e9; STALL = GK.C.lapak; CROWD.forEach(function (c) { c.x = Math.random() * 60; }); }
     function down(e) { e.preventDefault(); hold = true; started = true; } function up() { hold = false; }
     hb.addEventListener('pointerdown', down); ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { hb.addEventListener(ev, up); });
     function key(e) { if (e.key === ' ') { e.preventDefault(); hold = e.type === 'keydown'; started = true; } }
     document.addEventListener('keydown', key); document.addEventListener('keyup', key);
-    function cover() { return STALL.some(function (s) { return pl > s - 4 && pl < s + 4; }); }
+    function cover() { return GK ? GK.C.lindung : STALL.some(function (s) { return pl > s - 4 && pl < s + 4; }); }
     function meters() { for (var i = 0; i < 3; i++) { mC[i].className = i < Math.floor(cur) ? 'on' : ''; mH[i].className = i < Math.floor(lost) ? 'on' : ''; } }
     function end(grade) {
       if (done) return; done = true; document.removeEventListener('keydown', key); document.removeEventListener('keyup', key);
+      if (GK) { msg.innerHTML = grade === 'lihat' ? '<b>Ia melihatmu.</b> Payung renda itu menutup dan menghilang di gang sempit.' : '<b>Kau kehilangan dia</b> di tengah keramaian.'; K.au('splash'); setTimeout(function () { ov.remove(); K.busy(false); m.cb({ log: { log: GK.log } }); }, 1200); return; }
       hb.remove();
       msg.innerHTML = grade === 'gagal' ? (cur >= 3 ? '<b>Ia melihatmu.</b> Payung renda itu menutup dan menghilang di gang sempit.' : '<b>Kau kehilangan dia</b> di tengah keramaian.') :
         'Franziska naik sekoci di ujung pasar. Haluan kapal putih itu berputar... <b>kau melihat arahnya.</b>';
@@ -204,12 +207,16 @@ var PSK = (function () {
       var x = ov.querySelector('[data-x]'); x.textContent = 'Lanjut'; x.className = 'btn btn-gold';
       x.onclick = function () { ov.remove(); K.busy(false); kirim('buntuti', grade); };
     }
-    ov.querySelector('[data-x]').onclick = function () { if (done) return; done = true; document.removeEventListener('keydown', key); document.removeEventListener('keyup', key); ov.remove(); K.busy(false); };
+    ov.querySelector('[data-x]').onclick = function () { if (done) return; done = true; document.removeEventListener('keydown', key); document.removeEventListener('keyup', key); ov.remove(); K.busy(false); if (GK) m.cb({ cancelled: true }); };
     function nextTurn() { return Math.max(1.8, 4.2 - lvl * 0.6) + Math.random() * 2.2; }
     function loop(ts) {
       if (!ov.isConnected) return;
       var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016; last = ts;
-      if (!done && started) {
+      if (GK && !done && started) {
+        var C = GK.C; if (hold !== C.hold) GK.masuk('k', hold ? 1 : 0);
+        GK.maju(function (e) { if (e[0] === 'curiga') K.au('splash'); }); fz = C.fz; pl = C.pl; cur = C.cur; lost = C.lost; st = C.st; spin = C.spin;
+        if (C.usai) end(C.sebab);
+      } else if (!done && started) {
         t += dt; stT -= dt; caughtCd = Math.max(0, caughtCd - dt);
         if (st === 'jalan') { fz += 2.6 * dt; spin += dt * 6; if (stT <= 0) { st = 'tanda'; stT = 0.65; fake = lvl >= 2 && Math.random() < 0.18 + lvl * 0.06; } }
         else if (st === 'tanda') { if (stT <= 0) { if (fake) { st = 'jalan'; stT = nextTurn(); } else { st = 'toleh'; stT = 1.1 + Math.random() * 0.5; } } }
@@ -222,7 +229,7 @@ var PSK = (function () {
         if (cur >= 3 || lost >= 3) end('gagal');
         else if (fz >= L) end(cur < 1 && lost < 1 ? 'sempurna' : 'lulus');
       }
-      CROWD.forEach(function (c) { c.x += c.v * dt; if (c.x < 0) c.x += L; if (c.x > L) c.x -= L; });
+      CROWD.forEach(function (c) { c.x += c.v * dt; if (GK) { var b0 = Math.max(0, pl - 8) - 12; if (c.x < b0) c.x += 60; if (c.x > b0 + 60) c.x -= 60; return; } if (c.x < 0) c.x += L; if (c.x > L) c.x -= L; });
       draw(); meters();
       requestAnimationFrame(loop);
     }
@@ -268,7 +275,8 @@ var PSK = (function () {
       g.globalAlpha = 1;
       g.restore();
       if (fz - pl > 26) { g.fillStyle = 'rgba(42,26,10,.55)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff3d6'; g.font = '18px sans-serif'; g.fillText('Payung renda itu hilang di keramaian... kejar!', 20, 40); }
-      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(16, H - 14, W - 32, 6); g.fillStyle = '#f4f0e6'; g.fillRect(16, H - 14, (W - 32) * Math.min(1, fz / L), 6);
+      if (GK) { g.fillStyle = 'rgba(42,26,10,.72)'; g.fillRect(12, 12, 118, 30); g.fillStyle = '#fff3d6'; g.font = 'bold 18px sans-serif'; g.fillText(Math.floor(pl) + ' langkah', 22, 33); }
+      else { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(16, H - 14, W - 32, 6); g.fillStyle = '#f4f0e6'; g.fillRect(16, H - 14, (W - 32) * Math.min(1, fz / L), 6); }
       if (!started) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff3d6'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.fillText('Tahan tombol (atau spasi) untuk mulai membuntuti', W / 2, H / 2); g.textAlign = 'left'; }
     }
     requestAnimationFrame(loop);

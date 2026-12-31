@@ -166,7 +166,7 @@ var MTGames4 = (function () {
     var PERIOD = 1.45;
     var bBtn = pad.querySelector('[data-b]'), sBtn = pad.querySelector('[data-s]');
     function setBell(on) {
-      if (CT && !CT.usai && !G.done && on !== G.bell) { if (on) jalan = true; if (jalan) LOG.push([CT.t, on ? 1 : 0]); }
+      if (CT && !CT.usai && !G.done && on !== G.bell) { if (on) { if (!jalan && opts.pulau) opts.pulau.siap(); jalan = true; } if (jalan) LOG.push([CT.t, on ? 1 : 0]); }
       G.bell = on; bBtn.classList.toggle('on', on);
     }
     function samakan() { G.ph = CT.ph; G.h = CT.h / 10000; G.n = CT.n; G.cold = CT.cold; G.swingT = CT.sw / 100; G.lift = Math.min(1, CT.ct / 63); }
@@ -225,6 +225,7 @@ var MTGames4 = (function () {
     }
     function finish() {
       if (G.done) return; G.done = true;
+      if (opts.pulau) { S.close(false, { log: { log: LOG } }); return; }   // BroomBack Island
       var clean = G.burns === 0 && G.cold === 0, sc = CT ? TEMPA_INTI.skor(CT) : clamp(Math.round(total() + (clean ? 16 : 0)), 0, 100);
       var grade = sc >= 90 ? 'sempurna' : sc >= 70 ? 'baik' : sc >= 50 ? 'kasar' : 'retak';
       var tep = G.strikes.filter(function (x) { return x === PT; }).length, dek = G.strikes.filter(function (x) { return x === PN; }).length;
@@ -387,36 +388,38 @@ var MTGames4 = (function () {
     var keys = document.createElement('div'); keys.className = 'ltg-keys'; keys.innerHTML = 'Tahan <kbd>Spasi</kbd> / <kbd>&#8595;</kbd> untuk menyelam &middot; <kbd>&#8592;</kbd> <kbd>&#8594;</kbd> atau <kbd>A</kbd> <kbd>D</kbd> bergeser'; S.body.appendChild(keys);
     function rnd(a, b) { return a + Math.random() * (b - a); }
     var D = { x: 450, y: SURF + 6, vx: 0, vy: 0, breath: 60, dive: false, steer: 0, ptrX: null, heart: !!opts.haveHeart, beads: 0, t: 0, last: 0, hitCd: 0, band: 0, crossed: false, wasDeep: false, done: false, t0: Date.now(), dizzy: 0 };
-    var vents = [{ x: 96, y: 400 }, { x: 808, y: 320 }, { x: 140, y: 500 }, { x: 760, y: 470 }].map(function (v) { return { x: v.x, y: v.y, used: false, ph: Math.random() * 6 }; });
-    var jelly = [{ x: 300, y: 300 }, { x: 610, y: 260 }, { x: 520, y: 420 }, { x: 250, y: 470 }].map(function (j, i) { return { x0: j.x, y0: j.y, x: j.x, y: j.y, ph: i * 1.7, amp: rnd(30, 60), sp: rnd(0.5, 0.9) }; });
-    var eels = [{ x: 70, y: 330, dir: 1 }, { x: 830, y: 410, dir: -1 }].map(function (e, i) { return { x: e.x, y: e.y, dir: e.dir, ph: i * 1.3 }; });
-    var pearls = []; [[120, 280], [790, 250], [100, 360], [820, 380], [180, 450], [720, 520], [360, 520], [560, 500]].forEach(function (p) { pearls.push({ x: p[0] + rnd(-10, 10), y: p[1] + rnd(-10, 10), got: false, ph: Math.random() * 6 }); });
-    var bands = [{ y: 300, h: 34, f: 70 }, { y: 410, h: 36, f: -100 }];
+    // BroomBack Island: gerak dihitung inti langkah tetap (PmInti); D menjadi keadaan intinya, M = masukan pemain
+    var GK = opts.pulau ? opts.pulau.gerak() : null, M = D; if (GK) { D = GK.C; M = { dive: false, steer: 0, ptrX: null }; }
+    var vents = GK ? GK.C.vents : [{ x: 96, y: 400 }, { x: 808, y: 320 }, { x: 140, y: 500 }, { x: 760, y: 470 }].map(function (v) { return { x: v.x, y: v.y, used: false, ph: Math.random() * 6 }; });
+    var jelly = GK ? GK.C.jelly : [{ x: 300, y: 300 }, { x: 610, y: 260 }, { x: 520, y: 420 }, { x: 250, y: 470 }].map(function (j, i) { return { x0: j.x, y0: j.y, x: j.x, y: j.y, ph: i * 1.7, amp: rnd(30, 60), sp: rnd(0.5, 0.9) }; });
+    var eels = GK ? GK.C.eels : [{ x: 70, y: 330, dir: 1 }, { x: 830, y: 410, dir: -1 }].map(function (e, i) { return { x: e.x, y: e.y, dir: e.dir, ph: i * 1.3 }; });
+    var pearls = GK ? GK.C.pearls : []; (GK ? [] : [[120, 280], [790, 250], [100, 360], [820, 380], [180, 450], [720, 520], [360, 520], [560, 500]]).forEach(function (p) { pearls.push({ x: p[0] + rnd(-10, 10), y: p[1] + rnd(-10, 10), got: false, ph: Math.random() * 6 }); });
+    var bands = GK ? GK.C.bands : [{ y: 300, h: 34, f: 70 }, { y: 410, h: 36, f: -100 }];
     var kima = { x: 450, y: 528, ph: 0 };
     var guide = !opts.haveHeart && opts.guide !== false ? { x: 420, y: SURF + 10 } : null;
     var bubbles = [];
     function say(t, cls) { msg.className = 'tsg-msg ' + (cls || ''); msg.innerHTML = t; }
     var dBtn = pad.querySelector('[data-dive]');
-    function setDive(on) { D.dive = on; dBtn.classList.toggle('on', on); }
+    function setDive(on) { M.dive = on; dBtn.classList.toggle('on', on); }
     S.on(dBtn, 'pointerdown', function (e) { e.preventDefault(); setDive(true); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { S.on(dBtn, ev, function () { setDive(false); }); });
     pad.querySelectorAll('[data-d]').forEach(function (b) {
       var d = +b.getAttribute('data-d');
-      S.on(b, 'pointerdown', function (e) { e.preventDefault(); D.steer = d; });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { S.on(b, ev, function () { if (D.steer === d) D.steer = 0; }); });
+      S.on(b, 'pointerdown', function (e) { e.preventDefault(); M.steer = d; });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { S.on(b, ev, function () { if (M.steer === d) M.steer = 0; }); });
     });
-    S.on(C.cv, 'pointerdown', function (e) { e.preventDefault(); setDive(true); D.ptrX = C.pt(e).x; try { C.cv.setPointerCapture(e.pointerId); } catch (x) { } });
-    S.on(C.cv, 'pointermove', function (e) { if (D.dive) D.ptrX = C.pt(e).x; });
-    ['pointerup', 'pointercancel'].forEach(function (ev) { S.on(C.cv, ev, function () { setDive(false); D.ptrX = null; }); });
+    S.on(C.cv, 'pointerdown', function (e) { e.preventDefault(); setDive(true); M.ptrX = C.pt(e).x; try { C.cv.setPointerCapture(e.pointerId); } catch (x) { } });
+    S.on(C.cv, 'pointermove', function (e) { if (M.dive) M.ptrX = C.pt(e).x; });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { S.on(C.cv, ev, function () { setDive(false); M.ptrX = null; }); });
     S.on(window, 'keydown', function (e) {
       if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { setDive(true); e.preventDefault(); }
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { D.steer = -1; e.preventDefault(); }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { D.steer = 1; e.preventDefault(); }
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { M.steer = -1; e.preventDefault(); }
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { M.steer = 1; e.preventDefault(); }
     }, true);
     S.on(window, 'keyup', function (e) {
       if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setDive(false);
-      if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') && D.steer < 0) D.steer = 0;
-      if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') && D.steer > 0) D.steer = 0;
+      if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') && M.steer < 0) M.steer = 0;
+      if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') && M.steer > 0) M.steer = 0;
     }, true);
     function kimaOpen() { var c = (D.t + 1.2) % 4; return c < 1.7; }
     function hurt(n, why) { if (D.hitCd > 0) return false; D.breath = Math.max(0, D.breath - n); D.hitCd = 1.1; au('error'); say(why + ' (-' + n + ' napas)', 'bad'); return true; }
@@ -437,7 +440,23 @@ var MTGames4 = (function () {
       else { au('splash'); S.body.insertAdjacentHTML('beforeend', '<div class="ltg-card"><div class="s">Napas habis</div><div class="g">Ipo menarikmu ke atas</div><div class="q">"' + (why || 'Kau hampir jadi ikan! Istirahat dulu. Nenek bilang orang yang terburu-buru di bawah air biasanya tidak naik lagi.') + '"</div></div>'); }
       finishBtn(S, ok ? 'Naik ke perahu' : 'Istirahat', res);
     }
+    function kejadian(e) {
+      var a = e[0];
+      if (a === 'sakit') { au('error'); say({ ubur: 'Ubur-ubur api menyengat!', belut: 'Belut karang menyambar!', kima: 'Kima menutup! Tanganmu terjepit' }[e[1]] + ' (-' + e[2] + ' napas)', 'bad'); }
+      else if (a === 'napas') { au('coin'); say('Gelembung dari celah karang. <b>+8 napas</b>.', 'good'); } else if (a === 'mutiara') au('coin');
+      else if (a === 'kima') { au('success'); say('<b>Mutiara induk!</b> Nilainya tiga. Waktu naik, <b>pelankan di garis hijau</b> dan tunggu dua hitungan.', 'good'); }
+      else if (a === 'jernih') { au('coin'); say('Kepalamu jernih. Sekarang naik pelan-pelan.', 'good'); }
+      else if (a === 'pusing') { au('error'); say('Kau naik terlalu cepat' + (e[1] ? ', ' + e[1] + ' mutiara terlepas dari genggaman.' : '.'), 'bad'); }
+    }
+    function updatePulau(dt) {
+      var px = M.ptrX == null ? null : clamp(Math.round(M.ptrX), -200, 1100);
+      if (M.dive !== D.dive) GK.masuk('d', M.dive ? 1 : 0); if (M.steer !== D.steer) GK.masuk('k', M.steer); if (px !== D.ptrX) GK.masuk('x', px); GK.maju(kejadian);
+      vents.forEach(function (v) { if (Math.random() < dt * 3) bubbles.push({ x: v.x + rnd(-6, 6), y: v.y, r: rnd(2, 5), used: v.used }); });
+      bubbles.forEach(function (b) { b.y -= 60 * dt; b.x += Math.sin(D.t * 3 + b.y * 0.05) * 0.3; }); bubbles = bubbles.filter(function (b) { return b.y > SURF; }); hud();
+      if (D.usai && !D.done) { D.done = true; au(D.naik ? 'victory' : 'splash'); say(D.naik ? 'Kau naik membawa <b>' + D.beads + ' mutiara</b>.' : 'Napasmu habis. Kau ditarik ke perahu.', D.naik ? 'good' : 'bad'); S.timers.push(setTimeout(function () { S.close(false, { log: { log: GK.log } }); }, 1100)); }
+    }
     function update(dt) {
+      if (GK) return updatePulau(dt);
       D.t += dt; D.hitCd = Math.max(0, D.hitCd - dt); D.dizzy = Math.max(0, D.dizzy - dt);
       if (AUTO && !D.done) {
         var target = !D.heart ? { x: kima.x, y: kima.y - 18 } : { x: 450, y: SURF };

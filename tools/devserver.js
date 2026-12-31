@@ -42,6 +42,14 @@ const DIST = path.join(__dirname, '..', 'dist');
     } });
     mjPort = await mj.mulai(0);
   } catch (e) { console.log('Server Mahjong tidak dijalankan: ' + e.message.split('\n')[0]); }
+  // Penghitung nilai BroomBack Island (layanan marantau-pm) di proses yang sama.
+  try {
+    const { buatServer } = require('../deploy/selfhost/pm/server');
+    buatServer({}, { db: {
+      ambil: async v => (await H.sql('select game.pm_ambil($1, 10) r', [v]))[0].r,
+      nilai: async (id, h) => (await H.sql('select game.pm_nilai($1, $2::jsonb) r', [id, JSON.stringify(h)]))[0].r, tutup: async () => {}
+    } }).putaran();
+  } catch (e) { console.log('Penghitung nilai pulau tidak dijalankan: ' + e.message.split('\n')[0]); }
   const ANON_OK = new Set();
   const grants = await H.sql(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'api_%' and has_function_privilege('anon', p.oid, 'execute')`);

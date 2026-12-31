@@ -643,6 +643,7 @@ var MTGames5 = (function () {
       '<button class="btn" type="button" data-a="clear">Kosongkan rak</button><button class="btn" type="button" data-a="hint" disabled>Tanya ' + nm + '</button>' +
       '<button class="btn btn-gold" type="button" data-a="done" disabled>Selesai</button>');
     if (AIR) tools.querySelector('[data-a=done]').style.display = 'none';
+    if (opts.pulau) tools.querySelector('[data-a=hint]').style.display = 'none';   // BroomBack Island: tanpa bantuan
     S.body.appendChild(tools);
     var keys = el('div', 'gdg-keys', 'Seret peti ke rak &middot; <kbd>R</kbd> atau klik kanan untuk memutar &middot; <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan &middot; ketuk peti lalu ketuk rak juga bisa');
     S.body.appendChild(keys);
@@ -810,6 +811,7 @@ var MTGames5 = (function () {
     function grade() { var par = L.par || L.items.length; var mt = opts.mutu || ['Seperti Dibereskan Sendiri', 'Rapi Sekali', 'Rapi']; return moves <= par ? mt[0] : moves <= Math.round(par * 1.5) ? mt[1] : mt[2]; }
     function win() {
       won = true; sel = null; refresh(true); au('success');
+      if (opts.pulau) { var ly = {}; Object.keys(P).forEach(function (id) { ly[id] = { x: P[id].x, y: P[id].y, r: P[id].r }; }); S.close(false, { log: { layout: ly } }); return; }
       var g = grade(), secs = Math.round((Date.now() - t0) / 1000);
       var line = (opts.winLines && opts.winLines[g]) || { 'Seperti Dibereskan Sendiri': 'Masya Allah, Kapten&hellip; rapinya seperti Bibi sendiri yang membereskan.', 'Rapi Sekali': 'Rapi sekali. Lorongnya bisa dilewati lagi.', 'Rapi': 'Nah, sudah rapi. Terima kasih, Kapten.' }[g];
       box.say(line, 'good');
@@ -899,7 +901,7 @@ var MTGames5 = (function () {
     S.raf = requestAnimationFrame(frame);
 
     if (AUTO) {
-      var sol = solve(L), ids = L.items.map(function (it) { return it.id; });
+      var sol = opts.__plan || solve(L), ids = L.items.map(function (it) { return it.id; });
       ids.sort(function (a, b) { return sol[a].y - sol[b].y || sol[a].x - sol[b].x; });
       var ai = 0;
       var tm = setInterval(function () { if (ai >= ids.length) { clearInterval(tm); S.timers.push(setTimeout(function () { if (!won) tools.querySelector('[data-a=done]').click(); }, 400)); return; } var id = ids[ai++]; rot[id] = sol[id].r; place(id, sol[id]); }, 160);
@@ -998,7 +1000,7 @@ var MTGames5 = (function () {
     box.say(opts.intro || 'Bibi tidak bisa membaca huruf, Kapten. Di buku, jumlahnya Bibi tulis pakai <b>turus</b>. Coba cari peti yang tidak cocok dengan buku.');
     if (isTouch()) box.el.insertAdjacentHTML('beforeend', '<div class="muted small" style="margin-top:4px">Tahan & geser jari untuk <b>lup</b>. Ketuk ' + esc(WD) + ' untuk menandai.</div>');
 
-    var order = L.crates.slice(), found = {}, miss = 0, flash = {}, lens = null, won = false, finaleT = -1, t = 0;
+    var order = L.crates.slice(), found = {}, miss = 0, flash = {}, lens = null, won = false, finaleT = -1, t = 0, tunjuk = [];
     var lay = {};
     function layout() {
       var r = C.el.getBoundingClientRect(); narrow = r.width < 620;
@@ -1120,6 +1122,7 @@ var MTGames5 = (function () {
     function mark(c) {
       if (won || !c) return;
       if (found[c.id]) return;
+      if (opts.pulau) tunjuk.push(c.id);   // BroomBack Island: semua ketukan dicatat, termasuk yang salah
       if (bad[c.id]) {
         found[c.id] = 1; au('coin');
         var r = rows[c.row], why = bad[c.id] === 'qty' ? 'Buku mencatat <b>' + r.qty + '</b>, ' + (opts.crateWord ? esc(WD) + ' ini' : 'peti berisi') + ' <b>' + c.qty + '</b>.' : bad[c.id] === 'cap' ? 'Buku: <b>' + capNama(r.cap) + '</b>. ' + (opts.crateWord ? 'Di ' + esc(WD) + ' ini' : 'Peti') + ': <b>' + capNama(c.cap) + '</b>.' : 'Buku: <b>' + esc(r.berat) + '</b>. ' + (opts.crateWord ? 'Di ' + esc(WD) + ' ini' : 'Angka di peti dikerok') + ': <b>' + esc(c.berat) + '</b>.';
@@ -1127,12 +1130,14 @@ var MTGames5 = (function () {
         var n = Object.keys(found).length;
         hud.querySelector('.gd-f').textContent = n;
         box.say((opts.foundLines || ['Itu dia. Cap lilin merah itu lagi.', 'Satu lagi&hellip; Bibi sudah curiga dari dulu.', 'Semua dari Jendral itu.'])[Math.min(n - 1, 2)], 'good');
+        if (n >= NBAD && opts.pulau) { won = true; au('success'); S.close(false, { log: { pilih: tunjuk } }); return; }
         if (n >= NBAD) S.timers.push(setTimeout(win, 2300));
       } else {
         miss++; au('error'); flash[c.id] = 1;
         hud.querySelector('.gd-x').textContent = miss;
         if (miss >= 3) {
           box.say(opts.resetLine || 'Aduh, Kapten, Bibi bereskan ulang dulu raknya, ya. Coba lagi pelan-pelan.', 'bad');
+          if (opts.pulau) { found = {}; miss = 0; hud.querySelector('.gd-f').textContent = 0; hud.querySelector('.gd-x').textContent = 0; return; }
           S.timers.push(setTimeout(function () { order = shuffle(order); found = {}; miss = 0; hud.querySelector('.gd-f').textContent = 0; hud.querySelector('.gd-x').textContent = 0; layout(); au('page'); }, 900));
         } else box.say(opts.okLine || 'Yang itu cocok dengan buku, Kapten. Coba hitung lagi turusnya.', 'bad');
       }

@@ -436,11 +436,13 @@ var MTGames9 = (function () {
       S.hud.innerHTML = '<span style="padding:0 16px;text-align:center">Ketuk mengikuti <b>' + P.beats + ' ' + TX.kata + '</b>. Dua yang pertama hanya contoh.</span>';
       S.say('Dengarkan dua ' + TX.kata + ', lalu ketuk layar <b>bersama</b> setiap ' + TX.kata + ' berikutnya.');
       S.buttons([]);
-      var start = performance.now() + 600;
+      var start = performance.now() + (P.langsung ? 1800 : 600), sunyi = P.langsung && window.PmInti;
+      if (P.langsung) { S.hud.innerHTML = ''; S.say('Dua ' + TX.kata + ' pertama hanya contoh. Sesudah itu ketuk layar bersama tiap ' + TX.kata + ', dan <b>teruskan iramanya</b> walau bunyinya menghilang.'); log.t0_ms = Math.round(T() + start + 2 * P.interval_ms - performance.now()); }
       for (var k = 0; k < P.beats + 2; k++) {
         var w = start + k * P.interval_ms; beatsAt.push(w);
+        if (sunyi && k >= 2 && !PmInti.detakTerdengar(k - 2)) continue;   // BroomBack Island: makin lama makin sepi
         thump(w, 0.85, 44, 0.9); S.ripple(0.5, 0.5, 2, w);
-        (function (w2, kk) { S.later(function () { flash = performance.now() + 350; vib(30); if (kk === 2) { log.t0_ms = T(); } }, Math.max(0, w2 - performance.now())); })(w, k);
+        (function (w2, kk) { S.later(function () { flash = performance.now() + 350; vib(30); if (kk === 2 && !P.langsung) { log.t0_ms = T(); } }, Math.max(0, w2 - performance.now())); })(w, k);
       }
       S.later(function () { done(log); }, beatsAt[beatsAt.length - 1] - performance.now() + P.interval_ms * 0.6);
     }
@@ -449,13 +451,15 @@ var MTGames9 = (function () {
     S.cv.addEventListener('pointerdown', function (e) {
       if (phase === 1) { var r = S.cv.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
         if (Math.hypot(x, y) < r.width * 0.12) return; var a = Math.atan2(y, x) + Math.PI / 2; d = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8; putar(0); return; }
+      if (P.langsung && T() < log.t0_ms - P.interval_ms / 2) return;
       if (log.t0_ms && log.taps.length < 2 * P.beats) { log.taps.push({ t_ms: T() }); flash = performance.now() + 200; }
     });
+    if (P.langsung) { phase = 2; selaras(); return; }
     S.say('Putar arah dengan mengetuk tepi lingkaran atau tombol panah. Makin tepat arahnya, makin kuat detaknya.');
     paint1(); humTick();
   }
 
-  var PRESET = { cari_lereng: cariLereng, lagu_tidur: laguTidur, lagu_tidur_pendek: laguTidur, akar_selatan: akarSelatan, panggilan: akarSelatan, napas_utara: akarSelatan, suara_kelima: akarSelatan, lantai_atlantis: akarSelatan, kaki_gajah: akarSelatan };
+  var PRESET = { cari_lereng: cariLereng, lagu_tidur: laguTidur, lagu_tidur_pendek: laguTidur, akar_selatan: akarSelatan, panggilan: akarSelatan, napas_utara: akarSelatan, suara_kelima: akarSelatan, lantai_atlantis: akarSelatan, kaki_gajah: akarSelatan, pulau: akarSelatan };
 
   /* ---------- Siklus sesi ---------- */
   function main(o, cb) {
@@ -469,11 +473,12 @@ var MTGames9 = (function () {
     function mulai() {
       S.reset();
       S.say('Menyiapkan&hellip;'); S.buttons([]); S.hud.innerHTML = '';
-      rpc('api_mg_start', ['listen', o.ctx || 'quest', o.preset, o.step == null ? '' : o.step]).then(function (r) {
-        if (S.dead) return;
+      (o.pulau ? Promise.resolve({ params: o.pulau.P }) : rpc('api_mg_start', ['listen', o.ctx || 'quest', o.preset, o.step == null ? '' : o.step])).then(function (r) {
+        if (S.dead) return; if (o.pulau) o.pulau.siap();
         var P = r.params, t0 = performance.now(), sid = r.session_id;
         var T = function () { return Math.max(0, Math.round(performance.now() - t0)); };
         f(S, P, T, function (log) {
+          if (o.pulau) { fin({ log: log }); return; }
           S.say('Tanah menimbang&hellip;'); S.buttons([]);
           rpc('api_mg_finish', [sid, log]).then(function (h) {
             if (S.dead) return;

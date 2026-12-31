@@ -87,3 +87,21 @@ begin
     execute 'grant execute on function game.ks_mj_heartbeat(text,bigint[]), game.ks_mj_ambil(bigint,text), game.ks_mj_lepas(bigint,text), game.ks_mj_simpan(bigint,text,int,jsonb), game.ks_mj_tutup(bigint,text,text) to mt_mj';
   end if;
 end $$;
+
+-- Penghitung nilai BroomBack Island (layanan marantau-pm): hanya game.pm_ambil dan game.pm_nilai (security definer).
+-- Tanpa akses tabel, tanpa BYPASSRLS. Sandi diatur post-deploy.sh (MT_PM_PASSWORD).
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'mt_pm') then
+    create role mt_pm login nosuperuser nocreatedb nocreaterole noinherit;
+  end if;
+end $$;
+alter role mt_pm set statement_timeout = '8s';
+alter role mt_pm connection limit 3;
+do $$
+begin
+  if to_regprocedure('game.pm_ambil(int,int)') is not null then
+    execute 'grant usage on schema game to mt_pm';
+    execute 'grant execute on function game.pm_ambil(int,int), game.pm_nilai(uuid,jsonb) to mt_pm';
+  end if;
+end $$;
