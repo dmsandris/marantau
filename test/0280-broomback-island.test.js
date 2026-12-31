@@ -7,7 +7,7 @@ const { main, I } = require('../tools/pulau-bot');
   const cfg = (k, v) => H.sql(`insert into game.config(key, value) values ($1, $2) on conflict (key) do update set value = excluded.value`, [k, String(v)]);
   const jam = ms => new Date(Date.now() + ms).toISOString(), JAM = 3600e3;
   const satu = async (q, p) => (await H.sql(q, p))[0];
-  await cfg('GmUsernames', 'gm'); await cfg('PmTutup', jam(48 * JAM)); await cfg('PmAkhir', jam(51 * JAM)); await cfg('PmAkunSebelum', jam(JAM));
+  await cfg('GmUsernames', 'gm'); await cfg('PmTutup', jam(48 * JAM)); await cfg('PmCair', jam(48.5 * JAM)); await cfg('PmAkhir', jam(51 * JAM)); await cfg('PmAkunSebelum', jam(JAM));
   const orang = async (n, tamat = true) => {
     const u = await H.user(n); await u.call('api_createCharacter', ['Kapten ' + n, 'merchant']);
     if (tamat) await H.sql(`insert into game.player_quests(player_id, quest_id, step, data) values ($1, 'gala', 6, '{}'::jsonb) on conflict (player_id, quest_id) do update set step = 6`, [u.id]);
@@ -78,6 +78,33 @@ const { main, I } = require('../tools/pulau-bot');
   await c.call('api_pulau', ['kirim', m.id, I.V, { kata: 'PALSU', tebakan: ['PALSU'] }]); await layanan();
   r = await c.call('api_pulau', ['cek', m.id]); assert(r.status === 'sah' && r.r === 1 && r.s === 8, JSON.stringify(r));
 
+  // 6b. Timbang Koin: koin beratnya tidak pernah dikirim, tiap timbangan dijawab server
+  m = await c.call('api_pulau', ['mulai', 'koin']); assert(!/odd|"c\d/.test(JSON.stringify(m)));
+  await H.sql(`update game.pm_main set rahasia = rahasia || '{"odd":"c7"}' where id = $1`, [m.id]);
+  const koin = (act, x) => c.call('api_pulau', ['koin', m.id, act, x]), K = (...n) => n.map(x => 'c' + x);
+  assert.deepStrictEqual(await koin('tunjuk', { ronde: 1, pick: 'c7' }), { benar: false, untung: true, ronde: 2 }, 'tebakan beruntung mengacak ulang');
+  await H.sql(`update game.pm_main set rahasia = rahasia || '{"odd":"c7"}' where id = $1`, [m.id]);
+  assert.deepStrictEqual(await koin('timbang', { ronde: 1, k: 0, l: K(1), r: K(2) }), { ulang: true, ronde: 2 }, 'ronde lama');
+  for (const [l, q] of [[K(1, 2), K(3)], [K(1, 1), K(2, 3)], [K(1), K(1)], [K(13), K(1)], [[], []]]) await H.expectError(() => koin('timbang', { ronde: 2, k: 0, l, r: q }), /sama banyak/);
+  assert.deepStrictEqual(await koin('timbang', { ronde: 2, k: 0, l: K(1, 2, 3, 4), r: K(5, 6, 7, 8) }), { o: -1 });
+  assert.deepStrictEqual(await koin('timbang', { ronde: 2, k: 0, l: K(1), r: K(2) }), { o: -1 }, 'kiriman ulang: jawaban yang sama');
+  assert.deepStrictEqual(await koin('timbang', { ronde: 2, k: 1, l: K(5), r: K(6) }), { o: 0 });
+  assert.deepStrictEqual(await koin('timbang', { ronde: 2, k: 2, l: K(7), r: K(8) }), { o: 1 });
+  await H.expectError(() => koin('timbang', { ronde: 2, k: 3, l: K(7), r: K(8) }), /Lilinnya habis/);
+  assert.deepStrictEqual(await koin('tunjuk', { ronde: 2, pick: 'c7' }), { benar: true }); assert.deepStrictEqual(await koin('tunjuk', { ronde: 2, pick: 'c7' }), { benar: true });
+  await c.call('api_pulau', ['kirim', m.id, I.V, { odd: 'c1', w: [], pick: ['c1'] }]); await layanan();
+  r = await c.call('api_pulau', ['cek', m.id]); assert(r.status === 'sah' && r.r === 1, JSON.stringify(r));
+  const idKoin = m.id;
+
+  // 6c. GM mencoret: nilai berikutnya naik menggantikan, bisa dikembalikan; pemain biasa tidak bisa
+  await H.expectError(() => a.call('api_gmPulau', ['coret', idKoin]), /tidak dikenal/);
+  const id2 = await mainkan(a, 'manifest', o => { o.log.t = 8000; o.log.pilih = o.log.pilih.slice(1); }); await H.sql(`update game.pm_main set mulai = kirim - interval '9 seconds' where id = $1`, [id2]); await layanan();
+  r = await gm.call('api_gmPulau', ['nilai', 'manifest']); assert(r.papan[0].id === id2 && r.papan[0].cek && !r.coret.length, JSON.stringify(r));
+  assert.strictEqual((await gm.call('api_gmPulau', ['status'])).cek.manifest, 1);
+  r = await gm.call('api_gmPulau', ['coret', id2]); assert(r.coret.length === 1 && r.papan.length === 2 && !r.papan.some(x => x.id === id2) && r.papan.some(x => x.n === 'Kapten ani'), JSON.stringify(r));
+  await H.expectError(() => gm.call('api_gmPulau', ['coret', id2]), /sudah berubah/);
+  r = await gm.call('api_gmPulau', ['pulih', id2]); assert(r.papan[0].id === id2 && !r.coret.length); await gm.call('api_gmPulau', ['coret', id2]);
+
   // 7. papan: terbaik disimpan, urut benar
   await H.sql(`insert into game.pm_terbaik(player_id, kode, s, w, at) values ($1,'ombak',500,1,now()), ($2,'ombak',500,1,now() - interval '1 minute'), ($3,'ombak',900,1,now()), ($4,'ombak',10,1,now())`, [a.id, b.id, c.id, d.id]);
   r = await d.call('api_pulau', ['papan', 'ombak']); assert.deepStrictEqual(r.papan.map(x => x.n), ['Kapten cici', 'Kapten budi', 'Kapten ani', 'Kapten dodi']); assert.deepStrictEqual(r.h, [800, 500, 300]); assert(r.papan[3].aku && !/player/i.test(JSON.stringify(r)));
@@ -86,11 +113,12 @@ const { main, I } = require('../tools/pulau-bot');
   // 8. tutup: tunggu antrean, bayar tepat sekali
   const keping = async u => Number((await satu(`select coalesce(sum(delta), 0) n from game.keping_log where player_id = $1 and sumber = 'pulau'`, [u.id])).n);
   await cfg('PmTutup', jam(-60e3)); await H.expectError(() => a.call('api_pulau', ['mulai', 'kas']), /ditutup/);
-  await cfg('PmTutup', jam(-5 * 60e3)); await H.sql(`update game.pm_main set status = 'menunggu', ambil = now() where id = $1`, [m.id]);
+  await cfg('PmTutup', jam(-5 * 60e3)); await H.sql('select game.pm_rawat()'); assert.strictEqual(await keping(c), 0, 'belum jam bayar');
+  await cfg('PmCair', jam(-60e3)); await H.sql(`update game.pm_main set status = 'menunggu', ambil = now() where id = $1`, [m.id]);
   await H.sql('select game.pm_rawat()'); assert.strictEqual(await keping(c), 0, 'menunggu antrean dulu');
   await H.sql(`update game.pm_main set status = 'sah' where id = $1`, [m.id]);
-  await H.sql('select game.pm_rawat()'); await H.sql('select game.pm_rawat()'); await cfg('PmDibayar', '0'); await H.sql('select game.pm_rawat()');
-  assert.strictEqual(await keping(c), 800 + 500, 'ombak juara 1 + sumur juara 1, sekali saja');
+  await H.sql('select game.pm_rawat()'); await H.expectError(() => gm.call('api_gmPulau', ['coret', idKoin]), /sudah dibayar/); await H.sql('select game.pm_rawat()'); await cfg('PmDibayar', '0'); await H.sql('select game.pm_rawat()');
+  assert.strictEqual(await keping(c), 800 + 500 + 500, 'juara 1 ombak, sumur, dan koin, sekali saja');
   assert.strictEqual(await keping(b), 500 + 300, 'budi tanpa salah ketuk: juara 1 manifest'); assert.strictEqual(await keping(a), 300 + 200); assert.strictEqual(await keping(d), 0); assert.strictEqual(await keping(gm), 0);
   assert((await H.sql(`select 1 from game.mp_chat where msg ->> 'n' = 'Buddy The Clown'`)).length >= 1, 'siaran penutup');
 

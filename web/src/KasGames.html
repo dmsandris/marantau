@@ -153,8 +153,9 @@ var MTGames6 = (function () {
     if (!L || L.mode !== 'timbang') { setTimeout(function () { cb({ cancelled: true }); }, 0); return; }
     var S = shell(opts.kicker || 'Meja Kas', opts.title || 'Meja Kas &middot; Timbang Koin');
     S.cb = cb;
-    var n = L.n, K = L.odd.length, MAX = L.max, AUTO = !!opts.__autoplay, LN = opts.lines || {};
-    var truth = L.odd.slice().sort();
+    var PL = opts.pulau, ronde = 1;   // BroomBack Island: koin beratnya hanya diketahui server, tiap timbangan dijawab server
+    var n = L.n, K = PL ? 1 : L.odd.length, MAX = L.max, AUTO = !!opts.__autoplay, LN = opts.lines || {};
+    var truth = PL ? [] : L.odd.slice().sort();
     var hud = el('div', 'mks-hud', '<span>Koin yang lebih berat: <b>' + K + '</b></span><span>Lilin timbang <span class="mks-candle"></span></span>');
     S.body.appendChild(hud);
     var stage = el('div', 'tsg-stage'); S.body.appendChild(stage);
@@ -238,7 +239,14 @@ var MTGames6 = (function () {
       var l = order().filter(function (id) { return where[id] === 'kiri'; }), r = order().filter(function (id) { return where[id] === 'kanan'; });
       if (!l.length || l.length !== r.length || weighs.length >= MAX) return;
       busy = true; render(); au('page');
-      var o = result(truth, l, r);
+      if (PL) {
+        PL.koin('timbang', { ronde: ronde, k: weighs.length, l: l, r: r }).then(function (x) { if (S.done) return; if (x.ulang) { ronde = x.ronde; reset(false); return; } jatuh(l, r, x.o); },
+          function () { if (S.done) return; busy = false; render(); box.say('Neracanya macet sebentar. Timbang lagi, Kapten.', 'bad'); });
+        return;
+      }
+      jatuh(l, r, result(truth, l, r));
+    };
+    function jatuh(l, r, o) {
       weighs.push({ l: l, r: r, o: o });
       beam.style.transform = 'rotate(' + (o > 0 ? -9 : o < 0 ? 9 : 0) + 'deg)';
       S.timers.push(setTimeout(function () {
@@ -252,7 +260,7 @@ var MTGames6 = (function () {
         if (weighs.length >= MAX) box.say(LN.out || 'Lilinnya habis, Kapten. Tunjuk sekarang.', 'bad');
         S.timers.push(setTimeout(function () { beam.style.transform = 'rotate(0deg)'; }, 1600));
       }, 950));
-    };
+    }
     bP.onclick = function () {
       if (busy) return;
       mode = mode === 'tunjuk' ? 'timbang' : 'tunjuk'; picks = {};
@@ -263,7 +271,15 @@ var MTGames6 = (function () {
     };
     bI.onclick = function () {
       var p = Object.keys(picks).sort();
-      if (p.length !== K) return;
+      if (p.length !== K || busy) return;
+      if (PL) {
+        busy = true; bI.disabled = true; render();
+        PL.koin('tunjuk', { ronde: ronde, pick: p[0] }).then(function (x) {
+          if (S.done) return; if (x.benar) return win(p); ronde = x.ronde; au('error');
+          box.say(x.untung ? LN.lucky : x.ulang ? 'Koinnya sudah kuacak lagi, Kapten.' : LN.wrong, 'bad'); S.timers.push(setTimeout(function () { reset(false); }, 1600));
+        }, function () { if (S.done) return; busy = false; bI.disabled = false; render(); box.say('Belum terdengar, Kapten. Tunjuk sekali lagi.', 'bad'); });
+        return;
+      }
       var right = p.join() === truth.join(), left = consistent();
       if (!right) {
         au('error'); box.say(LN.wrong || 'Bukan koin itu, Kapten. Unit ini mengacak ulang koinnya.', 'bad');

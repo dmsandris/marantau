@@ -1,4 +1,11 @@
 <!-- Panel GM: BroomBack Island - satu tombol. Sesudah dinyalakan, berita lapau, pulau, papan, bayaran, dan penutupan berjalan sendiri. Server: api_gmPulau (0280). -->
+<style>
+  #gmpuPl { width: 100%; min-height: 44px; margin-top: 12px; padding: 0 10px; border: 1px solid #8a6a3a; border-radius: 10px; background: #fff8e6; color: #3a2414; font: inherit; font-size: 15px; }
+  #gmpuLs { display: grid; gap: 8px; margin-top: 8px; } #gmpuLs:empty { display: none; }
+  .gmpu-b { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+  .gmpu-b em { font-style: normal; font-weight: 700; color: #a3301c; }
+  .gmpu-b button { min-height: 44px; padding: 0 14px; border: 1.5px solid #4a2f1a; border-radius: 10px; background: transparent; color: #3a2414; font: 700 13px var(--font-title, Georgia, serif); cursor: pointer; }
+</style>
 <script>
 (function () {
   'use strict';
@@ -10,19 +17,39 @@
   function lukis() {
     var s = $('gmpuSt'), b = $('gmpuBt'), m = $('gmpuMsg'); if (!s || !D) return; m.textContent = ''; m.classList.remove('err');
     var hidup = D.detak != null && D.detak < 60, t = String(D.tutup || '').slice(8, 10) + '/' + String(D.tutup || '').slice(5, 7) + ' pukul ' + String(D.tutup || '').slice(11, 16).replace(':', '.');
-    s.innerHTML = (D.dibayar ? 'Selesai. Hadiah ' + D.keping + ' keping sudah dibayar.' : D.on ? 'Menyala. Papan ditutup ' + t + ', hadiah dibayar sendiri sesudahnya.' : 'Belum menyala. GM sudah bisa mencoba: berlayarlah ke BroomBack Island, di bawah TooGood.') +
+    s.innerHTML = (D.dibayar ? 'Selesai. Hadiah ' + D.keping + ' keping sudah dibayar.' : D.on ? 'Menyala. Papan ditutup ' + t + ', hadiah dibayar sendiri pukul ' + String(D.cair || '').slice(11, 16).replace(':', '.') + '. Nilai yang curang dicoret sebelum itu.' : 'Belum menyala. GM sudah bisa mencoba: berlayarlah ke BroomBack Island, di bawah TooGood.') +
       '<br>Penghitung nilai: ' + (hidup ? 'hidup' : '<b>belum hidup</b>. Jalankan "VPS deploy" di GitHub Actions dulu') + '. Permainan sah ' + D.main + ', kapten di papan ' + D.kapten + ', antre ' + D.antre + ', ditolak ' + D.tolak + '.';
-    b.textContent = D.on ? 'Matikan' : 'Nyalakan'; b.className = D.on ? 'alt' : ''; b.disabled = !!D.dibayar; yakin = 0;
+    b.textContent = D.on ? 'Matikan' : 'Nyalakan'; b.className = D.on ? 'alt' : ''; b.disabled = !!D.dibayar; yakin = 0; pilihan();
+  }
+  /* ---------- periksa papan: lihat nilai, coret yang curang ---------- */
+  var L = null, tanya = '';
+  function pilihan() {
+    var p = $('gmpuPl'); if (!p || !window.PmInti) return; var ini = p.value, c = D.cek || {}, k = PmInti.KODE.slice().sort(function (a, b) { return (c[b] || 0) - (c[a] || 0); });
+    p.innerHTML = '<option value="">Pilih permainan</option>' + k.map(function (x) { return '<option value="' + x + '">' + PmInti.G[x].n + (c[x] ? ' (' + c[x] + ' cepat sekali)' : '') + '</option>'; }).join(''); p.value = ini;
+  }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function daftar() {
+    var e = $('gmpuLs'); if (!e) return; if (!L) { e.innerHTML = ''; return; } var g = PmInti.G[L.k], tutup = D && D.dibayar;
+    function baris(q, act, kata) { return '<div class="gmpu-b"><span><b>' + (q.r ? q.r + '. ' : '') + esc(q.n) + '</b><br>' + esc(g.teks(Number(q.s), Number(q.w))) + (q.cek ? ' <em>cepat sekali</em>' : '') + '</span>' + (tutup ? '' : '<button type="button" class="alt" data-a="' + act + '" data-id="' + q.id + '">' + (tanya === act + q.id ? 'Yakin?' : kata) + '</button>') + '</div>'; }
+    e.innerHTML = (L.papan.length ? L.papan.map(function (q) { return baris(q, 'coret', 'Coret'); }).join('') : '<div class="gmj-now">Papannya masih kosong.</div>') + (L.coret.length ? '<div class="gmj-now">Dicoret</div>' + L.coret.map(function (q) { return baris(q, 'pulih', 'Kembalikan'); }).join('') : '');
+  }
+  function muat(a, id) {
+    google.script.run.withSuccessHandler(function (x) { if ($('gmpuPl').value !== x.k) return; L = x; tanya = ''; daftar(); }).withFailureHandler(function (e) { var m = $('gmpuLs'); tanya = ''; if (m) m.innerHTML = '<div class="gmj-now">' + esc((e && e.message) || 'Gagal memuat.') + '</div>'; }).api_gmPulau(a, id);
   }
   function pasang() {
     var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('gmpuGm')) return;
     var d = document.createElement('div'); d.id = 'gmpuGm'; d.setAttribute('data-k', 'pulau');
-    d.innerHTML = '<h4>BroomBack Island</h4><div class="gmj-note">Sekali dinyalakan, berita lapau dan pulaunya langsung terbuka. Penutupan papan, hadiah keping, dan hilangnya pulau berjalan sendiri.</div><div class="gmj-now" id="gmpuSt"></div><div class="mtp-acts"><button type="button" id="gmpuBt">Nyalakan</button></div><div class="mtp-msg" id="gmpuMsg" aria-live="polite"></div>';
+    d.innerHTML = '<h4>BroomBack Island</h4><div class="gmj-note">Sekali dinyalakan, berita lapau dan pulaunya langsung terbuka. Penutupan papan, hadiah keping, dan hilangnya pulau berjalan sendiri.</div><div class="gmj-now" id="gmpuSt"></div><div class="mtp-acts"><button type="button" id="gmpuBt">Nyalakan</button></div><div class="mtp-msg" id="gmpuMsg" aria-live="polite"></div><select id="gmpuPl" aria-label="Periksa papan permainan"></select><div id="gmpuLs"></div>';
     var hint = box.querySelector('.mtp-hint'); if (hint && hint.parentNode === box) box.insertBefore(d, hint); else box.appendChild(d);
     $('gmpuBt').onclick = function () {
       if (!D) return; var m = $('gmpuMsg'); m.classList.remove('err');
       if (Date.now() - yakin > 6000) { yakin = Date.now(); m.textContent = D.on ? 'Pulau hilang dari semua pemain dan kapal di sana pindah ke TooGood. Papannya tetap tersimpan. Ketuk Matikan sekali lagi.' : D.detak == null || D.detak > 60 ? 'Penghitung nilai belum hidup: orang bisa main, tetapi nilainya menunggu. Tetap nyalakan? Ketuk sekali lagi.' : 'Pulau terbuka untuk semua kapten. Ketuk Nyalakan sekali lagi.'; return; }
       m.textContent = 'Menyimpan…'; rpc(D.on ? 'matikan' : 'nyalakan');
+    };
+    $('gmpuPl').onchange = function () { L = null; daftar(); if (this.value) muat('nilai', this.value); };
+    $('gmpuLs').onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return; var k = b.getAttribute('data-a') + b.getAttribute('data-id');
+      if (tanya !== k) { tanya = k; daftar(); return; } b.disabled = true; muat(b.getAttribute('data-a'), b.getAttribute('data-id'));
     };
     var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) rpc('status'); });
   }

@@ -23,7 +23,7 @@ const akar = path.join(__dirname, '..');
     }
   }
   // jawaban untuk soal lain tidak laku
-  for (const kode of ['peti', 'kas', 'tali', 'koin', 'jejak', 'jarum']) { let tolak = 0; for (let b = 1; b <= 5; b++) { const o = main(kode, b); if (!I.periksa(kode, b + 50, o.log, o.lewat).ok) tolak++; } assert(tolak >= 4, kode + ' jawaban soal lain laku ' + tolak); }
+  for (const kode of ['peti', 'kas', 'tali', 'jejak', 'jarum']) { let tolak = 0; for (let b = 1; b <= 5; b++) { const o = main(kode, b); if (!I.periksa(kode, b + 50, o.log, o.lewat).ok) tolak++; } assert(tolak >= 4, kode + ' jawaban soal lain laku ' + tolak); }
   // permainan bertahan: tidak bisa mengaku bermain lebih lama dari jam server
   for (const kode of ['pusaran', 'angin', 'ombak', 'selam']) { const o = main(kode, 21); const h = I.periksa(kode, 21, o.log, 3000); assert(!h.ok, kode + ' terlalu cepat harus ditolak'); }
 

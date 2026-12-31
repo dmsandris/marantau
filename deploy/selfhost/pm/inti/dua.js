@@ -83,13 +83,13 @@
   /* ---------- Timbang Koin ---------- */
   I.daftar('koin', {
     n: 'Timbang Koin', j: 'waktu',
-    buat: function (r) { return { mode: 'timbang', theme: 'rantai', n: 12, odd: ['c' + r.i(1, 12)], max: 3 }; },
+    buat: function (r) { return { mode: 'timbang', theme: 'rantai', n: 12, max: 3 }; },   // koin beratnya dipegang database (pm_koin), catatannya disusun di sana
     nilai: function (P, l) {
-      if (!sah(l.t) || !Array.isArray(l.w) || l.w.length > P.max || !Array.isArray(l.pick) || l.pick.length !== 1 || l.pick[0] !== P.odd[0]) return { tolak: 'bukan koin itu' };
+      if (!/^c([1-9]|1[0-2])$/.test(l.odd) || !Array.isArray(l.w) || l.w.length > P.max || !Array.isArray(l.pick) || l.pick.length !== 1 || l.pick[0] !== l.odd) return { tolak: 'bukan koin itu' };
       function hasil(h, w) { var a = w.l.indexOf(h) >= 0 ? 1 : 0, b = w.r.indexOf(h) >= 0 ? 1 : 0; return a - b; }
       var i, k, sisa = 0; for (i = 0; i < l.w.length; i++) { var w = l.w[i], sm = {}; if (!w || !Array.isArray(w.l) || !Array.isArray(w.r) || !w.l.length || w.l.length !== w.r.length) return { tolak: 'piring tidak sama banyak' }; if (!w.l.concat(w.r).every(function (c) { if (sm[c]) return false; sm[c] = 1; return /^c([1-9]|1[0-2])$/.test(c); })) return { tolak: 'koin ganda' }; }
-      for (k = 1; k <= P.n; k++) if (l.w.every(function (w) { return hasil('c' + k, w) === hasil(P.odd[0], w); })) sisa++;
-      return sisa === 1 ? { lama: l.t } : { tolak: 'tebakan beruntung' };
+      for (k = 1; k <= P.n; k++) if (l.w.every(function (w) { return hasil('c' + k, w) === hasil(l.odd, w); })) sisa++;
+      return sisa === 1 ? { lama: 0, jamServer: true } : { tolak: 'tebakan beruntung' };
     }
   });
 

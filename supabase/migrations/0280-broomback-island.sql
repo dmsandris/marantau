@@ -12,7 +12,7 @@
 --   paradiso_tick ditulis ulang: laju pemulihan per kota (pulau 1 detik, lainnya tetap 5 detik). Aman diulang.
 -- =====================================================================
 insert into game.config(key, value) values
-  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-05T21:00:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00'),
+  ('PmOn', '0'), ('PmMulai', ''), ('PmTutup', '2027-01-05T21:00:00+07:00'), ('PmCair', '2027-01-05T21:30:00+07:00'), ('PmAkhir', '2027-01-05T23:59:00+07:00'),
   ('PmDibayar', '0'), ('PmPerJam', '60'), ('PmHpDetik', '1'), ('PmAkunSebelum', '2026-12-31T00:00:00+07:00')
 on conflict (key) do nothing;
 
@@ -34,6 +34,11 @@ select k, o, n, j, case t when 'B' then 800 when 'S' then 500 else 300 end, case
   ('sembunyi', 29, 'Menyelinap', 'aksi', 'S'), ('buntuti', 30, 'Buntuti di Keramaian', 'aksi', 'R')) x(k, o, n, j, t)
 on conflict (kode) do update set urut = excluded.urut, nama = excluded.nama, jenis = excluded.jenis, h1 = excluded.h1, h2 = excluded.h2, h3 = excluded.h3;
 
+-- batas "cepat sekali" (ms): hanya tanda untuk GM di daftar periksa, tidak menolak apa pun
+alter table game.pm_game add column if not exists cek_ms int not null default 0;
+update game.pm_game g set cek_ms = x.ms from (values ('batu', 12000), ('tali', 15000), ('peti', 25000), ('manifest', 12000), ('koin', 12000), ('kas', 18000), ('cap', 6000), ('sumur', 12000),
+  ('pantun', 25000), ('syahbandar', 8000), ('jejak', 8000), ('pesta', 8000), ('jarum', 8000), ('sandi', 15000)) x(k, ms) where g.kode = x.k;
+
 create table if not exists game.pm_main (
   id        uuid primary key default gen_random_uuid(),
   player_id uuid not null references game.players(player_id) on delete cascade on update cascade,
@@ -45,8 +50,8 @@ create table if not exists game.pm_main (
   kirim     timestamptz,
   versi     int,
   log       jsonb,
-  rahasia   jsonb,                              -- Sumur Ingatan: { kata, tebakan }
-  status    text not null default 'main',       -- main | menunggu | sah | tolak | batal
+  rahasia   jsonb,                              -- jawaban yang dipegang server. Sumur Ingatan: { kata, tebakan }, Timbang Koin: { odd, ronde, w, pick }
+  status    text not null default 'main',       -- main | menunggu | sah | tolak | batal | coret (GM)
   ambil     timestamptz,
   s bigint, w bigint, alasan text
 );
@@ -99,7 +104,7 @@ insert into game.cities(city_id, name, type, repair_cost_rate, image_url, map_x,
   ('pm_pulau', 'BroomBack Island', 'PmPulau', 1.0, '', 15, 98, 44, true)
 on conflict (city_id) do update set name = excluded.name, type = excluded.type, map_x = excluded.map_x, map_y = excluded.map_y, sort = excluded.sort, hidden = true;
 delete from game.market where city_id = 'pm_pulau';
-select game.cfg_set('CitiesVersion', '16-broomback');
+-- CitiesVersion tidak dinaikkan: sejak 0168 versinya ikut berubah sendiri saat daftar kota pemain berubah.
 
 do $$
 begin
@@ -245,9 +250,9 @@ language plpgsql as $$
 declare g game.pm_game; b record; v_h int; v_emas text := ''; v_n int := 0; v_total bigint := 0; x record;
 begin
   if game.pm_fase() = 'off' and exists (select 1 from game.player_location where 'pm_pulau' in (city_id, destination_city_id)) then perform game.pm_usir(); end if;
-  if coalesce(game.cfg('PmOn'), '0') <> '1' or coalesce(game.cfg('PmDibayar'), '0') <> '0' or now() < game.pm_jam('PmTutup') + interval '2 minutes' then return; end if;
+  if coalesce(game.cfg('PmOn'), '0') <> '1' or coalesce(game.cfg('PmDibayar'), '0') <> '0' or now() < greatest(game.pm_jam('PmCair'), game.pm_jam('PmTutup') + interval '2 minutes') then return; end if;
   -- catatan yang masih antre dinilai dulu; paling lama ditunggu 20 menit
-  if exists (select 1 from game.pm_main where status = 'menunggu' and not uji) and now() < game.pm_jam('PmTutup') + interval '20 minutes' then return; end if;
+  if exists (select 1 from game.pm_main where status = 'menunggu' and not uji) and now() < game.pm_jam('PmCair') + interval '20 minutes' then return; end if;
   update game.config set value = '1' where key = 'PmDibayar' and value = '0';
   if not found then return; end if;
   for g in select * from game.pm_game order by urut loop
@@ -292,6 +297,44 @@ language sql stable as $$
     from game.pm_game g
 $$;
 
+-- Timbang Koin: koin beratnya hanya diketahui server; tiap timbangan dijawab di sini.
+create or replace function game.pm_koin_baru(p_ronde int) returns jsonb
+language sql volatile as $$ select jsonb_build_object('odd', 'c' || (1 + floor(random() * 12))::int, 'ronde', p_ronde, 'w', '[]'::jsonb) $$;
+
+create or replace function game.pm_koin(p_id uuid, p_act text, p jsonb) returns jsonb
+language plpgsql as $$
+declare r jsonb; v_w jsonb; v_o int; k int; v_n int;
+begin
+  select rahasia into r from game.pm_main where id = p_id for update;
+  if coalesce((p ->> 'ronde')::int, 0) <> (r ->> 'ronde')::int then return jsonb_build_object('ulang', true, 'ronde', r -> 'ronde'); end if;   -- jawaban sebelumnya hilang di jalan
+  v_w := r -> 'w';
+  if p_act = 'timbang' then
+    k := coalesce((p ->> 'k')::int, -1);
+    if k >= 0 and k < jsonb_array_length(v_w) then return jsonb_build_object('o', v_w -> k -> 'o'); end if;   -- kiriman ulang: jawaban yang sama
+    if k <> jsonb_array_length(v_w) or k >= 3 then raise exception 'Lilinnya habis, Kapten.'; end if;
+    if jsonb_typeof(p -> 'l') <> 'array' or jsonb_typeof(p -> 'r') <> 'array' or jsonb_array_length(p -> 'l') = 0 or jsonb_array_length(p -> 'l') <> jsonb_array_length(p -> 'r')
+      then raise exception 'Isi piringnya harus sama banyak, Kapten.'; end if;
+    select count(distinct x) into v_n from jsonb_array_elements_text((p -> 'l') || (p -> 'r')) x where x ~ '^c([1-9]|1[0-2])$';
+    if v_n <> 2 * jsonb_array_length(p -> 'l') then raise exception 'Isi piringnya harus sama banyak, Kapten.'; end if;
+    v_o := (p -> 'l' ? (r ->> 'odd'))::int - (p -> 'r' ? (r ->> 'odd'))::int;
+    update game.pm_main set rahasia = r || jsonb_build_object('w', v_w || jsonb_build_array(jsonb_build_object('l', p -> 'l', 'r', p -> 'r', 'o', v_o))) where id = p_id;
+    return jsonb_build_object('o', v_o);
+  elsif p_act = 'tunjuk' then
+    if r ? 'pick' then return jsonb_build_object('benar', true); end if;
+    -- koin yang masih mungkin menurut semua timbangan: harus tinggal satu
+    select count(*) into v_n from generate_series(1, 12) c
+     where not exists (select 1 from jsonb_array_elements(v_w) q where (q -> 'l' ? ('c' || c))::int - (q -> 'r' ? ('c' || c))::int <> (q ->> 'o')::int);
+    if p ->> 'pick' = r ->> 'odd' and v_n = 1 then
+      update game.pm_main set rahasia = r || jsonb_build_object('pick', jsonb_build_array(r ->> 'odd')) where id = p_id;
+      return jsonb_build_object('benar', true);
+    end if;
+    update game.pm_main set rahasia = game.pm_koin_baru((r ->> 'ronde')::int + 1) where id = p_id;
+    return jsonb_build_object('benar', false, 'untung', p ->> 'pick' = r ->> 'odd', 'ronde', (r ->> 'ronde')::int + 1);
+  end if;
+  raise exception 'Aksi tidak dikenal.';
+end $$;
+revoke all on function game.pm_koin_baru(int), game.pm_koin(uuid, text, jsonb) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------
 -- Pintu pemain
 -- ---------------------------------------------------------------------
@@ -321,7 +364,7 @@ begin
     if v_n >= game.cfg_num('PmPerJam', 60) and not v_uji then raise exception 'Istirahat dulu, Kapten. Tendanya masih di sini sejam lagi.'; end if;
     update game.pm_main set status = 'batal', rahasia = null where player_id = v_pid and status = 'main';
     insert into game.pm_main(player_id, kode, bibit, uji, rahasia) values (v_pid, g.kode, 1 + floor(random() * 2000000000)::bigint, v_uji,
-      case when g.kode = 'sumur' then jsonb_build_object('kata', game.s6_sumur_acak(), 'tebakan', '[]'::jsonb) end) returning * into m;
+      case g.kode when 'sumur' then jsonb_build_object('kata', game.s6_sumur_acak(), 'tebakan', '[]'::jsonb) when 'koin' then game.pm_koin_baru(1) end) returning * into m;
     return jsonb_build_object('id', m.id, 'bibit', m.bibit);
   end if;
 
@@ -339,11 +382,14 @@ begin
     v_tb := v_tb || to_jsonb(v_t); update game.pm_main set rahasia = m.rahasia || jsonb_build_object('tebakan', v_tb) where id = m.id;
     return jsonb_build_object('warna', game.s6_sumur_nilai(m.rahasia ->> 'kata', v_t), 'tepat', v_t = m.rahasia ->> 'kata', 'sisa', 6 - jsonb_array_length(v_tb))
       || case when v_t = m.rahasia ->> 'kata' or jsonb_array_length(v_tb) >= 6 then jsonb_build_object('kata', m.rahasia ->> 'kata') else '{}'::jsonb end;
+  elsif v_act = 'koin' then
+    if m.kode <> 'koin' or m.status <> 'main' then raise exception 'Neracanya sudah dibereskan, Kapten.'; end if;
+    return game.pm_koin(m.id, lower(coalesce(game.arg(a, 2), '')), a -> 3);
   elsif v_act = 'kirim' then
     if m.status <> 'main' then return jsonb_build_object('status', m.status, 's', m.s, 'w', m.w); end if;   -- kiriman ulang karena sinyal: tidak apa-apa
     if game.pm_fase() = 'off' and not m.uji then raise exception 'Lampunya sudah padam, Kapten.'; end if;
     if not m.uji and clock_timestamp() > game.pm_jam('PmTutup') + interval '90 seconds' then raise exception 'Terlambat, Kapten. Papannya sudah ditutup.'; end if;
-    v_log := case when m.kode = 'sumur' then m.rahasia else a -> 3 end;
+    v_log := case when m.kode in ('sumur', 'koin') then m.rahasia else a -> 3 end;
     if v_log is null or jsonb_typeof(v_log) <> 'object' or length(v_log::text) > 600000 then raise exception 'Catatan permainan tidak terbaca.'; end if;
     update game.pm_main set status = 'menunggu', kirim = clock_timestamp(), versi = coalesce(game.arg_int(a, 2), 0), log = v_log where id = m.id;
     return jsonb_build_object('status', 'menunggu');
@@ -405,13 +451,40 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- Panel GM: satu sakelar
+-- Panel GM: satu sakelar, dan daftar periksa nilai
 -- ---------------------------------------------------------------------
+-- nilai terbaik dihitung ulang dari permainan sah yang tersisa (dipakai saat GM mencoret atau mengembalikan)
+create or replace function game.pm_susun(p_pid uuid, p_kode text) returns void
+language plpgsql as $$
+begin
+  delete from game.pm_terbaik where player_id = p_pid and kode = p_kode;
+  insert into game.pm_terbaik(player_id, kode, s, w, at, id)
+  select player_id, kode, s, w, kirim, id from game.pm_main
+   where player_id = p_pid and kode = p_kode and status = 'sah' and not uji and s > 0 and game.pm_berhak(p_pid)
+   order by s desc, w, kirim limit 1;
+end $$;
+revoke all on function game.pm_susun(uuid, text) from public, anon, authenticated;
+
 create or replace function public.api_gmPulau(a jsonb default '[]'::jsonb) returns jsonb
 language plpgsql security definer set search_path = game, public as $$
-declare v_pid uuid := game.uid(); v_act text := lower(coalesce(game.arg(a, 0), 'status'));
+declare v_pid uuid := game.uid(); v_act text := lower(coalesce(game.arg(a, 0), 'status')); m game.pm_main; v_kode text;
 begin
   if not game.is_gm(v_pid) then raise exception 'Aksi tidak dikenal.'; end if;
+  if v_act in ('nilai', 'coret', 'pulih') then
+    if v_act = 'nilai' then v_kode := lower(coalesce(game.arg(a, 1), ''));
+    else
+      if coalesce(game.cfg('PmDibayar'), '0') <> '0' then raise exception 'Hadiahnya sudah dibayar, nilainya tidak bisa diubah lagi.'; end if;
+      select * into m from game.pm_main where id = game.arg(a, 1)::uuid for update;
+      if not found or m.uji or m.status <> (case v_act when 'coret' then 'sah' else 'coret' end) then raise exception 'Nilai itu sudah berubah. Buka lagi daftarnya.'; end if;
+      update game.pm_main set status = case v_act when 'coret' then 'coret' else 'sah' end where id = m.id;
+      perform game.pm_susun(m.player_id, m.kode); v_kode := m.kode;
+    end if;
+    return jsonb_build_object('k', v_kode,
+      'papan', (select coalesce(jsonb_agg(jsonb_build_object('r', q.r, 'n', q.nama, 's', q.s, 'w', q.w, 'id', t.id, 'cek', q.w < g.cek_ms) order by q.r), '[]'::jsonb)
+                  from game.pm_papan(v_kode) q join game.pm_terbaik t on t.player_id = q.player_id and t.kode = v_kode join game.pm_game g on g.kode = v_kode where q.r <= 10),
+      'coret', (select coalesce(jsonb_agg(jsonb_build_object('n', coalesce(nullif(btrim(p.character_name), ''), 'Kapten'), 's', x.s, 'w', x.w, 'id', x.id) order by x.kirim), '[]'::jsonb)
+                  from game.pm_main x join game.players p on p.player_id = x.player_id where x.kode = v_kode and x.status = 'coret'));
+  end if;
   if v_act = 'nyalakan' then
     if now() >= game.pm_jam('PmTutup') then raise exception 'Tanggal tutupnya sudah lewat.'; end if;
     perform game.cfg_set('PmOn', '1'); if coalesce(game.cfg('PmMulai'), '') = '' then perform game.cfg_set('PmMulai', to_char(now() at time zone 'Asia/Jakarta', 'YYYY-MM-DD"T"HH24:MI:SS"+07:00"')); end if;
@@ -421,6 +494,7 @@ begin
     'detak', case when coalesce(game.cfg('PmDetak'), '') = '' then null else floor(extract(epoch from clock_timestamp()) - game.cfg('PmDetak')::numeric / 1000) end,
     'antre', (select count(*) from game.pm_main where status = 'menunggu'), 'main', (select count(*) from game.pm_main where status = 'sah' and not uji),
     'kapten', (select count(distinct player_id) from game.pm_terbaik), 'tolak', (select count(*) from game.pm_main where status = 'tolak' and not uji),
-    'keping', (select coalesce(sum(keping), 0) from game.pm_bayar));
+    'keping', (select coalesce(sum(keping), 0) from game.pm_bayar), 'cair', game.cfg('PmCair'),
+    'cek', (select coalesce(jsonb_object_agg(z.kode, z.n), '{}'::jsonb) from (select t.kode, count(*) n from game.pm_terbaik t join game.pm_game g on g.kode = t.kode where t.w < g.cek_ms group by t.kode) z));
 end $$;
 select game.expose('api_gmpulau');
