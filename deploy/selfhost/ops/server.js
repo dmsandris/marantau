@@ -53,6 +53,7 @@ const SERVICES = [
   { name: 'marantau-caddy', label: 'Caddy (HTTPS)' },
   { name: 'marantau-war', label: 'Server Gelanggang (perang bersama)' },
   { name: 'marantau-mj', label: 'Server Mahjong (Kasino)' },
+  { name: 'marantau-pm', label: 'Penghitung nilai BroomBack Island' },
   { name: 'marantau-ops', label: 'Panel Ops (ini)' },
 ];
 const SERVICE_NAMES = new Set(SERVICES.map(s => s.name));

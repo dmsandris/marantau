@@ -58,6 +58,8 @@ ensure MT_WAR_PASSWORD "$(openssl rand -hex 24)"
 # Server Mahjong: rahasia tiket HMAC (dipakai api_mahjong dan marantau-mj) dan sandi peran DB mt_mj
 ensure MJ_TIKET_SECRET "$(openssl rand -hex 32)"
 ensure MT_MJ_PASSWORD "$(openssl rand -hex 24)"
+# Penghitung nilai BroomBack Island: sandi peran DB mt_pm
+ensure MT_PM_PASSWORD "$(openssl rand -hex 24)"
 
 chmod 600 .env
 [ -n "$added" ] && echo "Ditambahkan ke .env:$added"

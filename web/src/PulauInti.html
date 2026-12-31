@@ -1,0 +1,807 @@
+<script>
+/* DIBUAT oleh tools/sync-pulau.js dari deploy/selfhost/pm/inti/. JANGAN diedit di sini. */
+/* =====================================================================
+ * BroomBack Island · inti 30 permainan (MURNI: tanpa layar, tanpa jam, tanpa acak bawaan).
+ *   Satu sumber untuk HP dan server. HP memakai salinannya di web/src/PulauInti.html (tools/sync-pulau.js),
+ *   server (layanan marantau-pm) memakai berkas ini langsung. JANGAN mengedit salinannya.
+ *
+ *   I.G[kode] = { n: nama, j: 'waktu' | 'aksi', buat(r) -> P, nilai(P, log) -> { lama, s?, w?, pen? } | { tolak: alasan }, teks(s, w) }
+ *     j = 'waktu' : makin cepat makin baik. s kosong -> s = 1e7 - (waktu resmi + pen). s terisi -> waktu resmi hanya pemecah seri.
+ *     j = 'aksi'  : s dari permainannya, w = pemecah seri (kecil lebih baik).
+ *     lama = lama main menurut catatan (ms). Dibandingkan dengan jam server di I.periksa.
+ *   Dilarang: Math.sin/cos/atan2/pow/exp/hypot/random. Hasilnya bisa beda tipis antar mesin JavaScript. Pakai I.sin dan kawan-kawan.
+ * ===================================================================== */
+(function (akar, buat) {
+  var I = buat(); if (typeof module === 'object' && module.exports) module.exports = I; else akar.PmInti = I;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var I = { V: 1, G: {}, KODE: [], TAU: 6.283185307179586, PI: 3.141592653589793 };
+
+  I.acak = function (bibit) {   // mulberry32
+    var s = bibit >>> 0;
+    function r() { s = (s + 0x6D2B79F5) >>> 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+    r.i = function (a, b) { return a + Math.floor(r() * (b - a + 1)); };   // bilangan bulat a..b
+    r.f = function (a, b) { return a + r() * (b - a); };
+    r.pilih = function (a) { return a[Math.floor(r() * a.length)]; };
+    r.kocok = function (a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+    return r;
+  };
+
+  // trigonometri dari + - * / saja: hasilnya identik di semua mesin
+  I.sin = function (x) {
+    x = x - I.TAU * Math.floor((x + I.PI) / I.TAU);
+    if (x > I.PI / 2) x = I.PI - x; else if (x < -I.PI / 2) x = -I.PI - x;
+    var y = x * x; return x * (1 - y / 6 * (1 - y / 20 * (1 - y / 42 * (1 - y / 72 * (1 - y / 110 * (1 - y / 156))))));
+  };
+  I.cos = function (x) { return I.sin(x + I.PI / 2); };
+  I.hyp = function (a, b) { return Math.sqrt(a * a + b * b); };
+  I.selisih = function (a, b) { var d = b - a; return d - I.TAU * Math.floor((d + I.PI) / I.TAU); };   // beda sudut -PI..PI
+  I.jepit = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  I.lerp = function (a, b, k) { return a + (b - a) * k; };
+
+  I.bulat = function (v, a, b) { return typeof v === 'number' && Math.floor(v) === v && v >= a && v <= b; };
+  I.jam = function (ms) { var d = Math.max(0, Math.round(ms / 100)); return Math.floor(d / 600) + ':' + ('0' + Math.floor(d / 10) % 60).slice(-2) + ',' + (d % 10); };
+  I.detik = function (ms) { var d = Math.max(0, Math.floor(ms / 100)); return Math.floor(d / 10) + ',' + (d % 10) + ' dtk'; };
+
+  I.daftar = function (kode, g) {
+    g.kode = kode; if (!g.teks) g.teks = function (s, w) { return I.jam(w); };
+    I.G[kode] = g; I.KODE.push(kode);
+  };
+  I.soal = function (kode, bibit) { var g = I.G[kode]; return g ? g.buat(I.acak(bibit)) : null; };
+
+  /* Penilaian akhir. lewat = ms menurut jam server: 'waktu' sejak soal dibuka, 'aksi' sejak permainan benar-benar mulai.
+   * Hasil: { ok: true, s, w } atau { ok: false, alasan } */
+  I.LONGGAR = 4000; I.SELISIH = 15000;
+  I.periksa = function (kode, bibit, log, lewat) {
+    var g = I.G[kode], h; if (!g) return { ok: false, alasan: 'permainan tidak dikenal' };
+    if (!log || typeof log !== 'object') return { ok: false, alasan: 'catatan kosong' };
+    try { h = g.nilai(g.buat(I.acak(bibit)), log); } catch (e) { return { ok: false, alasan: 'catatan rusak' }; }
+    if (!h || h.tolak) return { ok: false, alasan: (h && h.tolak) || 'catatan rusak' };
+    if (!(h.lama >= 0)) return { ok: false, alasan: 'lama main tidak ada' };
+    if (h.lama > lewat + 2500) return { ok: false, alasan: 'lebih lama daripada jam server' };
+    if (h.robot) return { ok: false, alasan: 'ketukan terlalu sempurna' };
+    if (g.j === 'waktu') {
+      var resmi = Math.max(Math.round(h.lama), Math.round(lewat) - I.LONGGAR) + (h.pen || 0);
+      return { ok: true, s: h.s == null ? 10000000 - resmi : h.s, w: resmi };
+    }
+    if (lewat > h.lama + I.SELISIH) return { ok: false, alasan: 'permainan terhenti atau diperlambat' };
+    return { ok: true, s: Math.round(h.s), w: Math.round(h.w || 0) };
+  };
+  // simpangan baku (ms); dipakai menandai ketukan mesin
+  I.sebar = function (a) { var n = a.length, m = 0, v = 0, i; if (!n) return 999; for (i = 0; i < n; i++) m += a[i]; m /= n; for (i = 0; i < n; i++) v += (a[i] - m) * (a[i] - m); return Math.sqrt(v / n); };
+  I.tengah = function (a) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; };
+  // catatan [[t, ...], ...] dengan t bulat tidak mundur
+  I.urut = function (l, maks, n) { if (!Array.isArray(l) || l.length > n) return false; for (var i = 0, t = 0; i < l.length; i++) { if (!Array.isArray(l[i]) || !I.bulat(l[i][0], t, maks)) return false; t = l[i][0]; } return true; };
+  return I;
+});
+/* Rombongan satu: Susur Ombak, Tombak Laut, Lempar Tombak, Dapur Ramai, Timbang Batu, Jalin Tali, Bisik Tupai, Dengar Tanah, Tempa Pengait, Trektrek-an.
+ * S5OmbakNilai, S5TombakNilai, TEMPA_INTI, dan MTTrekSim dipinjam dari klien (lama.js di server, variabel global di HP). */
+(function (I) {
+  'use strict';
+  function lama(n) { return I.lama ? I.lama[n] : n === 'TEMPA' ? MTGames4.TEMPA_INTI : n === 'OMBAK' ? S5OmbakNilai : n === 'TOMBAK' ? S5TombakNilai : MTTrekSim; }
+
+  I.daftar('ombak', {
+    n: 'Susur Ombak', j: 'aksi', teks: function (s) { return I.detik(s * 100); },
+    buat: function (r) {   // seperti mg_wave_course (0112), tetapi jarak antarrintangan menyempit; selalu ada lajur aman yang terjangkau
+      var dur = 240000, t = 2500, sedia = 2500, aman = 1, c = [], k, j, len, cd, s, non, m;
+      while (t + 700 < dur - 1500) {
+        k = Math.min(1, t / 100000); j = r.pilih(['k', 'k', 'y', 'y', 'o']); len = j === 'k' ? 500 : j === 'y' ? 350 : 700; cd = [];
+        for (s = 0; s < 3; s++) if (Math.abs(s - aman) * 250 + 350 <= sedia) cd.push(s);
+        if (r() < 0.35 + 0.4 * k && cd.length > 1) cd = cd.filter(function (x) { return x !== aman; });   // makin sering memaksa pindah
+        aman = r.pilih(cd); non = [0, 1, 2].filter(function (x) { return x !== aman; });
+        m = j === 'o' || r() < 0.35 + 0.6 * k ? (1 << non[0]) | (1 << non[1]) : 1 << r.pilih(non);
+        c.push({ t: t, len: len, m: m, j: j }); t += len;
+        sedia = Math.round(I.lerp(1350, 610, k)) + r.i(0, Math.round(I.lerp(450, 60, k))); t += sedia;
+      }
+      return { preset: 'pulau', kulit: 'laut', kejar: '', dur: dur, tick: 20, lead: 1500, gap_ms: 100, iframes: 800, daya_maks: 10000, hit: 3400, regen: 1, course: c, max_ms: dur + 5000 };
+    },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.taps) || l.taps.length > 2400) return { tolak: 'catatan rusak' };
+      var S = new (lama('OMBAK').Sim)(P), a = 0;
+      for (var i = 0; i < l.taps.length; i++) { var x = l.taps[i]; if (!I.bulat(x.t_ms, a, P.dur) || (x.dir !== 1 && x.dir !== -1)) return { tolak: 'catatan rusak' }; a = x.t_ms; S.ketuk(x.t_ms, x.dir); }
+      S.maju(Infinity); var h = S.k * 20; if (a > h + 400) return { tolak: 'catatan sesudah karam' };
+      return { s: Math.floor(h / 100), lama: h };
+    }
+  });
+
+  I.daftar('tombak', {
+    n: 'Tombak Laut', j: 'aksi', teks: function (s) { return s + ' poin'; },
+    buat: function (r) {
+      var S = [], t = 1500, sl = [[200, 620], [500, 620], [800, 620], [350, 480], [650, 480]], a = -1, b;
+      for (var i = 0; i < 20; i++) { do { b = r.i(0, 4); } while (b === a); a = b; S.push({ t: t, x: sl[b][0], y: sl[b][1] }); t += Math.round(I.lerp(2100, 980, i / 19)) + r.i(0, 160); }
+      return { preset: 'pulau', kind: 'kraken', pos: 'slots', n: 20, spears: 20, hits: 99, ring: 1050, wg: 200, wp: 70, rh: 115, gap: 980, schedule: S, max: t + 600, max_ms: t + 600 };
+    },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.taps)) return { tolak: 'catatan rusak' };
+      var h = lama('TOMBAK').judge(P, P.schedule, l.taps); if (!h.ok) return { tolak: h.alasan };
+      var d = h.res.filter(function (q) { return q.r !== 'meleset'; }).map(function (q) { return q.dt; });
+      return { s: h.pas * 3 + (h.kena - h.pas), w: d.reduce(function (a, x) { return a + Math.abs(x); }, 0), lama: l.taps.length < 20 ? P.schedule[19].t : l.taps[19].t_ms, robot: d.length >= 12 && I.sebar(d) < 5 };
+    }
+  });
+
+  I.lemparX = function (q, t) { var f = (q.x + Math.floor(q.v * t / 1000)) % 1520; return 120 + (f < 760 ? f : 1520 - f); };
+  I.lemparNilai = function (dx, dy, r) { var d = dx * dx + dy * dy, i; for (i = 1; i <= 4; i++) if (d * 16 <= r * r * i * i) return [100, 80, 60, 40][i - 1]; return 0; };
+  I.daftar('lempar', {
+    n: 'Lempar Tombak', j: 'aksi', teks: function (s) { return s + ' poin'; },
+    buat: function (r) {
+      var a = []; for (var i = 0; i < 10; i++) a.push({ x: r.i(0, 1519), y: r.i(240, 560), v: 150 + i * 28 + r.i(0, 40), a: r.i(1, 5) * (r() < 0.5 ? -1 : 1) });
+      return { sasaran: a, perlu: 0, semua: true, r: 78, dorong: 34, terbang: 700, giliran_ms: 7000, max_ms: 100000, min_total_ms: 0 };
+    },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.lempar) || l.lempar.length !== 10) return { tolak: 'catatan rusak' };
+      var s = 0, t = 0;
+      for (var i = 0; i < 10; i++) {
+        var q = l.lempar[i], p = P.sasaran[i]; if (q === null) { t += P.giliran_ms + 600; continue; }
+        if (!Array.isArray(q) || !I.bulat(q[0], 0, P.giliran_ms) || !I.bulat(q[1], 0, 1000) || !I.bulat(q[2], 0, 1000)) return { tolak: 'catatan rusak' };
+        t += q[0] + P.terbang + 750; s += I.lemparNilai(q[1] + p.a * P.dorong - I.lemparX(p, q[0] + P.terbang), q[2] - p.y, P.r);
+      }
+      return { s: s, w: t, lama: t };
+    }
+  });
+
+  I.daftar('dapur', {
+    n: 'Dapur Ramai', j: 'aksi', teks: function (s) { return s + ' pesanan'; },
+    buat: function (r) {
+      var a = [], t = 1000, l1 = -1, l2 = -1, h;
+      while (t < 85000) { do { h = r.i(0, 2); } while (h === l1 && h === l2); l2 = l1; l1 = h; a.push({ t: t, h: h }); t += Math.round(I.lerp(2500, 1700, Math.min(1, t / 60000))); }
+      return { tamu: a, masak: [1700, 2500, 3300], gosong: 4200, sabar: 6700, perlu: 999, semua: true, kursi: 4, max_ms: 90000, min_total_ms: 0 };
+    },
+    nilai: function (P, l) {
+      if (!I.urut(l.aksi, P.max_ms, 900)) return { tolak: 'catatan rusak' };
+      var m = [-1, -1, -1], sj = {}, n = 0, akhir = 0;
+      for (var i = 0; i < l.aksi.length; i++) {
+        var t = l.aksi[i][0], a = l.aksi[i][1], k = l.aksi[i][2];
+        if (a === 'k' && I.bulat(k, 0, 2)) { if (m[k] < 0) m[k] = t; else if (t > m[k] + P.masak[k] + P.gosong) m[k] = -1; }
+        else if (a === 'p' && I.bulat(k, 0, P.tamu.length - 1)) {
+          var c = P.tamu[k], h = c.h;
+          if (!sj[k] && t >= c.t && t <= c.t + P.sabar && m[h] >= 0 && t >= m[h] + P.masak[h] && t <= m[h] + P.masak[h] + P.gosong) { sj[k] = 1; n++; m[h] = -1; akhir = t; }
+        } else return { tolak: 'catatan rusak' };
+      }
+      return { s: n, w: akhir, lama: P.max_ms };
+    }
+  });
+
+  I.batuNilai = function (P, l) {
+    var n = P.batu.length, s = P.batu.map(function () { return 0; }), d = 0;
+    if (!Array.isArray(l) || l.length > P.langkah) return false;
+    for (var k = 0; k < l.length; k++) {
+      var q = l[k]; if (!Array.isArray(q) || !I.bulat(q[0], 0, n - 1) || (q[1] !== 1 && q[1] !== -1) || s[q[0]] === q[1]) return false;
+      s[q[0]] = q[1]; d = 0; for (var i = 0; i < n; i++) d += s[i] * P.batu[i];
+      if (Math.abs(d) > P.batas) return false;
+    }
+    return d === 0 && s.indexOf(0) < 0;
+  };
+  I.daftar('batu', {
+    n: 'Timbang Batu', j: 'waktu',
+    buat: function (r) {
+      return { soal: [6, 7, 8].map(function (n) {
+        var a, d, w, i; do { a = []; d = 0; for (i = 1; i < n; i++) { w = r.i(1, 8); a.push(w); d = Math.abs(d - w); } } while (d < 1 || d > 8);
+        a.push(d); return { batu: r.kocok(a), batas: 8, langkah: n + 6, max_ms: 180000, min_total_ms: 0 };
+      }) };
+    },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.soal) || l.soal.length !== 3 || !I.bulat(l.t, 1500, 1800000)) return { tolak: 'catatan rusak' };
+      for (var i = 0; i < 3; i++) if (!I.batuNilai(P.soal[i], l.soal[i])) return { tolak: 'timbangan belum lurus' };
+      return { lama: l.t };
+    }
+  });
+
+  I.daftar('tali', {
+    n: 'Jalin Tali', j: 'waktu',
+    buat: function (r) {   // satu jalan yang melewati semua petak, diacak (backbite), lalu dipotong menjadi enam tali
+      var n = 7, N = 49, p = [], i, k, c, x, y, tg, q, j;
+      for (i = 0; i < N; i++) { y = Math.floor(i / n); x = i % n; p.push(y * n + (y % 2 ? n - 1 - x : x)); }
+      for (k = 0; k < 900; k++) {
+        if (r() < 0.5) p.reverse(); c = p[0]; x = c % n; y = Math.floor(c / n); tg = [];
+        if (x > 0) tg.push(c - 1); if (x < n - 1) tg.push(c + 1); if (y > 0) tg.push(c - n); if (y < n - 1) tg.push(c + n);
+        tg = tg.filter(function (v) { return v !== p[1]; }); q = r.pilih(tg); j = p.indexOf(q);
+        p = p.slice(0, j).reverse().concat(p.slice(j));
+      }
+      var ptg = [5, 6, 7, 8, 9], L; do { L = []; for (i = 0; i < 5; i++) L.push(r.pilih(ptg)); L.push(N - L.reduce(function (a, b) { return a + b; }, 0)); } while (L[5] < 5 || L[5] > 13);
+      var u = [], a = 0; r.kocok(L).forEach(function (v) { u.push([p[a], p[a + v - 1]]); a += v; });
+      return { n: n, ujung: r.kocok(u), max_ms: 900000, min_total_ms: 0 };
+    },
+    nilai: function (P, l) {
+      var n = P.n, pk = {}, isi = 0; if (!Array.isArray(l.jalur) || l.jalur.length !== P.ujung.length || !I.bulat(l.t, 1500, 1800000)) return { tolak: 'catatan rusak' };
+      for (var i = 0; i < l.jalur.length; i++) {
+        var j = l.jalur[i], u = P.ujung[i], e; if (!Array.isArray(j) || j.length < 2 || j.length > 49) return { tolak: 'tali belum tersambung' };
+        e = j[j.length - 1]; if (!((j[0] === u[0] && e === u[1]) || (j[0] === u[1] && e === u[0]))) return { tolak: 'tali belum tersambung' };
+        for (var k = 0; k < j.length; k++) {
+          var c = j[k]; if (!I.bulat(c, 0, 48) || pk[c]) return { tolak: 'tali bersilang' }; pk[c] = 1; isi++;
+          if (k && Math.abs(c % n - j[k - 1] % n) + Math.abs(Math.floor(c / n) - Math.floor(j[k - 1] / n)) !== 1) return { tolak: 'tali melompat' };
+        }
+      }
+      return isi === 49 ? { lama: l.t } : { tolak: 'masih ada lubang kosong' };
+    }
+  });
+
+  function deret(r, n, jml) { var a = [], v; for (var i = 0; i < n; i++) { do { v = r.i(0, jml - 1); } while (i > 1 && v === a[i - 1] && v === a[i - 2]); a.push(v); } return a; }
+  I.deretNilai = function (seq, awal, l) {   // l = [[...ronde 1], ...]; ronde terakhir boleh salah
+    if (!Array.isArray(l) || l.length > 60) return -1;
+    for (var i = 0; i < l.length; i++) {
+      var n = awal + i, a = l[i]; if (!Array.isArray(a) || a.length > n || n > seq.length) return -1;
+      for (var k = 0; k < a.length; k++) if (a[k] !== seq[k]) return i === l.length - 1 && k === a.length - 1 ? i : -1;
+      if (a.length < n) return i === l.length - 1 ? i : -1;
+    }
+    return l.length;
+  };
+  I.daftar('tupai', {
+    n: 'Bisik Tupai', j: 'aksi', teks: function (s) { return s + ' rune'; },
+    buat: function (r) { var q = [], i; for (i = 3; i <= 40; i++) q.push(i); return { seq: deret(r, 40, 6), ronde: q, nada: 520, semua: true, max_ms: 1800000, min_total_ms: 0 }; },
+    nilai: function (P, l) {
+      var n = I.deretNilai(P.seq, 3, l.ulang); if (n < 0 || !I.bulat(l.t, 0, 3000000)) return { tolak: 'catatan rusak' };
+      var dengar = 0; for (var i = 0; i < l.ulang.length; i++) dengar += (3 + i) * P.nada; if (l.t < dengar) return { tolak: 'lebih cepat daripada bisikannya' };
+      return { s: n ? n + 2 : 0, w: l.t, lama: l.t };
+    }
+  });
+
+  I.detakTerdengar = function (k) { return k < 10 || k % 6 === 4; };   // sesudah sepuluh detak, bunyinya tinggal sesekali
+  I.ketepatan = function (tik, taps, tol) {   // tik & taps = ms; hasil { poin 0..100 per tik, d[] }; geseran tetap sampai 150 ms (jeda suara HP) dimaafkan
+    var pak = {}, d = [], i, k;
+    function cari(g) { pak = {}; d = []; for (i = 0; i < tik.length; i++) { var b = -1, bd = tol + 1; for (k = 0; k < taps.length; k++) { if (pak[k]) continue; var v = Math.abs(taps[k] - g - tik[i]); if (v < bd) { bd = v; b = k; } } if (b >= 0) { pak[b] = 1; d.push(taps[b] - g - tik[i]); } } }
+    cari(0); var g = I.jepit(I.tengah(d), -150, 150); cari(g);
+    var p = 0; d.forEach(function (v) { p += Math.max(0, 100 - Math.floor(Math.abs(v) * 100 / tol)); });
+    return { poin: Math.max(0, p - Math.max(0, taps.length - d.length) * 20), d: d };
+  };
+  I.daftar('dengar', {
+    n: 'Dengar Tanah', j: 'aksi', teks: function (s) { return Math.floor(s / 30) + ',' + Math.floor((s % 30) / 3) + '%'; },
+    buat: function (r) { return { preset: 'pulau', langsung: true, interval_ms: r.i(78, 96) * 10, beats: 30, tol_ms: 200, max_ms: 90000 }; },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.taps) || l.taps.length > 60 || !I.bulat(l.t0_ms, 0, 60000)) return { tolak: 'catatan rusak' };
+      var a = 0, tp = [], tik = [], i; for (i = 0; i < l.taps.length; i++) { if (!I.bulat(l.taps[i].t_ms, a, 200000)) return { tolak: 'catatan rusak' }; a = l.taps[i].t_ms; tp.push(a); }
+      for (i = 0; i < P.beats; i++) tik.push(l.t0_ms + i * P.interval_ms);
+      var h = I.ketepatan(tik, tp, P.tol_ms); return { s: h.poin, w: Math.round(I.sebar(h.d) * 10), lama: l.t0_ms + P.beats * P.interval_ms, robot: h.d.length >= 20 && I.sebar(h.d) < 4 };
+    }
+  });
+
+  I.daftar('tempa', {
+    n: 'Tempa Pengait', j: 'aksi', teks: function (s, w) { return 'mutu ' + s + ' · ' + I.detik(w * 10); },
+    buat: function () { return {}; },
+    nilai: function (P, l) {   // aturan 0230: catatan [[tik, 1|0|2], ...], 1 tik = 10 ms
+      var T = lama('TEMPA'), a = l.log, s = T.baru(), bell = false, i = 0; if (!I.urut(a, 12000, 1500) || !a.length || a[0][0] !== 0 || a[0][1] !== 1) return { tolak: 'catatan rusak' };
+      for (; i < a.length; i++) {
+        while (s.t < a[i][0] && !s.usai) T.langkah(s, bell);
+        if (s.usai) return { tolak: 'catatan sesudah tempaan selesai' };
+        if (a[i][1] === 1) bell = true; else if (a[i][1] === 0) bell = false; else if (a[i][1] === 2) T.ketuk(s); else return { tolak: 'catatan rusak' };
+      }
+      while (!s.usai) T.langkah(s, bell);
+      return { s: T.skor(s), w: s.t, lama: s.t * 10 };
+    }
+  });
+
+  I.daftar('trek', {
+    n: 'Trektrek-an', j: 'aksi', teks: function (s, w) { return Math.floor(w / 1000) + ',' + ('00' + (w % 1000)).slice(-3) + ' dtk'; },
+    buat: function (r) { return { seed: r.i(1, 2000000000), kapal: 'penuh' }; },   // kapal pinjaman yang sama untuk semua
+    nilai: function (P, l) {
+      var a = l.log; if (!Array.isArray(a) || !a.length || a.length > 400) return { tolak: 'catatan rusak' };
+      for (var i = 0, t = -9000; i < a.length; i++) { if (!Array.isArray(a[i]) || !I.bulat(a[i][0], t, 40000) || (a[i][1] !== 0 && a[i][1] !== 1)) return { tolak: 'catatan rusak' }; t = a[i][0]; }
+      var h = lama('TREK').replay(P.kapal, a); if (h.fin == null) return { tolak: 'tidak sampai garis akhir' };
+      var ms = Math.floor(h.fin / 1000); return { s: 1000000 - ms, w: ms, lama: ms };
+    }
+  });
+})(typeof module === 'object' && module.exports ? require('./dasar') : PmInti);
+/* Rombongan dua: Susun Peti, Cocokkan Manifest, Timbang Koin, Hitung Kas, Urut Cap, Sumur Ingatan,
+ * Balas Pantun, Mata Syahbandar, Sandi Mercusuar, Mata Pesta, Kunci Dua Jarum, Sandi Pelikan, Olah Jejak, Tari Genderang.
+ * Aturan gudang = game.dn_check_* (0065), kas = game.jt_check_* (0067), cap = game.sp_check_cap (0071). */
+(function (I) {
+  'use strict';
+  var SALAH = 10000;   // denda tiap salah tunjuk (ms)
+  function sah(t) { return I.bulat(t, 1000, 3600000); }
+
+  /* ---------- Susun Peti ---------- */
+  I.petiPutar = function (sel, r) {
+    var a = sel.map(function (c) { return [c[0], c[1]]; }), k, mx = 99, my = 99;
+    for (k = 0; k < ((r % 4) + 4) % 4; k++) a = a.map(function (c) { return [c[1], -c[0]]; });
+    a.forEach(function (c) { mx = Math.min(mx, c[0]); my = Math.min(my, c[1]); });
+    return a.map(function (c) { return [c[0] - mx, c[1] - my]; });
+  };
+  I.petiCek = function (L, pl) {   // null = sah
+    var w = L.w, h = L.h, g = {}, tag = {}, i, x, y, e = null;
+    if (!pl || typeof pl !== 'object') return 'susunan tidak terbaca';
+    L.items.forEach(function (it) {
+      if (e) return; tag[it.id] = it.tags; var p = pl[it.id], dekat = false; if (!p || !I.bulat(p.x, 0, w) || !I.bulat(p.y, 0, h) || !I.bulat(p.r || 0, -99, 99)) { e = 'masih ada peti di lantai'; return; }
+      I.petiPutar(it.shape, p.r || 0).forEach(function (c) { var X = p.x + c[0], Y = p.y + c[1]; if (X >= w || Y >= h || g[Y * w + X]) e = 'peti bertumpuk'; g[Y * w + X] = it.id; if (X === w - 1) dekat = true; });
+      if (L.rules.indexOf('besok') >= 0 && it.tags.indexOf('besok') >= 0 && !dekat) e = 'jauh dari pintu';
+    });
+    if (e) return e;
+    function T(id, t) { return L.rules.indexOf(t) >= 0 && tag[id].indexOf(t) >= 0; }
+    for (i = 0; i < w * h; i++) {
+      var id = g[i]; if (!id) continue; x = i % w; y = Math.floor(i / w); var b = y ? g[i - w] : null, a = y < h - 1 ? g[i + w] : null;
+      if (T(id, 'berat') && y > 0) return 'berat di atas'; if (y > 0 && !b) return 'melayang';
+      if (T(id, 'basah') && b && b !== id && tag[b].indexOf('kain') >= 0) return 'basah di atas kain'; if (T(id, 'rapuh') && a && a !== id) return 'rapuh tertindih';
+    }
+    return null;
+  };
+  I.daftar('peti', {
+    n: 'Susun Peti', j: 'waktu',
+    buat: function (r) {   // disusun dulu di rak penuh, baru dibongkar: selalu ada jawabannya
+      var W = 6, H = 4, B = [[[0, 0], [1, 0], [2, 0]], [[0, 0], [1, 0]], [[0, 0], [1, 0]], [[0, 0], [0, 1]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1]], [[0, 0]]];
+      for (var coba = 0; ; coba++) {
+        var g = [], it = [], x, y, i, ok; for (i = 0; i < W * H; i++) g.push(-1);
+        for (y = 0; y < 3; y++) for (x = 0; x < W; x++) {
+          if (g[y * W + x] >= 0) continue;
+          var muat = B.filter(function (s) { return s.every(function (c) { var X = x + c[0], Y = y + c[1]; return X < W && Y < H && g[Y * W + X] < 0 && (c[1] === 0 || s.length === 4 || Y - 1 === y); }); });
+          var s = r.pilih(muat.length > 1 && r() < 0.8 ? muat.filter(function (q) { return q.length > 1; }).concat([]) .concat(muat.length === 1 ? muat : []) : muat) || muat[muat.length - 1];
+          s.forEach(function (c) { g[(y + c[1]) * W + x + c[0]] = it.length; }); it.push({ s: s, x: x, y: y });
+        }
+        if (it.length < 8 || it.length > 11) continue;
+        for (x = 0; x < W && it.length < 13; x++) if (g[3 * W + x] < 0 && g[2 * W + x] >= 0 && r() < 0.55) { g[3 * W + x] = it.length; it.push({ s: [[0, 0]], x: x, y: 3 }); }
+        var atas = function (n) { var a = []; for (var q = 0; q < W * (H - 1); q++) if (g[q] === n && g[q + W] !== n && g[q + W] >= 0) a.push(g[q + W]); return a; }, bawah = function (n) { var a = []; for (var q = W; q < W * H; q++) if (g[q] === n && g[q - W] !== n) a.push(g[q - W]); return a; };
+        it.forEach(function (p, n) {
+          p.t = []; var rata = p.s.every(function (c) { return c[1] === 0; });
+          if (p.y === 0 && rata && r() < 0.75) p.t = ['berat']; else if (!atas(n).length && r() < 0.7) p.t = ['rapuh'];
+        });
+        it.forEach(function (p, n) { if (!p.t.length && r() < 0.6 && !bawah(n).some(function (b) { return it[b].t[0] === 'kain'; })) p.t = [r() < 0.5 ? 'kain' : 'basah']; if (p.t[0] === 'kain' && atas(n).some(function (a) { return it[a].t[0] === 'basah'; })) p.t = []; });
+        var K = { berat: ['perkakas', 'tehbesar', 'garam'], rapuh: ['walet', 'porselen'], kain: ['batik', 'tikar', 'sutra'], basah: ['tuak', 'kecap', 'ikanasin'], _: ['lada', 'rotan'] };
+        var L = { mode: 'susun', w: W, h: H, theme: r.pilih(['sunda', 'bjorneo', 'gading']), rules: ['berat', 'basah', 'rapuh'], par: it.length + 3, items: it.map(function (p, n) { return { id: 'p' + n, k: r.pilih(K[p.t[0] || '_']), shape: p.s, tags: p.t }; }) }, J = {};
+        it.forEach(function (p, n) { J['p' + n] = { x: p.x, y: p.y, r: 0 }; });
+        ok = ['berat', 'rapuh', 'basah', 'kain'].every(function (t) { return it.some(function (p) { return p.t[0] === t; }); });
+        if ((ok || coba > 60) && !I.petiCek(L, J)) { L.items = r.kocok(L.items); L.jawab = J; return L; }
+      }
+    },
+    nilai: function (P, l) { if (!sah(l.t)) return { tolak: 'catatan rusak' }; var e = I.petiCek(P, l.layout); return e ? { tolak: e } : { lama: l.t }; }
+  });
+
+  /* ---------- Cocokkan Manifest ---------- */
+  var BARANG = ['Kain songket', 'Rendang kering', 'Kayu manis', 'Ikan asin', 'Lampu minyak', 'Arak', 'Garam', 'Gendang', 'Kertas minyak', 'Bendera festival', 'Kopi giling', 'Tali rami', 'Gula aren', 'Cengkeh', 'Pala', 'Paku kapal', 'Teh hitam', 'Tikar pandan', 'Lilin lebah', 'Kemenyan'];
+  I.daftar('manifest', {
+    n: 'Cocokkan Manifest', j: 'waktu',
+    buat: function (r) {
+      var C = ['syahbandar', 'balai', 'restorasi'], rows = r.kocok(BARANG).slice(0, 12).map(function (b, i) { return { id: 'r' + i, label: b, qty: r.i(3, 14), cap: r.pilih(C), berat: r.i(1, 4) + ' pikul' }; }), beda = r.kocok([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]).slice(0, 4);
+      var cr = rows.map(function (q, i) {
+        var c = { id: 'c' + i, row: q.id, label: q.label, qty: q.qty, cap: q.cap, berat: q.berat }, n = beda.indexOf(i);
+        if (n === 0 || n === 1) c.qty = q.qty + (r() < 0.5 && q.qty > 4 ? -1 : 1); else if (n === 2) c.cap = r.pilih(C.filter(function (x) { return x !== q.cap; })); else if (n === 3) c.berat = r.pilih([1, 2, 3, 4].filter(function (x) { return x + ' pikul' !== q.berat; })) + ' pikul';
+        return c;
+      });
+      return { mode: 'manifest', theme: 'skitraw', rows: rows, crates: r.kocok(cr), beda: beda.map(function (i) { return 'c' + i; }) };
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.pilih) || l.pilih.length > 300) return { tolak: 'catatan rusak' }; var ada = {}, salah = 0, n = 0;
+      for (var i = 0; i < l.pilih.length; i++) { var id = l.pilih[i]; if (typeof id !== 'string') return { tolak: 'catatan rusak' }; if (P.beda.indexOf(id) >= 0) { if (!ada[id]) { ada[id] = 1; n++; } } else { salah++; if (salah % 3 === 0 && n < 4) { ada = {}; n = 0; } } }
+      return n === 4 ? { lama: l.t, pen: salah * SALAH } : { tolak: 'belum semua peti ditemukan' };
+    }
+  });
+
+  /* ---------- Timbang Koin ---------- */
+  I.daftar('koin', {
+    n: 'Timbang Koin', j: 'waktu',
+    buat: function (r) { return { mode: 'timbang', theme: 'rantai', n: 12, odd: ['c' + r.i(1, 12)], max: 3 }; },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.w) || l.w.length > P.max || !Array.isArray(l.pick) || l.pick.length !== 1 || l.pick[0] !== P.odd[0]) return { tolak: 'bukan koin itu' };
+      function hasil(h, w) { var a = w.l.indexOf(h) >= 0 ? 1 : 0, b = w.r.indexOf(h) >= 0 ? 1 : 0; return a - b; }
+      var i, k, sisa = 0; for (i = 0; i < l.w.length; i++) { var w = l.w[i], sm = {}; if (!w || !Array.isArray(w.l) || !Array.isArray(w.r) || !w.l.length || w.l.length !== w.r.length) return { tolak: 'piring tidak sama banyak' }; if (!w.l.concat(w.r).every(function (c) { if (sm[c]) return false; sm[c] = 1; return /^c([1-9]|1[0-2])$/.test(c); })) return { tolak: 'koin ganda' }; }
+      for (k = 1; k <= P.n; k++) if (l.w.every(function (w) { return hasil('c' + k, w) === hasil(P.odd[0], w); })) sisa++;
+      return sisa === 1 ? { lama: l.t } : { tolak: 'tebakan beruntung' };
+    }
+  });
+
+  /* ---------- Hitung Kas ---------- */
+  I.daftar('kas', {
+    n: 'Hitung Kas', j: 'waktu',
+    buat: function (r) {
+      var J = [{ id: 'kepeng', val: 1 }, { id: 'rantai', val: 5 }, { id: 'gulden', val: 10 }, { id: 'kuantum', val: 20 }], minta = ['Upah awak kapal', 'Santunan janda nelayan', 'Iuran dermaga', 'Bayar tukang layar', 'Kas lapau', 'Uang sandar'];
+      minta = r.kocok(minta);
+      var R = [1, 2, 2].map(function (nt, i) {
+        var stok = {}, retak = {}, baki = [], b, k; J.forEach(function (q) { stok[q.id] = 0; });
+        for (b = 0; b < nt; b++) { var jml = 0; J.forEach(function (q) { k = q.val === 1 ? r.i(1, 4) : r.i(q.val === 5 ? 1 : 0, 2); stok[q.id] += k; jml += k * q.val; }); baki.push(jml); }
+        J.forEach(function (q) { if (stok[q.id] > 0 || r() < 0.5) stok[q.id] += r.i(0, 1); }); retak[r.pilih(['rantai', 'gulden', 'kepeng'])] = 1 + (i > 1 ? 1 : 0);
+        return { ask: minta[i], trays: baki, stock: stok, cracked: retak, min: null };
+      });
+      return { mode: 'kas', theme: 'koperasi', kinds: J, rounds: R };
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.rounds) || l.rounds.length !== P.rounds.length) return { tolak: 'belum lengkap' }; var V = {}; P.kinds.forEach(function (k) { V[k.id] = k.val; });
+      for (var i = 0; i < P.rounds.length; i++) {
+        var R = P.rounds[i], a = l.rounds[i], pakai = {}; if (!Array.isArray(a) || a.length !== R.trays.length) return { tolak: 'baki belum lengkap' };
+        for (var j = 0; j < a.length; j++) { var s = 0, k; for (k in a[j]) { if (!V[k] || !I.bulat(a[j][k], 0, 99)) return { tolak: 'koin tidak dikenal' }; s += V[k] * a[j][k]; pakai[k] = (pakai[k] || 0) + a[j][k]; } if (s !== R.trays[j]) return { tolak: 'jumlahnya belum pas' }; }
+        for (var q in pakai) if (pakai[q] > (R.stock[q] || 0)) return { tolak: 'koin tidak sebanyak itu' };
+      }
+      return { lama: l.t };
+    }
+  });
+
+  /* ---------- Urut Cap ---------- */
+  var CAP = [['OTOLAND', 'bulat', '#2a5a6a'], ['GADING', 'lampion', '#a02a1a'], ['IKN', 'garuda', '#5a4a1a'], ['FREEYORK', 'rantai', '#2a2a2a'], ['SOWTOUR', 'segi8', '#4a3a6a'], ['KARANG GARAM', 'jangkar', '#1a4a5a'], ['SKITRAW', 'kotak', '#6a2a1a'], ['BJORNEO', 'bulat', '#2a5a2a'], ['PARADISO', 'segi8', '#8a5a1a']];
+  I.daftar('cap', {
+    n: 'Urut Cap', j: 'waktu',
+    buat: function (r) {
+      for (;;) {
+        var c = r.kocok(CAP), s = [], i, k, ok = true;
+        for (i = 0; i < 8 && ok; i++) {
+          var rr = r.i(29, 33), x, y, n = 0; ok = false;
+          while (n++ < 60 && !ok) {   // selalu menimpa cap sebelumnya, tetapi tidak menutup cap lama sampai tak terbaca
+            if (!i) { x = r.i(60, 340); y = r.i(50, 185); } else { x = s[i - 1].x + r.i(-46, 46); y = s[i - 1].y + r.i(-40, 40); }
+            ok = x > 38 && x < 362 && y > 36 && y < 200; for (k = 0; k < i && ok; k++) { var d = I.hyp(x - s[k].x, y - s[k].y); if (d < 34 || (k === i - 1 && d > 47)) ok = false; }
+          }
+          if (ok) s.push({ id: 'c' + i, label: c[i][0], shape: c[i][1], col: c[i][2], x: x, y: y, r: rr, z: i, ink: (45 + i * 7) / 100, day: null });
+        }
+        if (s.length === 8) return { mode: 'cap', w: 400, h: 250, stamps: r.kocok(s) };
+      }
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.ketuk) || l.ketuk.length > 400) return { tolak: 'catatan rusak' }; var n = 0, salah = 0;
+      for (var i = 0; i < l.ketuk.length; i++) { if (l.ketuk[i] === 'ulang') { n = 0; continue; } if (l.ketuk[i] === 'c' + n) n++; else { salah++; if (salah % 3 === 0 && n < 8) n = 0; } }
+      return n === 8 ? { lama: l.t, pen: salah * SALAH } : { tolak: 'urutannya belum selesai' };
+    }
+  });
+
+  /* ---------- Sumur Ingatan: kata dan tebakan dipegang database (pm_sumur), catatannya disusun di sana ---------- */
+  I.daftar('sumur', {
+    n: 'Sumur Ingatan', j: 'waktu', teks: function (s, w) { return (10 - s) + ' tebakan · ' + I.jam(w); },
+    buat: function () { return {}; },
+    nilai: function (P, l) { var a = l.tebakan; if (!Array.isArray(a) || !a.length || a.length > 6 || typeof l.kata !== 'string' || a[a.length - 1] !== l.kata) return { tolak: 'katanya belum ketemu' }; return { s: 10 - a.length, lama: 0 }; }
+  });
+
+  /* ---------- Balas Pantun: isi pantun ada di klien (bank PANTUN), server hanya memegang urutan dan letak jawabannya ---------- */
+  I.PANTUN_N = 20;
+  I.daftar('pantun', {
+    n: 'Balas Pantun', j: 'waktu', teks: function (s, w) { return s + ' benar · ' + I.jam(w); },
+    buat: function (r) { var u = [], i; for (i = 0; i < I.PANTUN_N; i++) u.push(i); return { ronde: r.kocok(u).slice(0, 10).map(function (n) { return { n: n, letak: r.kocok(['ok', 'bad', 'miss']), a: r.i(0, 999) }; }) }; },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.pilih) || l.pilih.length !== 10) return { tolak: 'catatan rusak' }; var s = 0;
+      for (var i = 0; i < 10; i++) { if (!I.bulat(l.pilih[i], 0, 2)) return { tolak: 'catatan rusak' }; if (P.ronde[i].letak[l.pilih[i]] === 'ok') s++; }
+      return { s: s, lama: l.t };
+    }
+  });
+
+  /* ---------- Mata Syahbandar ---------- */
+  I.daftar('syahbandar', {
+    n: 'Mata Syahbandar', j: 'waktu',
+    buat: function (r) {
+      var b = r.kocok(['lambung', 'tiang', 'gagak', 'bendera']);
+      return { ronde: [0, 1, 2].map(function (i) { var n = i ? 6 : 5; return { n: n, spy: r.i(0, n - 1), beda: b[i], bibit: r.i(1, 2000000000) }; }) };
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.tuduh) || l.tuduh.length > 200) return { tolak: 'catatan rusak' }; var k = 0, salah = 0;
+      for (var i = 0; i < l.tuduh.length; i++) { if (k > 2 || !I.bulat(l.tuduh[i], 0, P.ronde[k].n - 1)) return { tolak: 'catatan rusak' }; if (l.tuduh[i] === P.ronde[k].spy) k++; else salah++; }
+      return k === 3 ? { lama: l.t, pen: salah * SALAH } : { tolak: 'penyamarnya belum tertangkap semua' };
+    }
+  });
+
+  /* ---------- Sandi Mercusuar ---------- */
+  I.daftar('mercusuar', {
+    n: 'Sandi Mercusuar', j: 'aksi', teks: function (s) { return s + ' kilatan'; },
+    buat: function (r) { var a = [], v, i; for (i = 0; i < 40; i++) { do { v = r.i(0, 3); } while (i > 1 && v === a[i - 1] && v === a[i - 2]); a.push(v); } return { seq: a }; },
+    nilai: function (P, l) {
+      var n = I.deretNilai(P.seq, 3, l.ulang); if (n < 0 || !I.bulat(l.t, 0, 3000000)) return { tolak: 'catatan rusak' };
+      var d = 0; for (var i = 0; i < l.ulang.length; i++) d += (3 + i) * 460; if (l.t < d) return { tolak: 'lebih cepat daripada kilatannya' };
+      return { s: n ? n + 2 : 0, w: l.t, lama: l.t };
+    }
+  });
+
+  /* ---------- Mata Pesta ---------- */
+  I.daftar('pesta', {
+    n: 'Mata Pesta', j: 'waktu',
+    buat: function (r) {
+      var CAT = { perunggu: '#a8743a', merah: '#7a1a2a', biru: '#2a3a7a', hijau: '#2a5a3a' }, GAUN = ['#3a2a5a', '#5a2430', '#234a52', '#3f4a24', '#5a4420', '#2e2e44', '#4a2a4a'];
+      return { ronde: r.kocok(['logam', 'cat', 'emasbiru', 'logammerah', 'tegak']).map(function (c) {
+        var g = r.kocok(GAUN), t = g.map(function (w, i) { return { id: i, gown: w, mask: 'porc', glove: null, target: i === 0 }; }), lain = r.kocok([1, 2, 3, 4, 5, 6]);
+        function noda(i, k) { t[i].glove = { col: CAT[k], side: r() < 0.5 ? 1 : -1 }; }
+        if (c === 'logam') { t[0].mask = 'metal'; t[lain[0]].mask = 'gold'; t[lain[1]].mask = 'gold'; noda(lain[2], 'merah'); }
+        if (c === 'cat') { noda(0, 'perunggu'); noda(lain[0], 'merah'); noda(lain[1], 'biru'); noda(lain[2], 'merah'); noda(lain[3], 'hijau'); }
+        if (c === 'emasbiru') { t[0].mask = 'gold'; noda(0, 'biru'); t[lain[0]].mask = 'gold'; noda(lain[0], 'merah'); t[lain[1]].mask = 'gold'; noda(lain[2], 'biru'); noda(lain[3], 'biru'); t[lain[4]].mask = 'metal'; }
+        if (c === 'logammerah') { t[0].mask = 'metal'; noda(0, 'merah'); t[lain[0]].mask = 'metal'; t[lain[1]].mask = 'metal'; noda(lain[1], 'biru'); noda(lain[2], 'merah'); t[lain[3]].mask = 'gold'; noda(lain[3], 'merah'); }
+        return { c: c, tamu: r.kocok(t) };
+      }) };
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.pilih) || l.pilih.length > 200) return { tolak: 'catatan rusak' }; var k = 0, salah = 0;
+      for (var i = 0; i < l.pilih.length; i++) { if (k > 4 || !I.bulat(l.pilih[i], 0, 6)) return { tolak: 'catatan rusak' }; if (l.pilih[i] === 0) k++; else salah++; }
+      return k === 5 ? { lama: l.t, pen: salah * SALAH } : { tolak: 'tamunya belum ketemu semua' };
+    }
+  });
+
+  /* ---------- Kunci Dua Jarum ---------- */
+  I.jarumPutar = function (a, tahap, i, d) { function m(n) { return ((n % 12) + 12) % 12; } a[i] = m(a[i] + d); if (tahap) { if (i === 1) a[0] = m(a[0] - d); else a[1] = m(a[1] - d); } };
+  I.jarumPas = function (a, tahap) { return a[0] === 3 && a[1] === 3 && (!tahap || a[2] === 9); };
+  I.daftar('jarum', {
+    n: 'Kunci Dua Jarum', j: 'waktu', teks: function (s, w) { return (1000 - s) + ' putaran · ' + I.jam(w); },
+    buat: function (r) { return { tahap: [[4, 0], [6, 1], [9, 1]].map(function (q, t) { var a, k; do { a = [3, 3, 9]; for (k = 0; k < q[0]; k++) I.jarumPutar(a, q[1], r.i(0, q[1] ? 2 : 1), r() < 0.5 ? 1 : -1); } while (I.jarumPas(a, q[1])); if (!t) a[2] = 0; return a; }) }; },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.putar) || l.putar.length > 900) return { tolak: 'catatan rusak' }; var k = 0, a = P.tahap[0].slice();
+      for (var i = 0; i < l.putar.length; i++) { var q = l.putar[i]; if (k > 2 || !Array.isArray(q) || !I.bulat(q[0], 0, k ? 2 : 1) || (q[1] !== 1 && q[1] !== -1)) return { tolak: 'catatan rusak' }; I.jarumPutar(a, k ? 1 : 0, q[0], q[1]); if (I.jarumPas(a, k ? 1 : 0)) { k++; if (k < 3) a = P.tahap[k].slice(); } }
+      return k === 3 ? { s: 1000 - l.putar.length, lama: l.t } : { tolak: 'jarumnya belum sejajar' };
+    }
+  });
+
+  /* ---------- Sandi Pelikan ---------- */
+  var KALIMAT = ['LAYAR SUDAH TERKEMBANG', 'BAWA GARAM KE UTARA', 'JANGAN PERCAYA PETA TUA', 'KAPAL HITAM LEWAT TENGAH MALAM', 'LAPAU TUTUP LEBIH AWAL', 'IKAN BESAR DI TELUK', 'SIMPAN KUNCI DI BAWAH TONG', 'HUJAN TURUN DI SKITRAW', 'TITIP SALAM UNTUK NENEK', 'BADAI DATANG DARI SELATAN', 'KOPI PAHIT LEBIH JUJUR', 'JEMPUT AKU DI DERMAGA', 'LAMPU MERAH TANDA BAHAYA', 'BURUNG BESI TIDAK TIDUR', 'HARGA PALA NAIK LAGI', 'TIGA PETI TANPA NAMA', 'GUDANG PENUH TIKUS', 'ANGIN BARAT MEMBAWA KABAR', 'KEMUDI PATAH DI KARANG', 'DUA KAPTEN SATU PETA', 'PULANG SEBELUM FAJAR', 'CINCIN JATUH KE SUMUR', 'BENDERA PUTIH DI MENARA', 'MUTIARA PALSU DIJUAL MAHAL', 'KAPTEN TIDUR DI GELADAK', 'JANGKAR TERSANGKUT KARANG', 'SURAT INI HARUS DIBAKAR', 'PELAUT TUA TAHU JALANNYA', 'BADUT ITU MENANG TERUS', 'JANGAN LUPA BAYAR UTANG'];
+  I.daftar('sandi', {
+    n: 'Sandi Pelikan', j: 'waktu',
+    buat: function (r) { return { baris: r.kocok(KALIMAT).slice(0, 3), tahu: 'A' }; },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.tebak) || l.tebak.length > 600) return { tolak: 'catatan rusak' }; var tahu = {}, salah = 0; P.tahu.split('').forEach(function (c) { tahu[c] = 1; });
+      for (var i = 0; i < l.tebak.length; i++) { var q = l.tebak[i]; if (typeof q !== 'string' || !/^[A-Z]{2}$/.test(q)) return { tolak: 'catatan rusak' }; if (q[0] === q[1]) tahu[q[0]] = 1; else salah++; }
+      return P.baris.join('').replace(/ /g, '').split('').every(function (c) { return tahu[c]; }) ? { lama: l.t, pen: salah * 3000 } : { tolak: 'masih ada aksara yang gelap' };
+    }
+  });
+
+  /* ---------- Olah Jejak ---------- */
+  I.daftar('jejak', {
+    n: 'Olah Jejak', j: 'waktu',
+    buat: function (r) {
+      var t = [], n = 0; while (t.length < 14 && n++ < 9000) { var x = r.i(60, 940), y = r.i(60, 545); if (t.every(function (q) { return I.hyp(q[0] - x, q[1] - y) > 105; })) t.push([x, y]); }
+      return { ruang: r.pilih(['brankas', 'bengkel']), jejak: t.slice(0, 7).map(function (q, i) { return { x: q[0], y: q[1], r: 26, k: i, p: r.i(0, 359) }; }), kecoh: t.slice(7).map(function (q) { return { x: q[0], y: q[1], r: 24, k: r.i(0, 3), p: r.i(0, 359) }; }) };
+    },
+    nilai: function (P, l) {
+      if (!sah(l.t) || !Array.isArray(l.ketuk) || l.ketuk.length > 1500) return { tolak: 'catatan rusak' }; var ada = {}, n = 0;
+      for (var i = 0; i < l.ketuk.length; i++) { var q = l.ketuk[i]; if (!Array.isArray(q) || !I.bulat(q[0], 0, 1000) || !I.bulat(q[1], 0, 600)) return { tolak: 'catatan rusak' }; for (var k = 0; k < P.jejak.length; k++) { var c = P.jejak[k]; if (!ada[k] && I.hyp(c.x - q[0], c.y - q[1]) < c.r + 11) { ada[k] = 1; n++; break; } } }
+      return n === P.jejak.length ? { lama: l.t } : { tolak: 'jejaknya belum lengkap' };
+    }
+  });
+
+  /* ---------- Tari Genderang ---------- */
+  I.daftar('genderang', {
+    n: 'Tari Genderang', j: 'aksi', teks: function (s) { return Math.floor(s / 10) + ',' + (s % 10) + '%'; },
+    buat: function (r) {
+      var BPM = [96, 116, 138], N = [22, 30, 38], POLA = [[2, 2, 2, 2, 1, 1, 2], [2, 1, 1, 2, 1, 1], [1, 1, 2, 1, 1, 1, 1]];
+      return { bpm: BPM, ritme: BPM.map(function (b, k) {
+        var a = [], st = 0, akhir = -1, ul = 0, d, g = r.i(0, 6); for (var i = 0; i < N[k]; i++) { do { d = r.i(0, 2); } while (d === akhir && ul >= 1); ul = d === akhir ? ul + 1 : 0; akhir = d; a.push({ t: Math.round(st * 30000 / b), d: d }); st += POLA[k][(i + g) % POLA[k].length]; }
+        return a;
+      }) };
+    },
+    nilai: function (P, l) {
+      if (!Array.isArray(l.ritme) || l.ritme.length !== 3) return { tolak: 'catatan rusak' }; var p = 0, n = 0, lama = 0, beda = [];
+      for (var k = 0; k < 3; k++) {
+        var a = l.ritme[k], N = P.ritme[k]; if (!Array.isArray(a) || a.length > N.length * 3) return { tolak: 'catatan rusak' }; var tl = -5000;
+        for (var i = 0; i < a.length; i++) { if (!Array.isArray(a[i]) || !I.bulat(a[i][0], tl, 60000) || !I.bulat(a[i][1], 0, 2)) return { tolak: 'catatan rusak' }; tl = a[i][0]; }
+        var cocok = function (g) { var pk = {}, d = []; N.forEach(function (q) { var b = -1, bd = 161; a.forEach(function (x, j) { if (pk[j] || x[1] !== q.d) return; var v = Math.abs(x[0] - g - q.t); if (v < bd) { bd = v; b = j; } }); if (b >= 0) { pk[b] = 1; d.push(a[b][0] - g - q.t); } }); return d; };
+        var D = cocok(I.jepit(I.tengah(cocok(0)), -100, 100)); D.forEach(function (v) { p += 100 - Math.floor(Math.abs(v) * 100 / 160); }); p -= Math.max(0, a.length - D.length) * 25;
+        n += N.length; lama += N[N.length - 1].t; beda = beda.concat(D);
+      }
+      return { s: Math.max(0, Math.floor(p * 10 / n)), w: Math.round(I.sebar(beda) * 10), lama: lama, robot: beda.length > 45 && I.sebar(beda) < 4 };
+    }
+  });
+})(typeof module === 'object' && module.exports ? require('./dasar') : PmInti);
+/* Rombongan tiga: permainan gerak. Arus Pusaran, Adu Gasing, Jaring Angin, Selam Mutiara, Menyelinap, Buntuti di Keramaian.
+ *   Langkah tetap 1/60 detik. HP mencatat masukan [[langkah, kode, nilai], ...]; server memutar ulang catatan yang sama.
+ *   g.baru(P) -> C · g.masuk(C, kode, nilai) · g.langkah(C). C.usai = selesai. C.ev = kejadian langkah ini (bunyi dan percikan di klien).
+ *   Nama kolom C sengaja sama dengan keadaan di permainan aslinya, supaya gambarnya bisa dipakai apa adanya.
+ *   Gerak dan angkanya diambil dari permainan asli (BarsatiGames, Saga2Games, LimaTanganGames, S6Sembunyi, PasirKejar); yang baru hanya mode tanpa akhir. */
+(function (I) {
+  'use strict';
+  var DT = 1 / 60; I.DT = DT;
+  function halus(x) { x = I.jepit(x, 0, 1); return x * x * (3 - 2 * x); }
+  I.putarUlang = function (kode, P, log, maks) {   // null = catatan tidak sah
+    var g = I.G[kode], C, i = 0; if (!Array.isArray(log) || log.length > 40000) return null; C = g.baru(P);
+    while (!C.usai && C.k < maks) {
+      while (i < log.length && log[i][0] === C.k) { var q = log[i]; if (!g.sahkan(q[1], q[2])) return null; g.masuk(C, q[1], q[2]); i++; }
+      if (i < log.length && !(log[i][0] > C.k)) return null; C.ev.length = 0; g.langkah(C); C.k++;
+    }
+    if (i < log.length) return null;
+    return C;
+  };
+  function gerak(kode, g) {
+    g.j = 'aksi'; var MAKS = g.maks || 60 * 900;
+    g.nilai = function (P, l) { var C = I.putarUlang(kode, P, l.log, MAKS); if (!C) return { tolak: 'catatan tidak cocok' }; if (!C.usai) return { tolak: 'permainan belum selesai' }; var h = g.hasil(C); h.lama = Math.round(C.k * 1000 / 60); return h; };
+    I.daftar(kode, g);
+  }
+
+  /* ================= Arus Pusaran ================= */
+  var RO = 230, RI = 46, LP = 3, PM = LP * I.TAU, NT = 6000, dP = PM / NT, dr = (RO - RI) / PM, ST = 0;
+  for (var q0 = 1; q0 <= NT; q0++) { var rm = RO - dr * (q0 - 0.5) * dP; ST += Math.sqrt(rm * rm + dr * dr) * dP; }
+  I.pus = { S: ST, C: function (s) { var p = I.jepit(s / ST, 0, 1); return (8 + 9 * p) * (0.65 * I.sin(s / 55 + 1.3) + 0.35 * I.sin(s / 23 + 0.4)) * halus(s / 220); }, W: function (s) { return 22 - 7 * I.jepit(s / ST, 0, 1); } };
+  function puing(C) {
+    var r = C.r, a = [], s = 230, T = ['plank', 'barrel', 'crate', 'mast', 'hull'], rapat = Math.max(0.72, 1 - C.lap * 0.07);
+    while (s < ST - 80) {
+      var p = s / ST, w = I.pus.W(s), lc = I.pus.C(s);
+      a.push({ s: s, off: lc + r.pilih([-0.3, 0, 0.3, -0.18, 0.18]) * w, r: r.f(2.6, 4.2) + p * 0.6, type: r.pilih(T), rot: r.f(0, 6.28), spin: r.f(-0.6, 0.6), wob: r.f(0, 6), hit: 0 });
+      if (r() < 0.3) { var sd = r() < 0.5 ? -1 : 1; a.push({ s: s + r.f(-20, 20), off: I.jepit(lc + sd * (w / 2 + r.f(5, 10)), -26, 26), r: r.f(2.4, 3.6), type: r.pilih(T), rot: r.f(0, 6.28), spin: r.f(-0.6, 0.6), wob: r.f(0, 6), hit: 0 }); }
+      s += (I.lerp(p < 0.2 ? 130 : 112, 84, p) + r.f(-12, 12)) * rapat;
+    }
+    return a;
+  }
+  function kena(C, apa) { if (C.inv > 0) return; C.lives--; C.hits++; C.inv = 2; C.ev.push(['kena', apa]); if (apa === 'arus') { C.d = I.pus.C(C.s); C.vd = 0; } if (C.lives <= 0) C.usai = true; }
+  gerak('pusaran', {
+    n: 'Arus Pusaran', teks: function (s) { return s + ' m'; },
+    buat: function (r) { return { bibit: r.i(1, 2000000000) }; },
+    baru: function (P) { var C = { k: 0, ev: [], usai: false, r: I.acak(P.bibit), lap: 0, s: 0, d: 0, vd: 0, lives: 3, hits: 0, inv: 1.2, out: 0, bolts: [], nextBolt: 6, time: 0, in: 0 }; C.deb = puing(C); return C; },
+    sahkan: function (k, v) { return k === 'k' && (v === -1 || v === 0 || v === 1); },
+    masuk: function (C, k, v) { C.in = v; },
+    langkah: function (C) {
+      var p = I.jepit(C.s / ST, 0, 1), v = (34 + 10 * p) * Math.min(2.6, 1 + 0.2 * C.lap), i, t; C.time += DT; t = C.time; C.s += v * DT; C.v = v;
+      C.vd += (C.in * 50 * Math.min(1.7, 1 + 0.12 * C.lap) - C.vd) * Math.min(1, DT * 8);
+      C.d += (C.vd - 14 * halus((p - 0.3) / 0.7) + I.sin(t * 0.9) * 3) * DT;
+      if (C.d > 28) { C.d = 28; C.vd = Math.min(0, C.vd); } if (C.d < -28) { C.d = -28; C.vd = Math.max(0, C.vd); }
+      if (Math.abs(C.d - I.pus.C(C.s)) > I.pus.W(C.s) / 2 + 1.5) C.out += DT; else C.out = Math.max(0, C.out - DT * 1.5);
+      C.grace = (C.lap ? 1.1 : p < 0.33 ? 1.6 : 1.25); if (C.out > C.grace) { C.out = 0; kena(C, 'arus'); }
+      for (i = 0; i < C.deb.length && !C.usai; i++) { var o = C.deb[i]; if (o.hit || o.s < C.s - 10 || o.s > C.s + 10) continue; if (Math.abs(o.s - C.s) < 3.6 + o.r * 0.6 && Math.abs(o.off + I.sin(t * 0.6 + o.wob) * 1.5 - C.d) < 1.6 + o.r * 0.6) { o.hit = 1; kena(C, 'puing'); } }
+      if (p > 0.12 || C.lap) {
+        C.nextBolt -= DT;
+        if (C.nextBolt <= 0) {
+          C.nextBolt = C.r.f(3.8, 6) * (1 - 0.4 * p) * Math.max(0.5, 1 - C.lap * 0.12); var st = C.s + v * 1.15;
+          if (st > ST - 10 || C.deb.some(function (x) { return !x.hit && Math.abs(x.s - st) < 26; })) C.nextBolt = 0.35;
+          else C.bolts.push({ s: st, d: I.jepit(I.pus.C(st) + C.r.f(-5, 5), -25, 25), r: 6 + 1.5 * p, warn: 1.15, age: 0, sAge: 0, struck: false, seed: C.r() * 1000 });
+        }
+      }
+      for (i = C.bolts.length - 1; i >= 0; i--) { var B = C.bolts[i]; B.age += DT; if (!B.struck && B.age >= B.warn) { B.struck = true; C.ev.push(['sambar', B]); if (!C.usai && I.hyp(B.s - C.s, B.d - C.d) < B.r - 0.3) kena(C, 'petir'); } if (B.struck) { B.sAge += DT; if (B.sAge > 1.4) C.bolts.splice(i, 1); } }
+      if (C.inv > 0) C.inv -= DT;
+      if (C.s >= ST && !C.usai) { C.lap++; C.s = 0; C.d = 0; C.vd = 0; C.out = 0; C.inv = 1.2; C.bolts = []; C.nextBolt = 3; C.deb = puing(C); C.ev.push(['lap', C.lap]); }
+    },
+    hasil: function (C) { return { s: Math.floor((C.lap * ST + C.s) / 4), w: C.k }; }
+  });
+
+  /* ================= Adu Gasing ================= */
+  var RT = 0.17, CAP = 22, TILT = 5, RING = 0.9, ZN = [0.68, 0.86];
+  function rebah(C, T, sb) { if (!T.alive) return; T.alive = false; T.fallT = 0; T.restA = T.td; T.cause = sb || (T.w >= 1 ? 'w' : 's'); T.downAt = C.dt; C.ev.push(['rebah', T.me]); }
+  function satu(C, T) {
+    T.ang += (6 + 34 * T.s) * DT;
+    if (!T.alive) { T.fallT += DT; T.vx *= 1 - 3 * DT; T.vy *= 1 - 3 * DT; T.x += T.vx * DT; T.y += T.vy * DT; return; }
+    T.s -= (0.021 + 0.035 * T.w) * DT; T.w += Math.max(0, 0.01 + (0.62 - T.s) * 0.1) * DT + (T.me ? 0.0045 * C.round * DT : 0); T.td += (1.4 + 3.2 * T.w) * DT; T.flash = Math.max(0, T.flash - DT * 2); T.ram = Math.max(0, T.ram - DT);
+    var ax = -T.x * 1.45 - T.y * 0.4 * T.s + C.r.f(-1, 1) * T.w * 1.4, ay = -T.y * 1.45 + T.x * 0.4 * T.s + C.r.f(-1, 1) * T.w * 1.4;
+    T.vx += ax * DT; T.vy += ay * DT; T.vx *= 1 - 0.38 * DT; T.vy *= 1 - 0.38 * DT; T.x += T.vx * DT; T.y += T.vy * DT;
+    var r = I.hyp(T.x, T.y), lim = 1 - RT * 0.9;
+    if (r > lim) { var nx = T.x / r, ny = T.y / r, vr = T.vx * nx + T.vy * ny; T.x = nx * lim; T.y = ny * lim; if (vr > 0) { T.vx -= 1.7 * vr * nx; T.vy -= 1.7 * vr * ny; T.w += 0.04 * vr; C.ev.push(['tepi', vr]); } }
+    if (T.w >= 1 || T.s <= 0.06) rebah(C, T);
+  }
+  function tabrak(C, A, B) {
+    var dx = B.x - A.x, dy = B.y - A.y, d = I.hyp(dx, dy) || 0.0001; if (d >= RT * 2) return;
+    var nx = dx / d, ny = dy / d, rel = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny, ov = RT * 2 - d; A.x -= nx * ov / 2; A.y -= ny * ov / 2; B.x += nx * ov / 2; B.y += ny * ov / 2;
+    var kick = 0.12 + 0.18 * (A.s + B.s) / 2, j = Math.max(rel, 0) * 0.92 + kick; A.vx -= j * nx; A.vy -= j * ny; B.vx += j * nx; B.vy += j * ny;
+    var imp = Math.max(0.2, Math.max(rel, 0) + kick), wA = imp * 0.13 * (1 + I.jepit(B.s - A.s, -0.5, 0.5)) + 0.01, wB = imp * 0.13 * (1 + I.jepit(A.s - B.s, -0.5, 0.5)) + 0.01;
+    if (A.ram > 0) { var bB = (0.06 + 0.2 * A.ramQ) * I.jepit(1 + (A.s - B.s) * 1.1, 0.5, 1.5); wB += bB; wA *= 0.25; B.s -= 0.02 * A.ramQ; A.ram = 0; C.ev.push(['hantam', true, bB]); }
+    if (B.ram > 0) { var bA = (0.04 + 0.13 * B.ramQ) * I.jepit(1 + (B.s - A.s) * 1.1, 0.5, 1.5); wA += bA; wB *= 0.25; A.s -= 0.02 * B.ramQ; B.ram = 0; C.ev.push(['hantam', false, bA]); }
+    if (A.alive) A.w += wA; if (B.alive) B.w += wB; A.s -= 0.012 * imp; B.s -= 0.012 * imp; C.sinceHit = 0; C.ev.push(['benturan', imp, nx, ny]);
+  }
+  function rondeGasing(C) {
+    var s = I.jepit(0.54 + 0.06 * C.round + C.r.f(-0.02, 0.02), 0.3, 1.45); C.phase = 'wind'; C.power = 0; C.pdir = 1; C.holding = false; C.tops = []; C.str = s; C.oppPct = Math.round(Math.min(1, s) * 100);
+    C.aiSentil = (s >= 0.87 ? 3 : s > 0.7 ? 2 : 1) + Math.floor(C.round / 6); C.aiReact = 0; C.aiHcd = C.r.f(2, 3); C.tiltOn = false; C.hcd = 0; C.ring = { on: false, t: 0, cool: 0, sweetCue: false }; C.perfect = false; C.pct = 0; C.inZ = false; C.tunda = 0; C.ev.push(['ronde']);
+  }
+  gerak('gasing', {
+    n: 'Adu Gasing', teks: function (s) { return s + ' lawan'; }, maks: 60 * 1500,
+    buat: function (r) { return { bibit: r.i(1, 2000000000) }; },
+    baru: function (P) { var C = { k: 0, ev: [], usai: false, r: I.acak(P.bibit), round: 0, menang: 0, dt: 0, throwT: 0, aimT: 0, aimOff: 0, qW: 0, qA: 0, sentil: 3, sentilMax: 3, sinceHit: 0, meWin: false }; rondeGasing(C); return C; },
+    sahkan: function (k, v) { return (k === 't' || k === 'l' || k === 's' || k === 'h') && v == null; },
+    masuk: function (C, k) {   // t tekan · l lepas · s sentil · h hantam
+      var P = C.tops[0], O = C.tops[1];
+      if (k === 't') {
+        if (C.phase === 'wind') C.holding = true;
+        else if (C.phase === 'aim') {
+          var off = C.aimOff, str = C.str; C.qA = I.jepit(1 - Math.abs(off) * 1.1, 0.15, 1); C.perfect = C.inZ && C.qA >= 0.88; C.pct = Math.round(100 * (0.5 * C.qW + 0.5 * C.qA)); if (C.perfect) C.pct = Math.max(90, C.pct);
+          var oo = C.r.f(-1, 1) * Math.max(0.03, 1.05 - str) * 0.7; C.sentilMax = C.perfect ? 4 : 3; C.sentil = C.sentilMax;
+          C.tops = [{ me: true, x: off * 0.72, y: 0.3, vx: -off * 0.25, vy: -0.6, s: 0.55 + 0.45 * C.qW + (C.perfect ? 0.08 : 0), w: 0.06 + (1 - C.qA) * 0.3, ang: 0, td: C.r.f(0, I.TAU), alive: true, fallT: 0, restA: 0, flash: 0, ram: 0, ramQ: 0, cause: '', downAt: 0 },
+            { me: false, x: oo, y: -0.32, vx: -oo * 0.25, vy: 0.6, s: 0.55 + 0.45 * str, w: 0.06 + Math.max(0, 1 - str) * 0.3, ang: 1, td: C.r.f(0, I.TAU), alive: true, fallT: 0, restA: 0, flash: 0, ram: 0, ramQ: 0, cause: '', downAt: 0 }];
+          C.phase = 'throw'; C.throwT = 0; C.ev.push(['lempar']);
+        }
+      } else if (k === 'l') {
+        if (C.phase !== 'wind' || !C.holding) return; C.holding = false; if (C.power < 0.06) { C.power = 0; return; }
+        var p = C.power; C.inZ = p >= ZN[0] && p <= ZN[1]; C.qW = C.inZ ? 1 : I.jepit(1 - Math.min(Math.abs(p - ZN[0]), Math.abs(p - ZN[1])) * 2.4, 0.3, 0.95); C.phase = 'pre-aim'; C.tunda = 0.35; C.ev.push(['lilit', C.inZ, p < ZN[0]]);
+      } else if (C.phase === 'duel' && P && P.alive) {
+        if (k === 's') {
+          if (C.sentil <= 0) { C.ev.push(['sentil', 'habis']); return; } if (P.w < 0.3) { C.ev.push(['sentil', 'belum']); return; }
+          var rk = C.ring.on ? C.ring.t / RING : 0, jt = C.ring.on && rk >= 0.64 && rk <= 0.96; C.sentil--; P.w = Math.max(0.04, P.w - (jt ? 0.44 : 0.26)); P.s = Math.min(1.1, P.s + (jt ? 0.04 : 0.012)); P.flash = 1;
+          if (jt && C.round < 5) C.sentil = Math.min(C.sentilMax, C.sentil + 1);   // lawan keenam ke atas: sentil jitu tidak lagi mengembalikan sentil
+          C.ev.push(['sentil', jt ? 'jitu' : rk > 0.96 ? 'telat' : 'biasa']); C.ring.on = false; C.ring.cool = 0.3; C.ring.sweetCue = false;
+        } else if (O.alive && C.hcd <= 0) {
+          var dx = O.x - P.x, dy = O.y - P.y, d = I.hyp(dx, dy) || 0.0001, nx = dx / d, ny = dy / d, cl = (P.vx - O.vx) * nx + (P.vy - O.vy) * ny, qd = I.jepit(1 - (d - RT * 2) / 0.42, 0, 1), qc = I.jepit(0.5 + cl * 0.6, 0, 1), ps = 0.6 + 0.35 * qd;
+          P.vx += nx * ps; P.vy += ny * ps; P.s = Math.max(0.07, P.s - (0.015 + 0.02 * (1 - qd))); P.w += 0.006 + 0.02 * (1 - qd); P.ram = 0.5; P.ramQ = I.jepit(qd * 0.78 + qc * 0.22, 0, 1) * (qd > 0 ? 1 : 0.35); C.hcd = 1.2; C.ev.push(['serang']);
+        }
+      }
+    },
+    langkah: function (C) {
+      if (C.phase === 'wind') { if (C.holding) { C.power += C.pdir * (0.95 + Math.min(8, C.round) * 0.09) * DT; if (C.power >= 1) { C.power = 1; C.pdir = -1; } else if (C.power <= 0) { C.power = 0; C.pdir = 1; } } return; }
+      if (C.phase === 'pre-aim') { C.tunda -= DT; if (C.tunda <= 0) { C.phase = 'aim'; C.aimT = C.r.f(0, 3); C.aimOff = I.sin(C.aimT); C.ev.push(['bidik']); } return; }
+      if (C.phase === 'aim') { C.aimT += DT * (2.6 + Math.min(8, C.round) * 0.3); C.aimOff = I.sin(C.aimT); return; }
+      if (C.phase === 'throw') { C.throwT += DT; if (C.throwT >= 0.5) { C.phase = 'duel'; C.dt = 0; C.sinceHit = 0; C.hcd = 0.4; C.ev.push(['duel']); } return; }
+      var P = C.tops[0], O = C.tops[1];
+      if (C.phase === 'settle') { satu(C, P); satu(C, O); C.tunda -= DT; if (C.tunda <= 0) { if (C.meWin) { C.round++; rondeGasing(C); } else C.usai = true; } return; }
+      C.dt += DT; C.sinceHit += DT; C.hcd = Math.max(0, C.hcd - DT);
+      if (C.dt > CAP - TILT) { if (!C.tiltOn) { C.tiltOn = true; C.ev.push(['miring']); } var ta = C.dt * 0.9; [P, O].forEach(function (T) { if (!T.alive) return; T.w += 0.065 * DT; T.vx += I.cos(ta) * 0.4 * DT; T.vy += I.sin(ta) * 0.4 * DT; }); }
+      satu(C, P); satu(C, O); if (P.alive && O.alive) tabrak(C, P, O);
+      if (P.alive && O.alive && C.sinceHit > 2) { var ux = O.x - P.x, uy = O.y - P.y, u = I.hyp(ux, uy) || 1; P.vx += ux / u * 0.5 * DT; P.vy += uy / u * 0.5 * DT; O.vx -= ux / u * 0.5 * DT; O.vy -= uy / u * 0.5 * DT; }
+      var R = C.ring;
+      if (P.alive) { if (R.cool > 0) R.cool -= DT; if (!R.on && R.cool <= 0 && P.w >= 0.3 && C.sentil > 0) { R.on = true; R.t = 0; R.sweetCue = false; C.ev.push(['cincin']); } if (R.on) { R.t += DT; if (!R.sweetCue && R.t >= 0.64 * RING) { R.sweetCue = true; C.ev.push(['jitu']); } if (P.w < 0.25 || C.sentil <= 0) R.on = false; } } else R.on = false;
+      if (O.alive && C.aiSentil > 0 && O.w > 0.5) { C.aiReact += DT; if (C.aiReact > 0.3 + Math.max(0, 1 - C.str) * 0.3) { C.aiReact = 0; C.aiSentil--; O.w = Math.max(0.05, O.w - 0.34); O.flash = 1; C.ev.push(['lawansentil']); } }
+      C.aiHcd -= DT;
+      if (O.alive && P.alive && C.aiHcd <= 0) {
+        var ex = P.x - O.x, ey = P.y - O.y, e = I.hyp(ex, ey) || 0.0001;
+        if (e < RT * 2 + 0.14) { C.aiHcd = C.r.f(1.8, 2.8); if (C.r() < 0.45 + 0.5 * C.str) { O.vx += ex / e * 0.85; O.vy += ey / e * 0.85; O.s -= 0.02; O.ram = 0.5; O.ramQ = I.jepit((0.35 + 0.5 * C.str) * C.r.f(0.7, 1), 0, 1.4); } } else C.aiHcd = 0.15;
+      }
+      if (C.dt >= CAP && P.alive && O.alive) rebah(C, P.s - P.w >= O.s - O.w ? O : P, 'w');
+      if (!P.alive || !O.alive) { C.phase = 'settle'; C.tunda = 1.7; C.meWin = P.alive || (!O.alive && (P.downAt > O.downAt || (P.downAt === O.downAt && P.s >= O.s))); if (C.meWin) C.menang++; R.on = false; C.ev.push(['hasil', C.meWin]); }
+    },
+    hasil: function (C) { return { s: C.menang, w: C.k }; }
+  });
+
+  /* ================= Jaring Angin ================= */
+  var DR = I.PI / 180;
+  gerak('angin', {
+    n: 'Jaring Angin', teks: function (s) { return I.detik(s * 100); },
+    buat: function (r) { return { bibit: r.i(1, 2000000000) }; },
+    baru: function (P) { var r = I.acak(P.bibit), C = { k: 0, ev: [], usai: false, r: r, p: 0.5, time: 0, warn: 0, nextBolt: 22, nextChange: r.f(2.4, 3.2), in: 0, align: 0, back: false, d: 0, TOL: 24 * DR }; C.wa = r.f(0, I.TAU); C.wt = C.wa; C.sa = C.wa + (r() < 0.5 ? 1 : -1) * r.f(0.6, 1); return C; },
+    sahkan: function (k, v) { return k === 'k' ? v === -1 || v === 0 || v === 1 : k === 'g' && I.bulat(v, -3200, 3200); },
+    masuk: function (C, k, v) { if (k === 'k') C.in = v; else C.sa += v / 1000; },   // g = geseran jari (milirad)
+    langkah: function (C) {
+      var r = C.r, d; C.time += DT; d = C.d = Math.min(1, C.time / 75); C.TOL = I.lerp(24, 13, d) * DR;
+      C.nextChange -= DT; if (C.nextChange <= 0) { var sp = I.lerp(55, 125, d) * DR; C.wt = C.wa + (r() < 0.5 ? -1 : 1) * r.f(sp * 0.6, sp); C.nextChange = I.lerp(3.6, 1.15, d) * r.f(0.85, 1.2); C.ev.push(['ganti']); }
+      var turn = I.lerp(60, 165, d) * DR * DT, q = I.selisih(C.wa, C.wt); C.wa += I.jepit(q, -turn, turn) + I.sin(C.time * 0.7) * I.lerp(0, 18, d) * DR * DT;
+      C.nextBolt -= DT; if (C.nextBolt <= 0.75 && C.warn === 0) { C.warn = 0.001; C.ev.push(['tanda']); } if (C.warn > 0) C.warn += DT;
+      if (C.nextBolt <= 0) { C.warn = 0; C.nextBolt = r.f(5.2, 7.6) * I.lerp(1, 0.6, d); C.wa += I.PI + r.f(-0.35, 0.35); C.wt = C.wa; C.nextChange = r.f(1.2, 2.2); C.ev.push(['kilat', r.f(0.2, 0.8), r.i(1, 1000000)]); }
+      C.sa += C.in * 2.6 * DT;
+      var e = Math.abs(I.selisih(C.sa, C.wa)), T = C.TOL, g; g = e < T ? I.lerp(0.075, 0.03, d) : e < T * 2 ? I.lerp(0.02, -0.05, (e - T) / T) : -0.06 - 0.07 * d;
+      C.align = e < T ? 1 : e < T * 2 ? 0.5 : 0; C.back = g < 0; C.gain = g; C.p = I.jepit(C.p + g * DT, 0, 1); if (C.p <= 0) C.usai = true;
+    },
+    hasil: function (C) { return { s: Math.floor(C.k / 6), w: 0 }; }
+  });
+
+  /* ================= Selam Mutiara ================= */
+  gerak('selam', {
+    n: 'Selam Mutiara', teks: function (s, w) { return s ? s + ' mutiara · ' + I.detik(w) : 'napas habis'; }, maks: 60 * 240,
+    buat: function (r) {
+      var m = [], n = 0; while (m.length < 18 && n++ < 4000) { var x = r.i(60, 840), y = r.i(230, 535); if (I.hyp(x - 450, y - 528) > 70 && m.every(function (q) { return I.hyp(q[0] - x, q[1] - y) > 62; })) m.push([x, y]); }
+      return { mutiara: m, celah: [[96, 400], [808, 320], [140, 500], [760, 470]].map(function (v) { return [v[0], v[1] + r.i(-30, 25)]; }), ubur: [[300, 300], [610, 260], [520, 420], [250, 470], [700, 400]].map(function (j) { return [j[0] + r.i(-40, 40), j[1] + r.i(-20, 20), r.i(30, 60), r.i(55, 100)]; }), arus: [r.i(60, 95) * (r() < 0.5 ? -1 : 1), r.i(80, 125) * (r() < 0.5 ? -1 : 1)], belut: [r.i(300, 360), r.i(385, 440)] };
+    },
+    baru: function (P) {
+      return { k: 0, ev: [], usai: false, x: 450, y: 60, vx: 0, vy: 0, breath: 60, dive: false, steer: 0, ptrX: null, heart: false, beads: 0, t: 0, hitCd: 0, band: 0, bandOk: false, crossed: false, wasDeep: false, naik: false, dizzy: 0,
+        vents: P.celah.map(function (v, i) { return { x: v[0], y: v[1], used: false, ph: i }; }), jelly: P.ubur.map(function (j, i) { return { x0: j[0], y0: j[1], x: j[0], y: j[1], ph: i * 1.7, amp: j[2], sp: j[3] / 100 }; }),
+        eels: [{ x: 70, y: P.belut[0], dir: 1, ph: 0, out: 0 }, { x: 830, y: P.belut[1], dir: -1, ph: 1.3, out: 0 }], pearls: P.mutiara.map(function (p, i) { return { x: p[0], y: p[1], got: false, ph: i }; }), bands: [{ y: 300, h: 34, f: P.arus[0] }, { y: 410, h: 36, f: P.arus[1] }] };
+    },
+    sahkan: function (k, v) { return k === 'd' ? v === 0 || v === 1 : k === 'k' ? v === -1 || v === 0 || v === 1 : k === 'x' && (v === null || I.bulat(v, -200, 1100)); },
+    masuk: function (D, k, v) { if (k === 'd') D.dive = !!v; else if (k === 'k') D.steer = v; else D.ptrX = v; },
+    langkah: function (D) {
+      var W = 900, SURF = 54, LINE = 230, FL = 556, i; D.t += DT; D.hitCd = Math.max(0, D.hitCd - DT); D.dizzy = Math.max(0, D.dizzy - DT);
+      function sakit(n, apa) { if (D.hitCd > 0) return false; D.breath = Math.max(0, D.breath - n); D.hitCd = 1.1; D.ev.push(['sakit', apa, n]); return true; }
+      D.vx += (D.ptrX != null ? I.jepit((D.ptrX - D.x) / 80, -1, 1) : D.steer) * 420 * DT; D.vx *= 0.9587782345443288;   // 0,08 pangkat 1/60
+      var hv = D.wasDeep && !D.crossed && !D.bandOk && !D.dive && Math.abs(D.y - LINE) < 22 && D.vy > -55; if (D.dive) D.vy += 260 * DT; else D.vy -= (hv ? 25 : 120) * DT;
+      D.vy = I.jepit(D.vy, -95, 150); D.vy *= hv ? 0.9432323505575747 : 0.9848445060025462;   // 0,03 dan 0,4 pangkat 1/60
+      for (i = 0; i < 2; i++) { var b = D.bands[i]; if (Math.abs(D.y - b.y) < b.h) D.vx += b.f * DT * (D.y / 400); }
+      D.x = I.jepit(D.x + D.vx * DT, 40, W - 40); D.y = I.jepit(D.y + D.vy * DT, SURF, FL - 10);
+      if (D.y > SURF + 8) D.breath -= DT * (D.dive ? 1.5 : 1); if (D.breath <= 0) { D.usai = true; return; } if (D.y > LINE + 40) D.wasDeep = true;
+      D.vents.forEach(function (v) { if (!v.used && I.hyp(v.x - D.x, v.y - 20 - D.y) < 42) { v.used = true; D.breath = Math.min(60, D.breath + 8); D.ev.push(['napas']); } });
+      D.jelly.forEach(function (j) { j.y = j.y0 + I.sin(D.t * j.sp + j.ph) * j.amp; j.x = j.x0 + I.sin(D.t * 0.3 + j.ph) * 20; if (I.hyp(j.x - D.x, j.y - D.y) < 30) sakit(8, 'ubur'); });
+      D.eels.forEach(function (e) { var c = (D.t + e.ph) % 2.6, o = c > 1.7 ? I.sin((c - 1.7) / 0.9 * I.PI) : 0; e.out = o; if (o > 0.3 && I.hyp(e.x + e.dir * o * 90 - D.x, e.y - D.y) < 26) sakit(10, 'belut'); });
+      D.pearls.forEach(function (p) { if (!p.got && I.hyp(p.x - D.x, p.y - D.y) < 26) { p.got = true; D.beads++; D.ev.push(['mutiara']); } });
+      if (!D.heart && I.hyp(450 - D.x, 514 - D.y) < 40) { if ((D.t + 1.2) % 4 < 1.7) { D.heart = true; D.beads += 3; D.ev.push(['kima']); } else if (sakit(15, 'kima')) D.vy = -120; }
+      if (D.wasDeep && !D.crossed) {
+        if (Math.abs(D.y - LINE) < 22) { D.band += DT; if (D.band >= 2 && !D.bandOk) { D.bandOk = true; D.ev.push(['jernih']); } }
+        if (D.y < LINE - 22) { D.crossed = true; if (!D.bandOk) { var h = Math.ceil(D.beads / 2); D.beads -= h; D.dizzy = 2; D.ev.push(['pusing', h]); } }
+      }
+      if (D.y <= SURF + 2 && D.wasDeep) { D.naik = true; D.usai = true; }
+    },
+    hasil: function (D) { return { s: D.naik ? D.beads : 0, w: Math.round(D.k * 1000 / 60) }; }
+  });
+
+  /* ================= Menyelinap ================= */
+  gerak('sembunyi', {
+    n: 'Menyelinap', teks: function (s) { return Math.floor(s / 10) + ',' + (s % 10) + ' m'; },
+    buat: function (r) { return { bibit: r.i(1, 2000000000) }; },
+    baru: function (P) { return { k: 0, ev: [], usai: false, r: I.acak(P.bibit), lap: 0, tekan: false, d: 0, v: 0, t: 0, kejar: -0.16, nyawa: 3, fase: 'aman', sisa: 2.4, lihat: 0, kebal: 0, kaki: 0, sem: 1, masuk: 0 }; },
+    sahkan: function (k, v) { return k === 'k' && (v === 0 || v === 1); },
+    masuk: function (G, k, v) { G.tekan = !!v; },
+    langkah: function (G) {
+      var c = Math.min(1, (G.lap + G.d) / 4), bisa = G.tekan && G.kebal < 0.9; G.t += DT; G.kebal = Math.max(0, G.kebal - DT);
+      G.v += ((bisa ? 1 : 0) - G.v) * Math.min(1, DT * (bisa ? 7 : 12)); G.kaki += DT * 11 * G.v; G.sem += ((G.v < 0.15 ? 1 : 0) - G.sem) * Math.min(1, DT * 11); G.d += DT * G.v / 22;
+      G.kejar += DT / I.lerp(50, 33, c); G.sisa -= DT; var aba = I.lerp(0.8, 0.46, c), ter = G.fase === 'awas' ? 1 - Math.max(0, G.sisa) / aba : G.fase === 'lihat' ? 1 : 0; G.lihat += (ter - G.lihat) * Math.min(1, DT * 14);
+      if (G.sisa <= 0) {
+        if (G.fase === 'aman') { G.fase = 'awas'; G.sisa = aba; G.ev.push(['awas']); }
+        else if (G.fase === 'awas') { G.fase = 'lihat'; G.sisa = 0.9 + G.r() * 0.9; G.masuk = G.t; G.ev.push(['lihat']); }
+        else { G.fase = 'aman'; G.sisa = I.lerp(1.9, 0.95, c) + G.r() * I.lerp(1.5, 1.2, c); G.ev.push(['aman']); }
+      }
+      if (G.fase === 'lihat' && G.v > 0.25 && G.t - G.masuk > 0.22 && G.kebal <= 0) { G.nyawa--; G.kebal = 1.7; G.kejar = Math.min(G.d - 0.03, G.kejar + 0.05); G.sisa = Math.min(G.sisa, 0.5); G.ev.push(['ketahuan']); if (G.nyawa <= 0) { G.usai = true; return; } }
+      if (G.kejar >= G.d - 0.005 && G.d + G.lap > 0.02) { G.ev.push(['susul']); G.usai = true; return; }
+      if (G.d >= 1) { G.d -= 1; G.kejar -= 1; G.lap++; G.ev.push(['lap', G.lap]); }
+    },
+    hasil: function (G) { return { s: Math.floor((G.lap + G.d) * 1000), w: G.k }; }
+  });
+
+  /* ================= Buntuti di Keramaian ================= */
+  gerak('buntuti', {
+    n: 'Buntuti di Keramaian', teks: function (s) { return s + ' langkah'; },
+    buat: function (r) { var a = [], x = 20; while (x < 6000) { a.push(x); x += r.i(14, 21); } return { bibit: r.i(1, 2000000000), lapak: a }; },
+    baru: function (P) { return { k: 0, ev: [], usai: false, r: I.acak(P.bibit), lapak: P.lapak, hold: false, fz: 14, pl: 4, cur: 0, lost: 0, t: 0, st: 'jalan', stT: 2.2, spin: 0, fake: false, cd: 0, li: 0, lindung: false, sebab: '' }; },
+    sahkan: function (k, v) { return k === 'k' && (v === 0 || v === 1); },
+    masuk: function (C, k, v) { C.hold = !!v; },
+    langkah: function (C) {
+      var c = Math.min(1, C.fz / 420), e = I.jepit((C.fz - 420) / 700, 0, 1.6), r = C.r; C.t += DT; C.stT -= DT; C.cd = Math.max(0, C.cd - DT);
+      function lagi() { return I.lerp(3, 1.25, c) + r() * I.lerp(2.2, 1.6, c) * Math.max(0.3, 1 - e * 0.6); }
+      if (C.st === 'jalan') { C.fz += (I.lerp(2.6, 3.5, c) + e * 1.6) * DT; C.spin += DT * 6; if (C.stT <= 0) { C.st = 'tanda'; C.stT = I.lerp(0.65, 0.42, c); C.fake = r() < 0.15 + 0.2 * c; C.ev.push(['tanda']); } }
+      else if (C.stT <= 0) { if (C.st === 'tanda' && !C.fake) { C.st = 'toleh'; C.stT = 1.1 + r() * 0.5; C.ev.push(['toleh']); } else { C.st = 'jalan'; C.stT = lagi(); } }
+      if (C.hold) C.pl += I.lerp(3.9, 5, c) * DT; if (C.pl > C.fz - 3) C.pl = C.fz - 3;
+      while (C.li < C.lapak.length && C.lapak[C.li] + 4 <= C.pl) C.li++; C.lindung = C.li < C.lapak.length && C.pl > C.lapak[C.li] - 4;
+      var d = C.fz - C.pl; if (C.st === 'toleh' && C.cd <= 0 && ((C.hold && !C.lindung) || d < 6)) { C.cur++; C.cd = 0.9; C.ev.push(['curiga']); } if (d > 26) C.lost += DT / 1.6;
+      if (C.cur >= 3) { C.sebab = 'lihat'; C.usai = true; } else if (C.lost >= 3) { C.sebab = 'hilang'; C.usai = true; }
+    },
+    hasil: function (C) { return { s: Math.floor(C.pl), w: C.k }; }
+  });
+})(typeof module === 'object' && module.exports ? require('./dasar') : PmInti);
+</script>

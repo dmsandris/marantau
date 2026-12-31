@@ -21,6 +21,8 @@ if [ -n "${WAR_TIKET_SECRET:-}" ]; then
     docker restart supabase-rest >/dev/null && echo "Rahasia tiket Gelanggang dipasang; PostgREST dimulai ulang."
   fi
 fi
+# Penghitung nilai BroomBack Island: sandi peran mt_pm.
+[ -n "${MT_PM_PASSWORD:-}" ] && printf "alter role mt_pm password '%s';\n" "$MT_PM_PASSWORD" | psql_admin
 # Server Mahjong: pola yang sama (mt_mj + app.mj_tiket_secret, dibaca game.ks_mj_tiket()).
 [ -n "${MT_MJ_PASSWORD:-}" ] && printf "alter role mt_mj password '%s';\n" "$MT_MJ_PASSWORD" | psql_admin
 if [ -n "${MJ_TIKET_SECRET:-}" ]; then
