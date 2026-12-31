@@ -79,7 +79,7 @@ const { main, I } = require('../tools/pulau-bot');
   r = await c.call('api_pulau', ['cek', m.id]); assert(r.status === 'sah' && r.r === 1 && r.s === 8, JSON.stringify(r));
 
   // 6b. Timbang Koin: koin beratnya tidak pernah dikirim, tiap timbangan dijawab server
-  m = await c.call('api_pulau', ['mulai', 'koin']); assert(!/odd|"c\d/.test(JSON.stringify(m)));
+  m = await c.call('api_pulau', ['mulai', 'koin']); assert.deepStrictEqual(Object.keys(m).sort(), ['bibit', 'id'], 'hanya id dan bibit, tidak ada koin beratnya');
   await H.sql(`update game.pm_main set rahasia = rahasia || '{"odd":"c7"}' where id = $1`, [m.id]);
   const koin = (act, x) => c.call('api_pulau', ['koin', m.id, act, x]), K = (...n) => n.map(x => 'c' + x);
   assert.deepStrictEqual(await koin('tunjuk', { ronde: 1, pick: 'c7' }), { benar: false, untung: true, ronde: 2 }, 'tebakan beruntung mengacak ulang');
