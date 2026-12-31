@@ -110,6 +110,14 @@ const { main, I } = require('../tools/pulau-bot');
   r = await d.call('api_pulau', ['papan', 'ombak']); assert.deepStrictEqual(r.papan.map(x => x.n), ['Kapten cici', 'Kapten budi', 'Kapten ani', 'Kapten dodi']); assert.deepStrictEqual(r.h, [800, 500, 300]); assert(r.papan[3].aku && !/player/i.test(JSON.stringify(r)));
   assert.strictEqual((await satu('select sum(h1 + h2 + h3)::int n from game.pm_game')).n, 30600);
 
+  // 7b. Hall of Fame: jumlah juara 1-3 dari semua papan, lalu emas; juara keempat tidak dihitung
+  await H.expectError(() => H.sql(`select game.pm_sohor('x')`), /uuid/);
+  r = await d.call('api_pulau', ['sohor']); const T = Object.fromEntries(r.papan.map(x => [x.n, x]));
+  assert.deepStrictEqual([T['Kapten cici'].e, T['Kapten cici'].p, T['Kapten cici'].b, T['Kapten cici'].k], [3, 0, 0, 1800], JSON.stringify(r));
+  assert.deepStrictEqual([T['Kapten budi'].e, T['Kapten budi'].p, T['Kapten budi'].b], [1, 1, 0]); assert.deepStrictEqual([T['Kapten ani'].p, T['Kapten ani'].b], [1, 1]); assert(!T['Kapten dodi'] && !r.papan.some(x => x.aku));
+  assert.deepStrictEqual(r.papan.map(x => x.n), ['Kapten cici', 'Kapten budi', 'Kapten ani']); assert.strictEqual(r.kosong, 26); assert(!/player/i.test(JSON.stringify(r)));
+  assert((await c.call('api_pulau', ['sohor'])).papan[0].aku);
+
   // 8. tutup: tunggu antrean, bayar tepat sekali
   const keping = async u => Number((await satu(`select coalesce(sum(delta), 0) n from game.keping_log where player_id = $1 and sumber = 'pulau'`, [u.id])).n);
   await cfg('PmTutup', jam(-60e3)); await H.expectError(() => a.call('api_pulau', ['mulai', 'kas']), /ditutup/);
