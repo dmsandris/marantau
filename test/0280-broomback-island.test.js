@@ -108,7 +108,9 @@ const { main, I } = require('../tools/pulau-bot');
   // 7. papan: terbaik disimpan, urut benar
   await H.sql(`insert into game.pm_terbaik(player_id, kode, s, w, at) values ($1,'ombak',500,1,now()), ($2,'ombak',500,1,now() - interval '1 minute'), ($3,'ombak',900,1,now()), ($4,'ombak',10,1,now())`, [a.id, b.id, c.id, d.id]);
   r = await d.call('api_pulau', ['papan', 'ombak']); assert.deepStrictEqual(r.papan.map(x => x.n), ['Kapten cici', 'Kapten budi', 'Kapten ani', 'Kapten dodi']); assert.deepStrictEqual(r.h, [800, 500, 300]); assert(r.papan[3].aku && !/player/i.test(JSON.stringify(r)));
-  assert.strictEqual((await satu('select sum(h1 + h2 + h3)::int n from game.pm_game')).n, 30600);
+  assert.strictEqual((await satu('select sum(h1 + h2 + h3)::int n from game.pm_game')).n, 37200);
+  assert.deepStrictEqual((await H.sql(`select kode, h1, h2, h3 from game.pm_game where kode in ('syahbandar','jarum','sandi','genderang','dengar') order by urut`)).map(x => [x.kode, x.h1, x.h2, x.h3]),
+    [['dengar', 1000, 800, 500], ['syahbandar', 500, 300, 200], ['genderang', 1500, 1200, 900], ['jarum', 800, 500, 300], ['sandi', 1000, 800, 500]]);
 
   // 7b. Hall of Fame: jumlah juara 1-3 dari semua papan, lalu emas; juara keempat tidak dihitung
   await H.expectError(() => H.sql(`select game.pm_sohor('x')`), /uuid/);
