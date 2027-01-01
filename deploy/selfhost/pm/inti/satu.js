@@ -4,27 +4,32 @@
   'use strict';
   function lama(n) { return I.lama ? I.lama[n] : n === 'TEMPA' ? MTGames4.TEMPA_INTI : n === 'OMBAK' ? S5OmbakNilai : n === 'TOMBAK' ? S5TombakNilai : MTTrekSim; }
 
+  var OMBAK_V1 = 237800;   // rintangan terakhir laut V1 selalu sebelum ini
   I.daftar('ombak', {
-    n: 'Susur Ombak', j: 'aksi', teks: function (s) { return I.detik(s * 100); },
-    buat: function (r) {   // seperti mg_wave_course (0112), tetapi jarak antarrintangan menyempit; selalu ada lajur aman yang terjangkau
-      var dur = 240000, t = 2500, sedia = 2500, aman = 1, c = [], k, j, len, cd, s, non, m;
+    n: 'Susur Ombak', j: 'aksi', V: 2, teks: function (s) { return I.detik(s * 100); },
+    // seperti mg_wave_course (0112), tetapi jarak antarrintangan menyempit; selalu ada lajur aman yang terjangkau.
+    // V2 (1 Jan 2027): batas 240 detik dicapai beberapa kapten, jadi lautnya diperpanjang sampai 900 detik. 240 detik pertama SAMA dengan V1 supaya nilai lama tetap sebanding;
+    // sesudahnya makin rapat (K) sampai detik ke-540.
+    buat: function (r) {
+      var dur = 900000, t = 2500, sedia = 2500, aman = 1, c = [], k, K, j, len, cd, s, non, m;
       while (t + 700 < dur - 1500) {
-        k = Math.min(1, t / 100000); j = r.pilih(['k', 'k', 'y', 'y', 'o']); len = j === 'k' ? 500 : j === 'y' ? 350 : 700; cd = [];
-        for (s = 0; s < 3; s++) if (Math.abs(s - aman) * 250 + 350 <= sedia) cd.push(s);
+        k = Math.min(1, t / 100000); K = I.jepit((t - OMBAK_V1) / 300000, 0, 1); j = r.pilih(['k', 'k', 'y', 'y', 'o']); len = Math.round((j === 'k' ? 500 : j === 'y' ? 350 : 700) * I.lerp(1, 0.6, K)); cd = [];
+        for (s = 0; s < 3; s++) if (Math.abs(s - aman) * I.lerp(250, 85, K) + I.lerp(350, 105, K) <= sedia) cd.push(s);
         if (r() < 0.35 + 0.4 * k && cd.length > 1) cd = cd.filter(function (x) { return x !== aman; });   // makin sering memaksa pindah
         aman = r.pilih(cd); non = [0, 1, 2].filter(function (x) { return x !== aman; });
         m = j === 'o' || r() < 0.35 + 0.6 * k ? (1 << non[0]) | (1 << non[1]) : 1 << r.pilih(non);
         c.push({ t: t, len: len, m: m, j: j }); t += len;
-        sedia = Math.round(I.lerp(1350, 610, k)) + r.i(0, Math.round(I.lerp(450, 60, k))); t += sedia;
+        sedia = Math.round(I.lerp(I.lerp(1350, 610, k), 200, K)) + r.i(0, Math.round(I.lerp(I.lerp(450, 60, k), 20, K))); t += sedia;
       }
-      return { preset: 'pulau', kulit: 'laut', kejar: '', dur: dur, tick: 20, lead: 1500, gap_ms: 100, iframes: 800, daya_maks: 10000, hit: 3400, regen: 1, course: c, max_ms: dur + 5000 };
+      return { v: 2, lihat: 240000, preset: 'pulau', kulit: 'laut', kejar: '', dur: dur, tick: 20, lead: 1500, gap_ms: 100, iframes: 800, daya_maks: 10000, hit: 3400, regen: 1, course: c, max_ms: dur + 5000 };
     },
     nilai: function (P, l) {
-      if (!Array.isArray(l.taps) || l.taps.length > 2400) return { tolak: 'catatan rusak' };
+      if (!Array.isArray(l.taps) || l.taps.length > 9000) return { tolak: 'catatan rusak' };
+      if (l.v !== 2) P = Object.assign({}, P, { dur: 240000, course: P.course.filter(function (c) { return c.t < OMBAK_V1; }) });   // HP yang belum memuat ulang masih memakai laut 240 detik
       var S = new (lama('OMBAK').Sim)(P), a = 0;
       for (var i = 0; i < l.taps.length; i++) { var x = l.taps[i]; if (!I.bulat(x.t_ms, a, P.dur) || (x.dir !== 1 && x.dir !== -1)) return { tolak: 'catatan rusak' }; a = x.t_ms; S.ketuk(x.t_ms, x.dir); }
       S.maju(Infinity); var h = S.k * 20; if (a > h + 400) return { tolak: 'catatan sesudah karam' };
-      return { s: Math.floor(h / 100), lama: h };
+      return { s: Math.floor(h / 100), w: l.v === 2 ? S.tabrak : 0, lama: h };
     }
   });
 

@@ -20,7 +20,7 @@ const goyang = (i, n) => ((i * 7919) % (2 * n + 1)) - n;   // selisih tetap tapi
 const bot = {
   ombak(P) { const S = new L.OMBAK.Sim(P), taps = []; let r = 0;
     for (let t = 0; t < P.dur && !S.selesai; t += 20) { while (r < P.course.length && P.course[r].t + P.course[r].len <= t) r++; const w = P.course[r]; if (w && t > w.t - 420 && (w.m >> S.lane) & 1) { const a = [0, 1, 2].filter(x => !((w.m >> x) & 1)).sort((x, y) => Math.abs(x - S.lane) - Math.abs(y - S.lane))[0], d = a > S.lane ? 1 : -1; if (S.terima(t, d)) { S.ketuk(t, d); taps.push({ t_ms: t, dir: d }); } } S.maju(t); if (t > 60000) break; }
-    return { log: { taps } }; },
+    return { log: { taps, v: P.v } }; },
   tombak(P) { return { log: { taps: P.schedule.map((q, i) => ({ t_ms: q.t + goyang(i, 45), x: q.x, y: q.y })) } }; },
   lempar(P) { return { log: { lempar: P.sasaran.map((q, i) => { const t = 900 + i * 37; return [t, I.jepit(I.lemparX(q, t + P.terbang) - q.a * P.dorong + goyang(i, 15), 0, 1000), q.y]; }) } }; },
   dapur(P) { const a = [], m = [-1, -1, -1], sj = {}; for (let t = 0; t < P.max_ms; t += 100) for (let k = 0; k < 3; k++) { if (m[k] < 0) { a.push([t, 'k', k]); m[k] = t; } else if (t >= m[k] + P.masak[k]) { const i = P.tamu.findIndex((c, n) => c.h === k && !sj[n] && t >= c.t && t <= c.t + P.sabar); if (i >= 0) { a.push([t, 'p', i]); sj[i] = 1; m[k] = -1; } else if (t > m[k] + P.masak[k] + P.gosong) { a.push([t, 'k', k]); m[k] = -1; } } } return { log: { aksi: a } }; },
