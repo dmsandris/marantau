@@ -27,6 +27,20 @@ const akar = path.join(__dirname, '..');
   // permainan bertahan: tidak bisa mengaku bermain lebih lama dari jam server
   for (const kode of ['pusaran', 'angin', 'ombak', 'selam']) { const o = main(kode, 21); const h = I.periksa(kode, 21, o.log, 3000); assert(!h.ok, kode + ' terlalu cepat harus ditolak'); }
 
+  // Susur Ombak V2: 240 detik pertama persis sama dengan V1 (nilai lama tetap sebanding), sesudahnya masih ada laut; catatan dari HP lama berhenti di 240 detik
+  const laut = [3, 1009, 1999999999].map(b => I.soal('ombak', b));
+  assert.strictEqual(require('crypto').createHash('sha256').update(JSON.stringify(laut.map(P => P.course.filter(c => c.t < 237800)))).digest('hex').slice(0, 16), '40b4d1330e95654d', 'laut 240 detik pertama berubah');
+  for (const [i, b] of [3, 1009, 1999999999].entries()) {
+    const P = laut[i], taps = []; let lajur = 1, lalu = 0;
+    for (const w of P.course) {   // selalu pindah tepat di tengah celah: semua rintangan bisa dilewati
+      if ((w.m >> lajur) & 1) { const a = [0, 1, 2].filter(x => !((w.m >> x) & 1)).sort((x, y) => Math.abs(x - lajur) - Math.abs(y - lajur))[0], n = Math.abs(a - lajur); for (let q = 0; q < n; q++) taps.push({ t_ms: Math.round((lalu + w.t) / 2 - (n - 1) * 55 + q * 110), dir: a > lajur ? 1 : -1 }); lajur = a; }
+      lalu = w.t + w.len;
+    }
+    const baru = I.periksa('ombak', b, { taps, v: 2 }, 900000), lama = I.periksa('ombak', b, { taps: taps.filter(t => t.t_ms <= 240000) }, 240000);
+    assert(baru.ok && baru.s === 9000 && baru.w === 0, 'V2 ' + JSON.stringify(baru)); assert(lama.ok && lama.s === 2400, 'V1 ' + JSON.stringify(lama));
+  }
+  assert.strictEqual(I.G.ombak.V, 2); for (const k of I.KODE) assert((I.G[k].V || 1) <= I.V, k + ': versi aturan lebih baru daripada server');
+
   // layanan: ambil antrean, nilai, tulis; catatan rusak tidak menghentikan putaran
   const { buatServer } = require('../deploy/selfhost/pm/server'); const tulis = {}, o = main('kas', 5);
   const sv = buatServer({}, { log() { }, db: { async ambil(v) { assert.strictEqual(v, I.V); return { ramai: true, main: Object.keys(tulis).length ? [] : [{ id: 'x', kode: 'kas', bibit: 5, log: null, lewat: 1 }, { id: 'y', kode: 'kas', bibit: '5', log: o.log, lewat: o.lewat }, { id: 'z', kode: 'entah', bibit: 1, log: {}, lewat: 1 }] }; }, async nilai(id, h) { tulis[id] = h; }, async tutup() { } } });

@@ -6,6 +6,7 @@
  *   I.G[kode] = { n: nama, j: 'waktu' | 'aksi', buat(r) -> P, nilai(P, log) -> { lama, s?, w?, pen? } | { tolak: alasan }, teks(s, w) }
  *     j = 'waktu' : makin cepat makin baik. s kosong -> s = 1e7 - (waktu resmi + pen). s terisi -> waktu resmi hanya pemecah seri.
  *     j = 'aksi'  : s dari permainannya, w = pemecah seri (kecil lebih baik).
+ *     V = versi aturan permainan itu (kosong = 1). Server hanya mengambil catatan yang versinya tidak lebih baru dari I.V, jadi naikkan keduanya bila aturan berubah.
  *     lama = lama main menurut catatan (ms). Dibandingkan dengan jam server di I.periksa.
  *   Dilarang: Math.sin/cos/atan2/pow/exp/hypot/random. Hasilnya bisa beda tipis antar mesin JavaScript. Pakai I.sin dan kawan-kawan.
  * ===================================================================== */
@@ -13,7 +14,7 @@
   var I = buat(); if (typeof module === 'object' && module.exports) module.exports = I; else akar.PmInti = I;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var I = { V: 1, G: {}, KODE: [], TAU: 6.283185307179586, PI: 3.141592653589793 };
+  var I = { V: 2, G: {}, KODE: [], TAU: 6.283185307179586, PI: 3.141592653589793 };
 
   I.acak = function (bibit) {   // mulberry32
     var s = bibit >>> 0;
