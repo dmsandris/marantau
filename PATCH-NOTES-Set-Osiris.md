@@ -21,4 +21,4 @@ Sepuluh rupa di Kedai Rantau, total **15.000 keping**. **Tertutup untuk umum**: 
 - Gerbang `RupaOsirisOpen` ('1' = buka untuk semua). Migrasi 0283 tidak menimpanya.
 - Gambar `web/gambar/osiris/` (sekitar 0,6 MB, diunduh hanya bila dipakai), dibuat dengan `tools/render-osiris.py`. Bahan dari mitologi Mesir kuno, modelnya dibuat sendiri.
 - Teknis: `H.lamaDatang` di KedaiRupa kini satu-satunya daftar kedatangan yang memanggil kapal di tempat (Drakula dan Osiris), dipakai SceneEngine dan Kedai.
-- Berat gambar (uji tanpa GPU): set lengkap sekitar 2,5 kali Set Drakula. Belum diukur di HP asli: cek kelancaran saat uji abuy.
+- Berat gambar (uji tanpa GPU): set lengkap sekitar 2,3 kali Set Drakula. Belum diukur di HP asli: cek kelancaran saat uji abuy.
