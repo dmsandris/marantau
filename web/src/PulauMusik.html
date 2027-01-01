@@ -1,7 +1,7 @@
 <script>
 /* =====================================================================
  * MTPulauMusik - lagu BroomBack Island (orisinal, tools/musik-broomback.py). Karnaval pantai, berulang selama kapal bersandar di pulau:
- *   pulau, peta, arena, Hall of Fame, dan permainan. Mengikuti setelan suara dan musik pemain.
+ *   pulau, peta, arena, Hall of Fame, dan permainan. Mengikuti sakelar suara dan penggeser musik. Sakelar "Musik gamelan prosedural" tidak berlaku di sini: lagu ini bukan gamelan.
  *   Diam di permainan yang memakai telinga atau punya musik sendiri, dan saat lagu lain (First Dawn, Rekap) sedang berbunyi.
  *   Berkas 1,2 MB baru diunduh setelah tiba di pulau.
  * ===================================================================== */
@@ -10,11 +10,11 @@ var MTPulauMusik = (function () {
   if (!window.MTAudio || !MTAudio.lagu || !window.PulauMain) return {};
   var BIRAMA = 240 / 140, LAGU = 'musik/broomback-karnaval.mp3', PUTARAN = [BIRAMA, 49 * BIRAMA];   // birama 48 = birama 0: sambungannya tidak terdengar
   var TELINGA = { dengar: 1, genderang: 1, tupai: 1, mercusuar: 1, trek: 1 };
-  var L = null, main = false, cobaLagi = 0;
+  var L = null, main = false, cobaLagi = 0, gagal = 0;
 
   function diPulau() { try { var p = state.pulau; return !!(p && Date.now() < Number(p.akhir) && state.city && state.city.CityId === 'pm_pulau' && !(state.voyage && state.voyage.inTransit)); } catch (e) { return false; } }
   function bgm() { var b = document.getElementById('bgmAudio'); return b && b.getAttribute('src') ? b : null; }
-  function mau() { var p = MTAudio.prefs(); return !!(p.on && p.music > 0.01 && (p.gamelan || bgm())); }
+  function mau() { var p = MTAudio.prefs(); return !!(p.on && p.master > 0.01 && p.music > 0.01); }
   // 0 = diam, 1 = penuh
   function kuat() {
     if (!mau() || document.querySelector('.fj-cine,.rk-ov') || MTAudio._mood() === 'combat') return 0;
@@ -24,10 +24,11 @@ var MTPulauMusik = (function () {
   function henti() { if (!L) return; L.henti(1.6); L = null; if (main) { main = false; try { if (bgm()) applyAudioState(); } catch (e) { } } }
   function detak() {
     if (!diPulau()) { henti(); return; }
-    if (document.hidden || MTAudio.state() !== 'running') return;                       // menunggu ketukan pertama pemain
+    if (document.hidden) return;
+    if (MTAudio.state() !== 'running') { if (MTAudio.state() === 'interrupted' && mau()) MTAudio.unlock(); return; }   // belum diketuk, atau iPhone memutus suara (telepon, layar terkunci)
     if (!L) {
       if (!mau() || Date.now() < cobaLagi) return;
-      var ini = L = MTAudio.lagu(LAGU + '?v=' + (window.MT_BUILD || ''), function (ok) { if (ok === false && L === ini) { L = null; cobaLagi = Date.now() + 30000; } else detak(); });
+      var ini = L = MTAudio.lagu(LAGU + '?v=' + (window.MT_BUILD || ''), function (ok) { if (ok === false && L === ini) { L = null; gagal++; cobaLagi = Date.now() + 30000; } else detak(); });
       return;
     }
     if (!L.siap()) return;
@@ -38,7 +39,13 @@ var MTPulauMusik = (function () {
     if (!MTAudio.teredam()) MTAudio.duckMusic(true);                                      // lagu atau permainan lain baru saja melepas gamelan
     var b = bgm(); if (b && !b.paused) b.pause();
   }
+  // satu baris untuk Panel GM: kenapa lagunya berbunyi atau tidak di perangkat ini
+  function kabar() {
+    var p = MTAudio.prefs(); if (!p.on) return 'suara game dimatikan di Pengaturan'; if (!mau()) return 'penggeser suara atau musik di nol';
+    if (!diPulau()) return 'berputar sesudah kapal tiba di pulau'; if (MTAudio.state() !== 'running') return 'mesin suara belum jalan, ketuk layar sekali (' + MTAudio.state() + ')';
+    return main ? 'berputar' : gagal ? 'gagal dimuat ' + gagal + ' kali' : 'sedang dimuat';
+  }
   setInterval(detak, 400);
-  return { detak: detak, kuat: kuat, PUTARAN: PUTARAN, LAGU: LAGU, _: function () { return { main: main, siap: !!(L && L.siap()), posisi: L ? L.posisi() : -1 }; } };
+  return { detak: detak, kuat: kuat, kabar: kabar, PUTARAN: PUTARAN, LAGU: LAGU, _: function () { return { main: main, siap: !!(L && L.siap()), posisi: L ? L.posisi() : -1 }; } };
 })();
 </script>
