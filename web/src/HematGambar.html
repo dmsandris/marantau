@@ -1,0 +1,83 @@
+<!-- Hemat gambar (HP panas): di layar sentuh pelabuhan/laut digambar ±30 kali per detik, dan tidak digambar saat tertutup
+     penuh oleh layar lain. Tidak ada animasi yang dimatikan. Gerbang config HematGambar: uji (GM & FiturPenguji) · 1 · 0.
+     Server: 0282 (api_klienSetelan). Mesin: SceneEngine.html frame(). -->
+<style>
+  #mtGmPanel .hg-note { font-size: 12px; color: var(--parch-muted, #7b6445); margin-top: 6px; line-height: 1.45; }
+</style>
+<script>
+window.MTHemat = (function () {
+  'use strict';
+  var KUNCI = 'mt_hemat', aktif = false, mode = '';
+  try { aktif = localStorage.getItem(KUNCI) === '1'; } catch (e) { }
+  var sentuh = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  // layar penuh yang memang menutup pelabuhan; tetap diperiksa pekat tidaknya sebelum gambar dihentikan
+  var PENUTUP = '#titleScreen,.qt-cine,.ks-cine,.pr-cine,.pm-cine,.psb,.s6m,.s6t,.s5t,.s6krd,.jd-arena,.bx-credits,.s7kr,.gm-fx';
+
+  /** Benar-benar menutup: anak body, tampak penuh (tidak sedang memudar), latar pekat, seluas layar, tanpa potongan. */
+  function pekat(el) {
+    var s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility !== 'visible' || +s.opacity < 1) return false;
+    if ((s.clipPath && s.clipPath !== 'none') || (s.maskImage && s.maskImage !== 'none')) return false;
+    var m = /^rgba?\(([^)]*)\)/.exec(s.backgroundColor), w = m ? m[1].split(/[\s,\/]+/).filter(Boolean) : null;
+    if (!w || (w.length > 3 && parseFloat(w[3]) < 1)) return false;
+    var r = el.getBoundingClientRect();
+    return r.left <= 0 && r.top <= 0 && r.right >= window.innerWidth - 1 && r.bottom >= window.innerHeight - 1;
+  }
+  /** Kanvas ini tertutup penuh? Layar yang memuat kanvas itu sendiri tidak dihitung. */
+  function tertutup(cv) {
+    if (!aktif) return false;
+    var L = document.querySelectorAll(PENUTUP);
+    for (var i = 0; i < L.length; i++) if (L[i].parentNode === document.body && !L[i].contains(cv) && pekat(L[i])) return true;
+    return false;
+  }
+  function pasang(on) {
+    aktif = !!on;
+    try { localStorage.setItem(KUNCI, aktif ? '1' : '0'); } catch (e) { }
+  }
+
+  /* ---------- setelan dari server + saklar di panel GM ---------- */
+  function $(id) { return document.getElementById(id); }
+  function rpc(args, ok, gagal) {
+    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(gagal || function () { });
+    r.api_klienSetelan.apply(r, args);
+  }
+  function terima(x) { if (!x) return; pasang(x.hemat); mode = x.mode || ''; lukis(); }
+  function muat() {
+    var siap = !!(window.state && window.state.ship);
+    if (siap && !document.hidden) rpc([], terima);
+    setTimeout(muat, siap ? 300000 : 4000);
+  }
+  var NAMA = { uji: 'uji (GM & penguji)', '1': 'semua pemain', '0': 'mati' };
+  function lukis() {
+    if (!$('hgSum')) return;
+    $('hgSum').textContent = NAMA[mode] || '';
+    $('hgSum').classList.toggle('on', mode === '1');
+    $('hgSt').textContent = 'Perangkat ini: ' + (!aktif ? 'tidak dihemat.' : sentuh ? 'dihemat, ±30 gambar per detik.' : 'PC: hanya berhenti menggambar saat tertutup.');
+  }
+  function mount() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || $('hgGm')) return;
+    var hint = box.querySelector(':scope > .mtp-hint:last-child');
+    var sec = document.createElement('div'); sec.id = 'hgGm'; sec.setAttribute('data-k', 'hemat');
+    sec.innerHTML = '<h4>Hemat gambar (HP panas)<span class="mtp-sum" id="hgSum"></span></h4>' +
+      '<div class="hg-note">Di HP pelabuhan digambar ±30 kali per detik dan berhenti digambar saat tertutup layar lain. Animasi tidak ada yang dimatikan. Pemain menerima perubahan paling lambat 5 menit.</div>' +
+      '<div class="hg-note" id="hgSt"></div>' +
+      '<div class="mtp-acts"><button type="button" class="alt" data-v="uji">Uji saja</button>' +
+      '<button type="button" class="alt" data-v="1">Buka semua</button>' +
+      '<button type="button" class="alt" data-v="0">Matikan</button></div>' +
+      '<div class="mtp-msg" id="hgMsg" aria-live="polite"></div>';
+    if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    Array.prototype.forEach.call(sec.querySelectorAll('button[data-v]'), function (b) {
+      b.onclick = function () {
+        $('hgMsg').textContent = 'Menyimpan…';
+        rpc(['atur', b.getAttribute('data-v')], function (x) { terima(x); $('hgMsg').textContent = 'Tersimpan.'; }, function (e) { $('hgMsg').textContent = e.message; });
+      };
+    });
+    var btn = $('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (window.MTGM && MTGM.isGm && MTGM.isGm()) rpc([], terima); });
+    lukis();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+  setTimeout(muat, 3000);
+
+  return { batas: function () { return aktif && sentuh ? 1000 / 30 : 0; }, tertutup: tertutup, pasang: pasang };
+})();
+</script>
