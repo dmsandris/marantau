@@ -1,0 +1,154 @@
+<style>
+  /* ================= Saga 8: pintu masuk dan layar muat. Sisanya ada di paket s8/ (dimuat belakangan) ================= */
+  #travelRow .s8-baris { display: flex; justify-content: flex-end; }
+  .s8-baris .btn { min-height: 48px; display: inline-flex; align-items: center; gap: 10px; text-align: left; white-space: normal; background: linear-gradient(180deg, #f6ead0, #cfae74); color: #2a1a08; border-color: #8a6a34; }
+  .s8-baris .btn b { display: block; font: 700 14px/1.2 var(--font-title, 'Cinzel', serif); } .s8-baris .btn small { display: block; font: 400 12.5px/1.25 var(--font-body, 'EB Garamond', serif); opacity: .85; }
+  .s8-baris .btn svg { width: 20px; height: 20px; flex: none; }
+  .s8-akar { overflow: hidden; color: #f4ead0; } body.s8-on #mtGmBtn { visibility: hidden; }
+  .s8-akar .s8-isi { position: absolute; inset: 0; }
+  .s8-akar .s8-x { position: absolute; z-index: 30; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(232,196,106,.6); background: rgba(18,14,10,.8); color: #fff1cf; font: 700 14px Georgia, serif; cursor: pointer; }
+  .s8-muat { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: linear-gradient(180deg, #101a26, #0a0e14); font: 400 17px/1.5 Georgia, serif; }
+  .s8-muat i { width: 46px; height: 2px; background: linear-gradient(90deg, transparent, #e8c46e, transparent); animation: s8muat 1.6s ease-in-out infinite; }
+  .s8-muat .btn { min-height: 44px; } @keyframes s8muat { 0%, 100% { transform: scaleX(.4); opacity: .4; } 50% { transform: scaleX(1.6); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .s8-muat i { animation: none; } }
+</style>
+<script>
+/* =====================================================================
+ * S8Inti - bagian kecil Saga 8 yang selalu ikut index.html (server: 0287, api_s8). Isi ceritanya ada di paket terpisah: dist/s8/<nama>.js
+ *   state.s8 (ringkas, dari getGameState): { step, ada, bab, mulai, tutup }; tidak ada = tidak berhak. S8Inti.V = keadaan lengkap dari api_s8.
+ *   Paket dibuat tools/build.js dari folder web/src/s8/<nama>/ dan hanya diunduh kapten yang membuka ceritanya. window.MT_S8 = { v, paket } ditulis saat build.
+ *   Akar layar (#s8Akar) dan tombol Tutup dibuat DI SINI, bukan di paket: galat di dalam cerita tidak pernah mengurung pemain atau menghentikan permainan utama.
+ *   S8Inti.buka() | tutup() | call(args) -> Promise | muat(paket) -> Promise | punya(paket) | paketBab(bab)
+ * ===================================================================== */
+var S8Inti = (function () {
+  'use strict';
+  var P = {}, SIAP = {}, V = null, akar = null, sedang = false, contoh = null, COBA = 3, BATAS = 20000, punyaTj = {};
+  function ringkas() { return (window.state && state.s8) || null; }
+  function info() { return window.MT_S8 || { v: '', paket: [] }; }
+  function punya(n) { return info().paket.indexOf(n) >= 0; }
+  function paketBab(bab) { return 'bab-' + Math.ceil(Math.max(1, Math.min(12, bab)) / 3); }
+  function docked() { return !!(window.state && !(state.voyage && state.voyage.inTransit)); }
+  function gm() { try { return !!(window.MTGM && MTGM.isGm && MTGM.isGm()); } catch (e) { return false; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- server ---------- */
+  function terima(r) {
+    r = r || {};
+    if ('s8' in r) {
+      V = r.s8;
+      if (window.state) { if (V) state.s8 = { step: V.step, ada: V.ada, bab: V.bab, mulai: V.mulai, tutup: V.tutup }; else delete state.s8; }
+    }
+    if (r.newGold != null && Number(r.gold) > 0) { try { patchGold_(Number(r.newGold)); renderSidebar(); } catch (e) { } }
+    if (r.tj) { punyaTj[r.tj] = 1; try { checkAch_(); } catch (e) { } }
+    return r;
+  }
+  function call(args) {
+    return new Promise(function (ya, tidak) {
+      google.script.run.withSuccessHandler(function (r) { try { terima(r); } catch (e) { console.warn('[S8]', e); } ya(r || {}); })
+        .withFailureHandler(function (e) { tidak(new Error((e && e.message) || String(e))); }).api_s8.apply(null, args);
+    });
+  }
+
+  /* ---------- paket ---------- */
+  function siap(nama, versi) { SIAP[nama] = versi || '1'; }
+  function satu(nama, ke) {
+    return new Promise(function (ya, tidak) {
+      var s = document.createElement('script'), t = setTimeout(function () { usai(new Error('lama')); }, BATAS), beres = false;
+      function usai(e) { if (beres) return; beres = true; clearTimeout(t); s.onload = s.onerror = null; if (e) { s.remove(); tidak(e); } else ya(); }
+      s.async = true; s.src = 's8/' + nama + '.js?v=' + encodeURIComponent(info().v) + (ke > 1 ? '&c=' + ke : '');
+      s.onload = function () { usai(SIAP[nama] ? null : new Error('kosong')); }; s.onerror = function () { usai(new Error('gagal')); };
+      document.head.appendChild(s);
+    });
+  }
+  // versi web baru terbit di tengah permainan: paketnya sudah milik versi baru. Muat ulang sekali saja, supaya tidak pernah berputar-putar.
+  function basi(nama) {
+    if (!SIAP[nama] || SIAP[nama] === info().v) return false;
+    try { var k = 'mt_s8_ulang'; if (sessionStorage.getItem(k) === SIAP[nama]) return false; sessionStorage.setItem(k, SIAP[nama]); } catch (e) { return false; }
+    location.reload(); return true;
+  }
+  function muat(nama) {
+    if (P[nama]) return P[nama];
+    if (!punya(nama)) return Promise.reject(new Error('Bagian ini belum terpasang.'));
+    var ke = 0;
+    function lagi() { ke++; return satu(nama, ke).catch(function (e) { if (ke >= COBA) throw e; return new Promise(function (r) { setTimeout(r, 700 * ke); }).then(lagi); }); }
+    P[nama] = lagi().then(function () { if (basi(nama)) return new Promise(function () { }); return nama; });
+    P[nama].catch(function () { delete P[nama]; });
+    return P[nama];
+  }
+
+  /* ---------- layar ---------- */
+  function layarMuat(teks, tombol) {
+    if (!akar) return; var m = akar.querySelector('.s8-muat'); if (!m) { m = document.createElement('div'); m.className = 's8-muat'; akar.appendChild(m); }
+    m.innerHTML = (tombol ? '' : '<i></i>') + '<div role="status">' + esc(teks) + '</div>';
+    if (tombol) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-gold'; b.textContent = tombol[0]; b.onclick = tombol[1]; m.appendChild(b); b.focus(); }
+  }
+  function lepasMuat() { var m = akar && akar.querySelector('.s8-muat'); if (m) m.remove(); }
+  // tombol pintas permainan utama (S = Set Sail, M = Market, ...) tidak boleh membuka panel di bawah cerita
+  function tahanPintas(e) { if (!akar || e.ctrlKey || e.metaKey || e.altKey) return; var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return; if (t === document.body || akar.contains(t)) { if (/^[a-z]$/i.test(e.key)) e.stopPropagation(); } }
+  // o.contoh: alur contoh dari Panel GM, dimainkan tanpa menyentuh server
+  function buka(o) {
+    contoh = (o && o.contoh) || null; if (akar || sedang || (!ringkas() && !contoh)) return;
+    var jd = document.getElementById('titleScreen'); if (jd && !jd.classList.contains('hidden')) return;   // masih di layar judul (Panel GM bisa dibuka dari sana)
+    if (!docked()) { try { showToast('Merapat dulu di pelabuhan, Kapten.', 'info'); } catch (e) { } return; }
+    try { closeModal(); } catch (e) { }
+    akar = document.createElement('div'); akar.id = 's8Akar'; akar.className = 'qt-cine s8-akar'; akar.setAttribute('role', 'dialog'); akar.setAttribute('aria-modal', 'true'); akar.setAttribute('aria-label', 'Marantau');
+    akar.innerHTML = '<div class="s8-isi"></div><button type="button" class="s8-x">Tutup</button>'; document.body.appendChild(akar); document.body.classList.add('s8-on'); akar.querySelector('.s8-x').onclick = tutup;
+    document.addEventListener('keydown', tahanPintas, true);
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(8); } catch (e) { }
+    requestAnimationFrame(function () { if (akar) akar.classList.add('show'); }); siapkan();
+  }
+  function siapkan() {
+    var ini = akar; if (!ini || sedang) return; sedang = true; layarMuat('Menyiapkan layar');
+    muat('dasar').then(function () {
+      if (contoh) { sedang = false; if (akar === ini) { lepasMuat(); S8.coba(ini.querySelector('.s8-isi'), contoh); } return; }
+      return cerita(ini);
+    }).catch(function (e) { sedang = false; if (akar !== ini) return; console.warn('[S8]', e); var m = (e && e.message) || ''; layarMuat(/^(lama|gagal|kosong)$/.test(m) ? 'Jaringannya terputus. Ceritamu aman, belum ada yang hilang.' : m || 'Belum bisa dibuka.', ['Coba lagi', siapkan]); });
+  }
+  function cerita(ini) {
+    return call([ringkas() && ringkas().mulai ? 'status' : 'mulai']).then(function (r) {
+      if (!r.s8) throw new Error('Ceritanya sedang ditutup, Kapten.');
+      var n = Math.min(r.s8.ada, r.s8.step + 1), pk = paketBab(Math.ceil(n / 10)); return punya(pk) ? muat(pk) : null;
+    }).then(function () { sedang = false; if (akar !== ini) return; lepasMuat(); S8.buka(ini.querySelector('.s8-isi')); });
+  }
+  function tutup() {
+    if (!akar) return; var a = akar; akar = null; sedang = false; document.body.classList.remove('s8-on'); document.removeEventListener('keydown', tahanPintas, true);
+    try { if (window.S8 && S8.lepas) S8.lepas(); } catch (e) { console.warn('[S8]', e); }
+    try { if (typeof scene !== 'undefined' && scene && scene.setThrottle) scene.setThrottle(1); } catch (e) { }
+    a.classList.add('out'); setTimeout(function () { a.remove(); }, 450); try { pasangTombol(); } catch (e) { }
+  }
+
+  /* ---------- pintu di dermaga ---------- */
+  var IKON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M12 4c4 2 6 5.500 6.500 10H12M11 6C8.500 8 6.500 11 6 14h5"/><path d="M3.500 17h17l-2.300 3.500H6z"/></svg>';
+  function pasangTombol() {
+    var g = document.getElementById('travelRow'), s = ringkas(), lama = g && g.querySelector('.s8-baris'); if (lama) lama.remove();
+    if (!g || !s || !docked() || s.step >= s.ada || (!gm() && !punya(paketBab(s.bab)) && !s.tutup)) return;
+    var n = s.step + 1, d = document.createElement('div'); d.className = 's8-baris';
+    d.innerHTML = '<button type="button" class="btn">' + IKON + '<span><b>Marantau</b><small>' + (s.tutup ? 'Bab ' + s.bab + ' belum terbuka' : s.mulai ? 'Lanjutkan, quest ' + n + ' dari ' + s.ada : 'Ada yang aneh dengan anginnya') + '</small></span></button>';
+    d.firstChild.onclick = function () { if (s.tutup && !gm()) { showToast('Bab ' + s.bab + ' belum terbuka, Kapten. Ceritamu tersimpan di sini.', 'info'); return; } buka(); };
+    g.insertBefore(d, g.firstChild);
+  }
+  if (typeof wrap_ === 'function') wrap_('renderScene', function () { try { pasangTombol(); } catch (e) { console.warn('[S8]', e); } });
+  // Quest 1 terjadi saat kapten menekan Set Sail seperti biasa. Sekali saja: sesudah ceritanya dimulai, tombol itu kembali seperti semula.
+  var asliPanel = window.openPanel;
+  if (typeof asliPanel === 'function') window.openPanel = function (p) {
+    var s = ringkas(); if (p === 'setsail' && s && !s.mulai && !s.tutup && docked() && !akar && punya('bab-1')) { buka(); return; }
+    return asliPanel.apply(this, arguments);
+  };
+
+  /* ---------- Tanda Jasa: tersembunyi sampai ceritanya dimulai ---------- */
+  if (typeof ACH !== 'undefined' && ACH.push) [
+    ['s8_telapak', 2, 'users', 'Dua Telapak Tangan', 'Mengenali seseorang dari tangannya.'], ['s8_layar', 2, 'ship', 'Layar Pertama', 'Kapalmu berderit, mengangkat haluannya, dan layarnya penuh.'], ['s8_bukantamat', 3, 'eye', 'Bukan Tamat', 'Melihat apa yang lewat di belakang tulisan itu.'],
+    ['s8_bertiga', 3, 'compass', 'Tiga di Satu Perahu', 'Keluar dari badai bersama-sama.'], ['s8_marantau', 3, 'anchor', 'Marantau', 'Berangkat.']
+  ].forEach(function (a) { ACH.push({ id: a[0], t: a[1], ic: a[2], n: a[3], d: a[4], secret: true, tampil: function () { var s = ringkas(); return !!(s && s.mulai); }, g: function (m) { return [m.u[a[0]] || punyaTj[a[0]] ? 1 : 0, 1]; } }); });
+
+  /* ---------- Panel GM: hanya judulnya di sini, isinya paket s8/gm.js ---------- */
+  function pasangGm() {
+    var box = document.querySelector('#mtGmPanel .mtp-box'); if (!box || document.getElementById('s8gGm')) return; var hint = box.querySelector(':scope > .mtp-hint:last-child'), sec = document.createElement('div'); sec.id = 's8gGm'; sec.setAttribute('data-k', 's8');
+    sec.innerHTML = '<h4>Saga 8<span class="mtp-sum" id="s8gSum"></span></h4><div id="s8gBody"></div><div class="mtp-msg" id="s8gMsg" aria-live="polite"></div>'; if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
+    var btn = document.getElementById('mtGmBtn'); if (btn) btn.addEventListener('click', function () { if (!gm()) return; muat('gm').then(function () { S8Gm.segar(); }, function (e) { document.getElementById('s8gMsg').textContent = 'Panelnya belum bisa dimuat. Tutup lalu buka lagi.'; }); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasangGm); else pasangGm();
+
+  return { get V() { return V; }, buka: buka, tutup: tutup, terbuka: function () { return !!akar; }, call: call, muat: muat, siap: siap, punya: punya, paketBab: paketBab, gm: gm, esc: esc, segar: pasangTombol, _: { terima: terima, lupa: function () { V = null; } } };
+})();
+</script>
