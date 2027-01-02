@@ -12,7 +12,9 @@
  *     ['cine', { kind, slides, intro }]             sinematik MTCine, sekali tayang
  *     ['main', mesin, opsi]                         permainan; diulang di tempat sampai berhasil, makin sering gagal makin longgar (o.gagal)
  *     ['pundi', jumlah atau fungsi]                 uang cerita, bukan gold
+ *     ['keliling', { tanya, orang: { bangunan: [tokoh, ucapan] }, perlu }]  tanya orang satu per satu, urutannya bebas
  *     ['jalan', fungsi(ctx, lanjut)]                bebas
+ *   Halaman dan jawaban boleh berupa fungsi(ctx) yang mengembalikan teks (untuk angka asli pemain).
  * ===================================================================== */
 var S8 = window.S8 = (function () {
   'use strict';
@@ -32,7 +34,7 @@ var S8 = window.S8 = (function () {
   /* ---------- tokoh ---------- */
   function ap(benih, peran, fem, ubah) { var a = MTFace.npc(benih, peran, fem), k; for (k in ubah || {}) a[k] = ubah[k]; return a; }
   function wajah(a, latar) { return MTFace.svg(a, { bgColors: latar || ['#3a4a5a', '#0e141a'] }); }
-  function wajahKapten(ubah, latar) { var a = MTFace.sanitize(JSON.parse(JSON.stringify(playerAppearance_()))), k; for (k in ubah || {}) a[k] = ubah[k]; return MTFace.svg(a, { arch: state.player.archetype, bgColors: latar || ['#3a5a7a', '#14202c'] }); }
+  function wajahKapten(ubah, latar, raut) { var a = MTFace.sanitize(JSON.parse(JSON.stringify(playerAppearance_()))), k; for (k in ubah || {}) a[k] = ubah[k]; return MTFace.svg(a, { arch: state.player.archetype, bgColors: latar || ['#3a5a7a', '#14202c'], raut: raut || null }); }
   function namaKapten() { try { return state.player.characterName; } catch (e) { return 'Kapten'; } }
   TOKOH.aku = function () { return ['Kapten ' + namaKapten().replace(/^kapten\s+/i, ''), 'Kau', wajahKapten()]; };
   TOKOH.syahbandar = function () { return ['Syahbandar', 'Pelabuhan Sunda', wajah(ap('sunda_empire|syahbandar|perantau', 'syahbandar', 0, { fem: 0, skin: 2, hair: 6, hairStyle: 1, facial: 2, brows: 1, age: 0.72, seed: 440044, role: 'syahbandar', head: 'peci', outfit: 'seragam', eye: 'none', item: 'spyglass' }), ['#2f5a7a', '#0f1f2c'])]; };
@@ -44,8 +46,16 @@ var S8 = window.S8 = (function () {
     if (!t) try { t = window.S5M && S5M.alat.tokohMare ? S5M.alat.tokohMare(id) : null; } catch (e) { }
     t = t || { nama: id, gelar: '', wajah: '' }; if (id !== 'aku') TK[id] = t; return t;
   }
-  function kata(t) { return String(t).replace(/\{nama\}/g, S8Inti.esc(namaKapten())); }
+  function fem() { try { return !!playerAppearance_().fem; } catch (e) { return false; } }
+  // {nama} nama kapten · {Om} {om} sapaan anak kecil · {Uda} {uda} sapaan orang Skitraw
+  function kata(t) { var f = fem(); return String(t).replace(/\{nama\}/g, S8Inti.esc(namaKapten())).replace(/\{Om\}/g, f ? 'Tante' : 'Om').replace(/\{om\}/g, f ? 'tante' : 'om').replace(/\{Uda\}/g, f ? 'Uni' : 'Uda').replace(/\{uda\}/g, f ? 'uni' : 'uda'); }
+  /** Jejak asli kapten dalam bentuk kalimat. Tanpa jejak (GM menguji, atau server lama) semua isinya tetap masuk akal. */
+  var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  function jejak() {
+    var j = (S8Inti.V && S8Inti.V.jejak) || {}, d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(j.mulai || '') || [0, '2026', '09', '17'], n = Number(j.n) || 0; function nama(id) { var k = id ? kota(id) : null; return k ? S8Inti.esc(k.Name) : ''; }
+    return { tgl: +d[3] + ' ' + BLN[+d[2] - 1] + ' ' + d[1], dari: nama(j.dari || 'sunda_empire'), ke: nama(j.ke || 'bjorneo'), n: n, nTeks: n.toLocaleString('id-ID'), hari: Number(j.hari) || 1, sering: nama(j.sering || 'sunda_empire'), seringN: (Number(j.seringN) || 0).toLocaleString('id-ID'), menang: (Number(j.menang) || 0).toLocaleString('id-ID'), menangN: Number(j.menang) || 0 };
+  }
 
-  return { Q: Q, BAB: BAB, ROMAWI: ROMAWI, MESIN: MESIN, LUAR: LUAR, tambah: tambah, tokoh: tokoh, kata: kata,
+  return { Q: Q, TOKOH: TOKOH, BAB: BAB, ROMAWI: ROMAWI, MESIN: MESIN, LUAR: LUAR, tambah: tambah, tokoh: tokoh, kata: kata, jejak: jejak,
     alat: { baca: baca, tulis: tulis, au: au, tenang: tenang, kota: kota, ap: ap, wajah: wajah, wajahKapten: wajahKapten, namaKapten: namaKapten, esc: S8Inti.esc } };
 })();

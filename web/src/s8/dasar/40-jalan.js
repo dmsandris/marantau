@@ -11,7 +11,8 @@
   /* ---------- buka dan lepas ---------- */
   S8.buka = function (akar) { P.pasang(akar); lanjut(); };
   S8.coba = function (akar, alur) { P.pasang(akar); S8.Q[0] = { judul: 'Adegan contoh', kota: 'sunda_empire', jam: 0.34, alur: alur }; var c = C = { n: 0, q: S8.Q[0], i: 0, pundi: null, pilih: null, kota: 'sunda_empire', jam: 0.34, gagal: 0, contoh: true }; P.kepala(0, null); P.keKota(c.kota, c.jam, function () { if (hidup(c)) langkah(c); }); };
-  S8.lepas = function () { try { if (C && C.berhenti) C.berhenti(); } catch (e) { } C = null; try { if (window.S5Kartu && S5Kartu.aktif() && /^s8-/.test(S5Kartu.aktif())) S5Kartu.tutup(null, true); } catch (e) { } P.lepas(); };
+  S8.lepas = function () { try { if (C && C.berhenti) C.berhenti(); } catch (e) { } try { if (S8.G) S8.G.berhenti(); if (S8.D) S8.D.berhenti(); } catch (e) { } C = null;   // permainan yang sedang berjalan ikut berhenti, pemandangan utama hidup lagi
+    try { if (window.S5Kartu && S5Kartu.aktif() && /^s8-/.test(S5Kartu.aktif())) S5Kartu.tutup(null, true); } catch (e) { } P.lepas(); };
   function hidup(c) { return !!P.T && C === c; }
 
   /* ---------- titik di dalam quest ---------- */
@@ -63,11 +64,12 @@
   }
 
   /* ---------- pelaksana ---------- */
-  function halaman(h) { return (h || []).map(function (t) { t = S8.kata(t); return /^\s*</.test(t) ? t : '<p>' + t + '</p>'; }); }
+  function teks(t) { return S8.kata(typeof t === 'function' ? t(C || {}) : t); }
+  function halaman(h) { return (h || []).map(function (t) { t = teks(t); return /^\s*</.test(t) ? t : '<p>' + t + '</p>'; }); }
   function kartu(o) { o.host = P.lembar(); o.tutup = false; S5Kartu.lupa(o.id); S5Kartu.buka(o); }
   LANGKAH.kata = function (c, L, ya) {
     var o = { id: 's8-' + c.n + '-' + c.i, tokoh: S8.tokoh(L[1]), halaman: halaman(L[2]) };
-    if (L[3] && L[3].length) o.pilihan = L[3].map(function (t) { return { label: S8.kata(t), fn: ya }; }); else o.aksi = { label: 'Lanjut', fn: ya };
+    if (L[3] && L[3].length) o.pilihan = L[3].map(function (t) { return { label: teks(t), fn: ya }; }); else o.aksi = { label: 'Lanjut', fn: ya };
     kartu(o);
   };
   LANGKAH.pilih = function (c, L, ya) {
@@ -77,7 +79,7 @@
   LANGKAH.layar = function (c, L, ya) {
     var o = L[1], k = A.kota(o.ke); P.kotak(P.peta(P.T.kota, o.ke) + '<p>' + (o.ajak ? S8.kata(o.ajak) : 'Tujuan berikutnya: <b>' + esc(k.Name) + '</b>.') + '</p>', [['Berangkat', function () { P.berlayar({ ke: o.ke, teks: o.teks, detik: o.detik, jam: o.jam }, function () { c.kota = o.ke; if (o.jam != null) c.jam = o.jam; ya(); }); }, 1]]);
   };
-  LANGKAH.cine = function (c, L, ya) { var o = L[1]; S5M.alat.cine({ kind: o.kind, slides: o.slides || [], intro: o.intro, sekali: o.sekali }, ya); };
+  LANGKAH.cine = function (c, L, ya) { var o = L[1]; S5M.alat.cine({ kind: o.kind, slides: (o.slides || []).map(teks), intro: o.intro, sekali: o.sekali }, ya); };
   LANGKAH.pundi = function (c, L, ya) { var x = typeof L[1] === 'function' ? L[1](c) : L[1]; c.pundi = Math.max(0, Math.round((c.pundi || 0) + x)); if (x) A.au('coin'); P.kepala(c.n, c.pundi); ya(); };
   LANGKAH.jalan = function (c, L, ya) { L[1](c, ya); };
 
@@ -89,6 +91,19 @@
     isi(''); P.plakat(function (id) {
       if (id === o.di) { A.au('success'); P.bersih(); ya(); return; } salah++; isi(S8.kata((o.salah && o.salah[id]) || SALAH[(salah - 1) % SALAH.length])); if (P.T.letak) P.T.letak();
     });
+  };
+
+  // bertanya ke orang-orang di kota, urutannya terserah pemain
+  LANGKAH.keliling = function (c, L, ya) {
+    var o = L[1], ada = P.bangunan().map(function (h) { return h.id; }), K = Object.keys(o.orang).filter(function (k) { return ada.indexOf(k) >= 0; }), sudah = {}, n = 0, perlu = Math.min(o.perlu || K.length, K.length); if (!K.length) { ya(); return; }
+    function isi(balas) { P.kotak('<p>' + S8.kata(o.tanya) + '</p><p><b>' + n + ' dari ' + perlu + '</b></p><div class="s8-balas" role="status">' + (balas || '') + '</div>'); }
+    function pasang() {
+      isi(''); P.plakat(function (id) {
+        if (!o.orang[id]) { isi(SALAH[n % SALAH.length]); return; } if (sudah[id]) { isi('Kau sudah bertanya di sini.'); return; }
+        var q = o.orang[id]; sudah[id] = 1; n++; P.bersih(); kartu({ id: 's8-' + c.n + '-' + c.i + id, tokoh: S8.tokoh(q[0]), halaman: halaman([q[1]]), aksi: { label: n >= perlu ? 'Lanjut' : 'Yang lain', fn: function () { if (n >= perlu) ya(); else { P.bersih(); pasang(); P.tandai(Object.keys(sudah)); } } } });
+      }); P.tandai(Object.keys(sudah));
+    }
+    pasang();
   };
 
   // teka-teki yang dinilai server. Salah dibalas kelakar, bukan hukuman.
@@ -114,7 +129,7 @@
     var f = S8.MESIN[L[1]], o = typeof L[2] === 'function' ? L[2](c) : Object.assign({}, L[2]); if (!f) throw new Error('mesin ' + L[1] + ' belum ada');
     o.gagal = c.gagal; o.pundi = c.pundi; o.n = c.n; o.catat = (V() || {}).catat || {}; o.host = P.T.akar;
     f(o, function (h) {
-      if (!hidup(c)) return; h = h || {}; if (h.catat) S8Inti.call(['catat', h.catat]).catch(function () { });
+      if (!hidup(c)) return; h = h || {}; if (h.catat) { if (V()) V().catat = Object.assign({}, V().catat, h.catat); S8Inti.call(['catat', h.catat]).catch(function () { }); }   // langsung terbaca percakapan berikutnya, tanpa menunggu server
       if (h.win) { if (h.pundi != null) c.pundi = Math.max(0, Math.round(h.pundi)); if (h.pilih) c.pilih = h.pilih; ya(); return; }
       if (!h.cancelled) c.gagal++; P.bersih(); P.kepala(c.n, c.pundi); P.kotak('<p>' + S8.kata(h.cancelled ? (o.nanti || 'Permainannya menunggu di sini.') : (o.kalah || 'Belum berhasil. Sekali lagi, Kapten.')) + '</p>', [['Main lagi', function () { P.bersih(); LANGKAH.main(c, L, ya); }, 1]]);
     });

@@ -12,17 +12,24 @@ S8.P = (function () {
     T.ukur = function () { try { if (T && T.sc && T.sc.W) { T.sc.layout(); if (T.letak) T.letak(); } } catch (e) { } }; window.addEventListener('resize', T.ukur);
   }
   function lepas() {
-    if (!T) return; var t = T; T = null; t.jeda.forEach(clearTimeout); window.removeEventListener('resize', t.ukur);
+    if (!T) return; var t = T; T = null; if (t.lk) cancelAnimationFrame(t.lk.raf); t.jeda.forEach(clearTimeout); window.removeEventListener('resize', t.ukur);
     setTimeout(function () { try { if (t.sc) t.sc.stop(); } catch (e) { } }, 460);
   }
   // penunda yang ikut mati bersama panggungnya
   function nanti(fn, ms) { if (!T) return 0; var ini = T, t = setTimeout(function () { if (T === ini) fn(); }, ms); T.jeda.push(t); return t; }
   function kapal() { var v = null; try { v = shipVisual_(); } catch (e) { } return v; }
 
+  // tempat yang hanya ada di cerita: S8.LATAR[id] = buat() -> fungsi(ctx, W, H, t). Digambar 24 kali per detik di atas pemandangan biasa.
+  S8.LATAR = S8.LATAR || {};
+  function lukisan(id) {
+    if (!T) return; if (T.lk) { cancelAnimationFrame(T.lk.raf); T.lk.cv.remove(); T.lk = null; } var b = S8.LATAR[id]; if (!b) return;
+    var cv = document.createElement('canvas'), ini = T, L = T.lk = { cv: cv, raf: 0 }, g = b(), c = cv.getContext('2d'), lalu = 0; cv.setAttribute('aria-hidden', 'true'); T.pgg.appendChild(cv);
+    (function bingkai(ts) { if (T !== ini || T.lk !== L) return; L.raf = requestAnimationFrame(bingkai); if (document.hidden || window.MT_SCENE_HOLD || (ts || 0) - lalu < 40) return; lalu = ts || 0; var dp = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W) return; if (cv.width !== Math.round(W * dp)) { cv.width = Math.round(W * dp); cv.height = Math.round(H * dp); } c.setTransform(dp, 0, 0, dp, 0, 0); c.save(); try { g(c, W, H, lalu / 1000); } catch (e) { } c.restore(); })();
+  }
   function keKota(id, jam, cb) {
     if (!T) return; cb = cb || function () { }; if (jam == null) jam = 0.34; if (T.kota === id && T.jam === jam) { cb(); return; }
     var c = A.kota(id), awal = !T.kota; T.kota = id; T.jam = jam;
-    function ubah() { try { if (T.sc) { T.sc.configure({ mode: 'port', cityId: c.CityId, cityType: c.Type, fixedFrac: jam, weather: null, ship: kapal() }); T.sc.start(); } } catch (e) { console.warn('[S8] kota', id, e); } T.pgg.classList.remove('ganti'); cb(); }
+    function ubah() { try { lukisan(id); if (T.sc && !S8.LATAR[id]) { T.sc.configure(id === 'laut' ? { mode: 'sea', originId: 'sunda_empire', destId: 'joungjava', destType: 'TradeHub', progress: 0.5, encounter: false, fixedFrac: jam, weather: null, ship: kapal() } : { mode: 'port', cityId: c.CityId, cityType: c.Type, fixedFrac: jam, weather: null, ship: kapal() }); T.sc.start(); } else if (T.sc) T.sc.stop(); } catch (e) { console.warn('[S8] kota', id, e); } T.pgg.classList.remove('ganti'); cb(); }
     if (awal || A.tenang()) ubah(); else { T.pgg.classList.add('ganti'); nanti(ubah, 500); }
   }
 
@@ -74,7 +81,7 @@ S8.P = (function () {
   }
 
   /* ---------- bangunan yang bisa diketuk ---------- */
-  function bangunan() { try { return T && T.sc ? T.sc.getHotspots().filter(function (h) { return !/^(setsail|fishing)$/.test(h.id); }) : []; } catch (e) { return []; } }
+  function bangunan() { try { return T && T.sc && !S8.LATAR[T.kota] ? T.sc.getHotspots().filter(function (h) { return !/^(setsail|fishing)$/.test(h.id); }) : []; } catch (e) { return []; } }
   function plakat(ketuk) {
     if (!T) return; var w = T.akar.querySelector('.s8-plakat'), sudah = {};
     function susun() {
@@ -92,5 +99,5 @@ S8.P = (function () {
     T.letak = susun; susun();
   }
 
-  return { pasang: pasang, lepas: lepas, nanti: nanti, keKota: keKota, kepala: kepala, lembar: lembar, bersih: bersih, kotak: kotak, kartuBab: kartuBab, peta: peta, berlayar: berlayar, plakat: plakat, bangunan: bangunan, get T() { return T; } };
+  return { pasang: pasang, lepas: lepas, nanti: nanti, keKota: keKota, kepala: kepala, lembar: lembar, bersih: bersih, kotak: kotak, kartuBab: kartuBab, peta: peta, berlayar: berlayar, plakat: plakat, bangunan: bangunan, tandai: function (ids) { if (T) [].forEach.call(T.akar.querySelectorAll('.s8-plak'), function (b) { if (ids.indexOf(b.getAttribute('data-id')) >= 0) b.classList.add('sudah'); }); }, get T() { return T; } };
 })();

@@ -34,7 +34,8 @@ var S8Gm = window.S8Gm = (function () {
     else if (a === 'contoh') keluar(contoh);
   }
   function segarkan() { try { loadState(); } catch (e) { } }
-  function lupa(semua) { try { var u = String(state.username || 'x'); localStorage.removeItem('mt_s8_titik:' + u); if (semua) for (var i = 1; i <= 12; i++) localStorage.removeItem('mt_seen_s8_bab' + i + ':' + u); } catch (e) { } }
+  function lupa(semua) { try { Object.keys(localStorage).forEach(function (k) { if (/^mt_seen_s5c_s8_/.test(k)) localStorage.removeItem(k); }); } catch (e) { }   // sinematiknya diputar lagi, supaya bisa diperiksa
+    try { var u = String(state.username || 'x'); localStorage.removeItem('mt_s8_titik:' + u); if (semua) for (var i = 1; i <= 12; i++) localStorage.removeItem('mt_seen_s8_bab' + i + ':' + u); } catch (e) { } }
   function keluar(fn) { var t = $('titleScreen'); if (t && !t.classList.contains('hidden')) { msg('Tekan Play dulu, lalu buka lagi panel ini.', true); return; } var p = $('mtGmPanel'); if (p) p.classList.remove('open'); setTimeout(fn, 250); }
 
   // adegan contoh: panggung sungguhan, tanpa menyentuh server atau kemajuan

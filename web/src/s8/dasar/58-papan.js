@@ -1,0 +1,29 @@
+/* S8.D - papan kertas untuk permainan yang dimainkan dengan membaca dan mengetuk. cb dipanggil sekali; tombol Tutup di kepala panggung tetap bekerja. */
+S8.D = (function () {
+  'use strict';
+  var A = S8.alat, kini = null;
+  var GAYA = '.s8-papan{position:absolute;inset:0;z-index:14;overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(180deg,rgba(18,12,8,.72),rgba(18,12,8,.86));font:400 16px/1.5 Georgia,serif;color:#3a2a18}' +
+    '.s8-pl{box-sizing:border-box;width:min(560px,calc(100% - 24px));margin:0 auto;padding:max(68px,calc(env(safe-area-inset-top) + 64px)) 0 max(12px,env(safe-area-inset-bottom));min-height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}' +
+    '.s8-kr{padding:14px;border-radius:14px;background:linear-gradient(180deg,#fffaee,#f3e6ca);border:1px solid rgba(120,90,50,.5);box-shadow:0 6px 18px rgba(0,0,0,.35)}.s8-kr h3{margin:0 0 6px;font:700 18px/1.3 "Cinzel",Georgia,serif;color:#3a2410}.s8-kr p{margin:0 0 8px}.s8-kr p:last-child{margin:0}.s8-kr small{font-size:13.5px;line-height:1.35;color:#6d5637}' +
+    '.s8-orang{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}.s8-orang .f{width:104px;height:104px;border-radius:14px;overflow:hidden;border:2px solid #b98a2e;background:#222}.s8-orang .f svg{width:100%;height:100%;display:block}.s8-orang.kecil .f{width:64px;height:64px}.s8-orang>div>b:first-child{display:block;font-size:17px}.s8-orang .u{margin-top:4px;min-height:3em}' +
+    '.s8-br{display:flex;flex-wrap:wrap;gap:12px}.s8-br>button{flex:1 1 120px}.s8-tm{min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid rgba(120,90,50,.55);background:linear-gradient(180deg,#fffdf6,#f1e5c9);font:700 15px/1.25 Georgia,serif;color:#2c1c0c;cursor:pointer;text-align:center}.s8-tm small{display:block;font-weight:400;font-size:13px;color:#6d5637}.s8-tm:active{transform:scale(.98)}.s8-tm[disabled]{opacity:.5}.s8-tm.benar[disabled],.s8-tm.salah[disabled]{opacity:1}.s8-tm.emas{background:linear-gradient(180deg,#f0c864,#c98f2c);border-color:#8a5f18}.s8-tm.pilih{background:#3a2a18;color:#ffe9ad;border-color:#3a2a18}.s8-tm.pilih small{color:#e6d3a4}.s8-tm.benar{background:#3f6b38;color:#fff;border-color:#2f5a2a}.s8-tm.salah{background:#8a3a26;color:#fff;border-color:#6a2a18}.s8-tm.benar small,.s8-tm.salah small{color:#fff}' +
+    '.s8-gr{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.s8-ang{font-variant-numeric:tabular-nums}.s8-bsr{font:700 26px/1.2 Georgia,serif;font-variant-numeric:tabular-nums;color:#5a3a0c}.s8-geser{width:100%;height:44px;margin:0;accent-color:#b9771e}.s8-bt{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.s8-titik{display:inline-flex;gap:5px}.s8-titik i{width:12px;height:12px;border-radius:50%;background:#b9771e}.s8-titik i.h{background:rgba(120,90,50,.25)}' +
+    '.s8-lb{height:10px;border-radius:6px;background:rgba(90,60,30,.2);overflow:hidden}.s8-lb b{display:block;height:100%;background:linear-gradient(90deg,#c98f2c,#f0c864);transition:width .3s}';
+  function gaya() { if (document.getElementById('s8GayaPapan')) return; var s = document.createElement('style'); s.id = 's8GayaPapan'; s.textContent = GAYA; document.head.appendChild(s); }
+  function buka(o, cb) {
+    if (kini) kini.tutup(); gaya(); var el = document.createElement('div'), beres = false, jeda = []; el.className = 's8-papan'; el.innerHTML = '<div class="s8-pl"></div>'; (o.host || document.body).appendChild(el); var at = o.host && o.host.querySelector('.s8-atas'); if (at) at.style.visibility = 'hidden';
+    var K = kini = { el: el, isi: el.firstChild, mati: false,
+      tutup: function (h) { if (beres) return; beres = K.mati = true; if (kini === K) kini = null; jeda.forEach(clearTimeout); el.remove(); if (at) at.style.visibility = ''; if (h && cb) cb(h); },
+      nanti: function (f, ms) { jeda.push(setTimeout(function () { if (!K.mati) f(); }, ms)); },
+      html: function (h) { K.isi.innerHTML = S8.kata(h); return K.isi; }, q: function (s) { return el.querySelector(s); }, qq: function (s) { return [].slice.call(el.querySelectorAll(s)); },
+      // kartu pembuka dengan cara bermain
+      cara: function (judul, isi, mulai) { K.html('<div class="s8-kr"><h3>' + judul + '</h3><p>' + isi + '</p>' + ((o.gagal || 0) >= 2 ? '<p><em>Kali ini sedikit lebih longgar.</em></p>' : '') + '<div class="s8-aksi"><button type="button" class="btn s8-tenang">Nanti dulu</button><button type="button" class="btn btn-gold">' + (o.mulai || 'Mulai') + '</button></div></div>'); K.q('.btn-gold').onclick = function () { A.au('click'); mulai(); }; K.q('.s8-tenang').onclick = function () { K.tutup({ cancelled: true }); }; },
+      // hasil 3-5 detik: pemain yang menutupnya
+      hasil: function (m, judul, isi, h) { A.au(m ? 'success' : 'error'); K.html('<div class="s8-kr"><h3>' + judul + '</h3><p>' + isi + '</p><div class="s8-aksi"><button type="button" class="btn btn-gold">Lanjut</button></div></div>'); el.scrollTop = 0; K.q('.btn-gold').onclick = function () { K.tutup(Object.assign({ win: m }, h || {})); }; } };
+    return K;
+  }
+  function orang(id, kata, kecil, raut) { var t = S8.tokoh(id); return '<div class="s8-orang' + (kecil ? ' kecil' : '') + '"><div class="f">' + (raut ? S8.wajahRaut(id, raut) : t.wajah) + '</div><div><b>' + A.esc(t.nama) + '</b>' + (kecil ? '' : '<small>' + A.esc(t.gelar) + '</small>') + '<div class="u">' + kata + '</div></div></div>'; }
+  function rp(n) { return Math.round(n).toLocaleString('id-ID'); }
+  function aduk(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  return { buka: buka, orang: orang, rp: rp, aduk: aduk, kini: function () { return kini; }, berhenti: function () { if (kini) kini.tutup(); } };
+})();
