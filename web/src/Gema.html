@@ -75,6 +75,11 @@
   @keyframes gmGoyang { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   @media (max-width: 700px) { #gmDock { right: 10px; bottom: calc(5.5vh + 78px); gap: 8px; } .gm-sk { width: 60px; height: 60px; } .gm-sk .gm-num { font-size: 20px; } }
   @media (max-height: 520px) and (orientation: landscape) { #gmDock { bottom: 70px; } .gm-sk { width: 56px; height: 56px; } }
+  /* HP tegak: nama dua baris (tidak bertabrakan), catatan ronde pindah ke bawah HUD supaya tidak tertutup tombol */
+  @media (max-width: 700px) and (min-height: 521px) {
+    .gm-sk .gm-nama { width: 68px; white-space: normal; text-align: center; line-height: 1.15; font-size: 9px; letter-spacing: 0; }
+    #combatOverlay:has(#gmDock) #combatLogBox { top: calc(env(safe-area-inset-top, 0px) + 240px); bottom: auto; }
+  }
   .gm-baru .gm-lore { font-size: 12.5px; line-height: 1.55; font-style: italic; color: #cbbf9e; max-width: 36em; margin: 0 auto 12px; }
   .gm-sk .gm-aktif { position: absolute; left: 50%; top: -10px; transform: translateX(-50%); white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: linear-gradient(180deg, #f6dc8c, #b8862a); color: #2a1a04; font: 800 10px var(--font-title, Georgia); letter-spacing: .1em; box-shadow: 0 0 12px rgba(255,210,120,.8); display: none; }
   .gm-sk.aktif .gm-aktif { display: block; }
@@ -1157,6 +1162,7 @@ var Gema = (function () {
   function enc() { try { return state.voyage.encounter || null; } catch (e) { return null; } }
   function berlaku(e) {   // cermin game.sk_konteks di server
     if (!e) return false;
+    if (e.kind === 'tony') { var v = sk(); return !!(v && v.tony); }   // pencegatan: server yang memutuskan
     if (e.boss || e.kind || e.midSea || e.retreat || e.retreatOk) return false;
     return !!(e.monster || e.randomPirate);
   }
@@ -1704,11 +1710,12 @@ var Gema = (function () {
       '<div class="s5g-note" id="gmUjiSt">Akun GM ini saja. Ulang pembelian menghapus buku GOD milik akun ini, melepas slot, dan mengembalikan harganya, jadi alur pertama kali (rak, sinematik, modal) bisa diuji lagi.</div>' +
       '<div class="mtp-acts"><button type="button" class="alt" id="gmUjiCek">Cek status</button><button type="button" class="alt" id="gmUjiPutar">Putar sinematik + modal</button>' +
       '<button type="button" class="alt" id="gmRak3">Rak 1-3: buka / tutup</button>' +
+      '<button type="button" class="alt" id="gmTony">Skill lawan Tony: buka / tutup</button>' +
       '<button type="button" class="alt" data-pr="v4">Sinematik rak 1</button><button type="button" class="alt" data-pr="v5">Sinematik rak 2</button><button type="button" class="alt" data-pr="v6">Sinematik rak 3</button>' +
       '<button type="button" class="red" id="gmUjiUlang">Ulang pembelian</button></div><div class="mtp-msg" id="gmUjiMsg" aria-live="polite"></div>';
     if (hint) box.insertBefore(sec, hint); else box.appendChild(sec);
     function msg(t, err) { var m = document.getElementById('gmUjiMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
-    function tulis(x) { var g = x && x.gm; if (!g) return; msg('Buku GOD: ' + (g.buku.length ? g.buku.join(', ') : '(tidak ada)') + ' · Gerbang: ' + (g.buka === '1' ? 'buka' : 'tutup (penguji saja)') + ' · Rak 1-3: ' + (g.rak3 === '1' ? 'BUKA untuk semua' : 'tutup (penguji saja)') + (g.kembali ? ' · dikembalikan ' + g.kembali.toLocaleString('id-ID') + ' gold' : '')); }
+    function tulis(x) { var g = x && x.gm; if (!g) return; msg('Buku GOD: ' + (g.buku.length ? g.buku.join(', ') : '(tidak ada)') + ' · Gerbang: ' + (g.buka === '1' ? 'buka' : 'tutup (penguji saja)') + ' · Rak 1-3: ' + (g.rak3 === '1' ? 'BUKA untuk semua' : 'tutup (penguji saja)') + ' · Skill lawan Tony: ' + (g.tony === '1' ? 'BUKA untuk semua' : 'tutup (penguji saja)') + (g.kembali ? ' · dikembalikan ' + g.kembali.toLocaleString('id-ID') + ' gold' : '')); }
     function rpc(a, ok) { msg('Memproses…'); var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { msg(e && e.message, true); }); r.api_skill.apply(r, a); }
     document.getElementById('gmUjiCek').onclick = function () { rpc(['gm_status'], tulis); };
     document.getElementById('gmRak3').onclick = function () {
@@ -1716,6 +1723,13 @@ var Gema = (function () {
         var buka = !(x.gm && x.gm.rak3 === '1');
         if (!confirm(buka ? 'BUKA buku baru rak 1-3 untuk SEMUA pemain?' : 'Tutup lagi buku baru rak 1-3?')) { tulis(x); return; }
         rpc(['gm_rak3', buka ? '1' : '0'], tulis);
+      });
+    };
+    document.getElementById('gmTony').onclick = function () {
+      rpc(['gm_status'], function (x) {
+        var buka = !(x.gm && x.gm.tony === '1');
+        if (!confirm(buka ? 'BUKA skill di pencegatan Tony and Gank untuk SEMUA pemilik buku?' : 'Tutup lagi skill di pencegatan Tony and Gank?')) { tulis(x); return; }
+        rpc(['gm_tony', buka ? '1' : '0'], tulis);
       });
     };
     Array.prototype.forEach.call(sec.querySelectorAll('[data-pr]'), function (b) {          // pratinjau tanpa membeli (isi dari server, khusus GM)
