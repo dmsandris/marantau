@@ -187,6 +187,12 @@ begin
     if v_sv is not null then r := r || jsonb_build_object('aldilah2', v_sv); end if;
   exception when others then null;
   end;
+  -- Saga 8 (0287): key 's8' hanya untuk yang berhak, di Mare masa kini. Ringkas; rinciannya diambil lewat api_s8
+  begin
+    v_sv := game.s8_ringkas(v_pid);
+    if v_sv is not null then r := r || jsonb_build_object('s8', v_sv); end if;
+  exception when others then null;
+  end;
   -- Raja Minyak (0139): key 'rm' hanya bila pemain terlibat (calon, Kapten Utama, armada, hasil, Raja Minyak)
   begin
     v_sv := game.rm_view(v_pid);

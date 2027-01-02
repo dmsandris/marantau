@@ -17,8 +17,16 @@ function inc(name, depth) {
 let html = inc('Index', 0);
 html = html.replace(/<base target="_top">\s*/i, '');
 const version = Date.now().toString(36);
+// Saga 8: paket yang dimuat belakangan. Tiap folder web/src/s8/<nama>/ menjadi dist/s8/<nama>.js (berkasnya digabung menurut nama), tidak ikut index.html.
+const S8 = path.join(SRC, 's8'), paketS8 = {};
+for (const n of fs.existsSync(S8) ? fs.readdirSync(S8).sort() : []) {
+  const isi = fs.readdirSync(path.join(S8, n)).filter(f => f.endsWith('.js')).sort().map(f => fs.readFileSync(path.join(S8, n, f), 'utf8'));
+  if (!isi.length) continue;
+  paketS8[n] = isi.join('\n;\n') + `\n;S8Inti.siap('${n}', '${version}');\n`;
+  new (require('vm').Script)(paketS8[n], { filename: 's8/' + n + '.js' });   // salah ketik di paket = build gagal, bukan layar kosong di HP pemain
+}
 const head = '<title>Marantau</title>\n  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9A%93%3C/text%3E%3C/svg%3E">\n' +
-  `  <script>window.MT_BUILD = '${version}';</script>\n` +
+  `  <script>window.MT_BUILD = '${version}'; window.MT_S8 = ${JSON.stringify({ v: version, paket: Object.keys(paketS8) })};</script>\n` +
   `  <script src="vendor/supabase.js?v=${version}"></script>\n  <script src="config.js?v=${version}"></script>\n  <script src="mt-supabase.js?v=${version}"></script>\n`;
 html = html.replace(/<meta charset="utf-8">/i, m => m + '\n  ' + head);
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -50,6 +58,8 @@ fs.cpSync(path.join(ROOT, 'web', 'fonts'), path.join(OUT, 'fonts'), { recursive:
 fs.cpSync(path.join(ROOT, 'web', 'gambar'), path.join(OUT, 'gambar'), { recursive: true });
 // musik Rekap Pelayaran (diunduh hanya saat rekap dibuka)
 fs.cpSync(path.join(ROOT, 'web', 'musik'), path.join(OUT, 'musik'), { recursive: true });
+if (Object.keys(paketS8).length) fs.mkdirSync(path.join(OUT, 's8'), { recursive: true });
+for (const n in paketS8) fs.writeFileSync(path.join(OUT, 's8', n + '.js'), paketS8[n]);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 // Tide v38: klien membandingkan MT_BUILD miliknya dengan file ini -> tahu ada versi baru
 fs.writeFileSync(path.join(OUT, 'version.json'), JSON.stringify({ v: version, at: new Date().toISOString() }));
