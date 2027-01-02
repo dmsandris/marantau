@@ -4212,7 +4212,8 @@ var MTScene = (function () {
     var furlK = 1;
     if (inst.arrivalT != null && inst.arrivalT < 1) {
       var lama = lamaDatang(inst);   // kedatangan dipanggil (Set Drakula): tidak meluncur dari tepi
-      inst.arrivalT = Math.min(1, inst.arrivalT + dt / (lama || 3400));
+      var aT0 = inst.arrivalT; inst.arrivalT = Math.min(1, inst.arrivalT + dt / (lama || 3400));
+      if (inst.ship && dalangPenuh(inst.ship.visual)) { var nyt = lama ? MTShip.kdHooks.dalang.nyata : 0.7; if (aT0 === 0) kabarGm('gong'); if (aT0 < nyt && inst.arrivalT >= nyt) kabarGm('tiba', (window.state && state.player && state.player.characterName) || ''); }
       var ea = lama ? 1 : 1 - Math.pow(1 - inst.arrivalT, 3);
       shx = U.lerp(W * 1.25, shx, ea);
       furlK = lama ? U.clamp((inst.arrivalT - 0.76) / 0.22, 0, 1) : U.clamp((inst.arrivalT - 0.55) / 0.4, 0, 1);
@@ -4872,6 +4873,11 @@ var MTScene = (function () {
    * Urutan dipegang per pid (siapa datang duluan paling dekat dermaga), tidak ikut urutan presence.
    * Kapal yang datang saat kamu di pelabuhan berlayar masuk dari laut + memainkan rupa Kedatangan; yang pergi berlayar keluar. */
   var G_GAP = 8;
+  /** Set Sang Dalang lengkap hanya bisa dipasang GM (ditegakkan server): dipakai sebagai tanda GM hadir. */
+  var GM_BESAR = 1.36;   // kapal GM sebagai tamu lebih besar, tempatnya di barisan ikut dilebarkan
+  function dalangPenuh(vis) { var D = MTShip.kdHooks && MTShip.kdHooks.dalang; return !!(D && vis && D.penuh(vis.kd)); }
+  function lamaGm(vis) { return !!(vis.kd.kedatangan === 'gm_datang_dalang'); }
+  function kabarGm(jenis, nama) { try { if (window.MTGmHadir) MTGmHadir[jenis](nama); } catch (e) { } }
   function guestSync(inst, list, old) {
     var now = Date.now(), quiet = !inst._portAt || now - inst._portAt < 4500 || inst.mode !== 'port';
     var ids = {}; list.forEach(function (p) { ids[p.id] = 1; });
@@ -4880,6 +4886,9 @@ var MTScene = (function () {
     inst._gNew = {};
     list.forEach(function (p) { if (prev.indexOf(p.id) < 0 && !quiet && !old[p.id]) inst._gNew[p.id] = { u: -(busy + nNew++) * 2.2 }; });   // antre: satu per satu
     inst._berth = MTBerth.order(prev, list.map(function (p) { return p.id; }));
+    var gm = list.filter(function (p) { return dalangPenuh(p.s); })[0];
+    if (gm) inst._berth = [gm.id].concat(inst._berth.filter(function (pid) { return pid !== gm.id; }));   // GM selalu dapat tempat terdekat dermaga, tidak pernah masuk chip "+N kapal"
+    if (gm && quiet && inst.mode === 'port' && !old[gm.id]) kabarGm('ada', gm.n);   // GM sudah di sini saat kamu merapat
     // yang pergi: jadi "hantu" yang berlayar keluar dari posisinya sekarang
     inst._gLeave = (inst._gLeave || []).filter(function (g) { return g._lv < 1; });
     Object.keys(old).forEach(function (pid) {
@@ -4892,6 +4901,7 @@ var MTScene = (function () {
   function guestLen(g) {
     if (g._len) return g._len;
     var o = g.vis ? MTShip.fromVisual(g.vis) : { masts: (g.tier || 2) >= 3 ? 3 : 2 }, e = { aft: 64, fore: 80, up: 150 }, k = 1;
+    if (dalangPenuh(g.vis)) o.sizeK = (o.sizeK || 1) * GM_BESAR;
     try { e = MTShip.extent(o); k = o.sizeK || 1; } catch (err) { }
     // Bentuk Kedai: extent() memakai kotak kasar (haluan terlalu panjang, buritan terlalu pendek). Diukur dari piksel (Jung/Kora/Lancang).
     if (o.kd && o.kd.bentuk && !(MTShip.kdHooks.perahuKecil && MTShip.kdHooks.perahuKecil(o.kd))) e = { aft: 88, fore: 84, up: e.up };
@@ -4902,6 +4912,7 @@ var MTScene = (function () {
     if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('naga_hitam') >= 0) up = Math.max(up, 255);   // Naga Langit Hitam
     if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('drakula') >= 0) up = Math.max(up, 250);   // istana dan bulan darah Set Drakula
     if (o.kd && o.kd.sakti && (o.kd.sakti.indexOf('osiris') >= 0 || o.kd.sakti.indexOf('raja_samudra') >= 0)) up = Math.max(up, 288);   // raja raksasa Set Osiris dan Set Raja Samudra
+    if (o.kd && o.kd.sakti && o.kd.sakti.indexOf('sang_dalang') >= 0) up = Math.max(up, 322 * k);   // gunungan Set Sang Dalang (GM)
     if (o.kd && o.kd.aura === 'aura_ninja_bulan') up = Math.max(up, 268);   // Rusuk Penjaga Bulan
     g._len = { aft: e.aft * k, fore: e.fore * k, up: up, L: (e.aft + e.fore) * k };
     return g._len;
@@ -4945,7 +4956,8 @@ var MTScene = (function () {
           g._arr.x0 = lm ? tg.x : -e0.fore * tg.s - 30; g._arr.ms = lm || U.clamp((tg.x - g._arr.x0) / (W * 0.2) * 1000, 2600, 5600); g._arr.t = 0;
         }
         g._arr.t += dt;
-        var u = U.clamp(g._arr.t / g._arr.ms, 0, 1), e = 1 - Math.pow(1 - u, 2.4);   // laju penuh -> melambat
+        var u = U.clamp(g._arr.t / g._arr.ms, 0, 1); if (!g._arr.kabar && dalangPenuh(g.vis)) { if (!g._arr.gong) { g._arr.gong = 1; kabarGm('gong'); } if (u >= (lamaGm(g.vis) ? MTShip.kdHooks.dalang.nyata : 0.7)) { g._arr.kabar = 1; kabarGm('tiba', g.name); } }
+        var e = 1 - Math.pow(1 - u, 2.4);   // laju penuh -> melambat
         g._p = { x: U.lerp(g._arr.x0, tg.x, e), y: tg.y, s: tg.s, a: 1, furl: U.clamp((u - 0.55) / 0.4, 0, 1), arrive: u, moving: 1 - U.clamp((u - 0.55) / 0.45, 0, 1), dir: 1 };
         if (u >= 1) { g._arr = null; g._tagUntil = inst.t + 3; g._p.arrive = null; g._p.moving = null; }
         return;
@@ -4975,14 +4987,14 @@ var MTScene = (function () {
     ctx.restore();
     return w;
   }
-  function guestTag(ctx, x, y, g, u, hot, W) {
+  function guestTag(ctx, x, y, g, u, hot, W, gm) {
     ctx.save();
-    var fs = Math.max(9, Math.min(12, Math.round(u * 0.34)));
+    var fs = Math.max(gm ? 11 : 9, Math.min(gm ? 14 : 12, Math.round(u * 0.34)));
     ctx.font = '700 ' + fs + 'px Cinzel, Georgia, serif';
-    var text = (g.vis && g.vis.name ? g.vis.name + ' · ' : '') + (g.name || 'Kapten'), fh = fs * 0.85, fw = fh * 1.4 * 1.2;
+    var text = gm ? 'GM · ' + (g.name || 'Kapten') : (g.vis && g.vis.name ? g.vis.name + ' · ' : '') + (g.name || 'Kapten'), fh = fs * 0.85, fw = fh * 1.4 * 1.2;
     var w = ctx.measureText(text).width + fw + 18, h = fs + 8;
     if (W) x = U.clamp(x, w / 2 + 4, W - w / 2 - 4);   // papan nama tidak terpotong tepi layar
-    ctx.fillStyle = 'rgba(20,12,6,0.82)'; ctx.strokeStyle = hot ? '#ffffff' : 'rgba(240,207,120,0.85)'; ctx.lineWidth = 1;
+    ctx.fillStyle = gm ? 'rgba(122,15,28,0.94)' : 'rgba(20,12,6,0.82)'; ctx.strokeStyle = hot ? '#ffffff' : gm ? '#ffd76a' : 'rgba(240,207,120,0.85)'; ctx.lineWidth = gm ? 1.6 : 1;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y, w, h, h / 2); else ctx.rect(x - w / 2, y, w, h); ctx.fill(); ctx.stroke();
     var fx = x - w / 2 + 8, used = miniFlag(ctx, fx, y + h / 2, fh, g);
     ctx.fillStyle = '#ffe7a3'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, fx + used + 5, y + h / 2 + 0.5);
@@ -4995,6 +5007,7 @@ var MTScene = (function () {
     var so = g.vis ? MTShip.fromVisual(g.vis) : { masts: (g.tier || 2) >= 3 ? 3 : 2, hull: '#5a3a22', trim: '#c9a04a', sail: '#efe4cc', flag: g.flag, flagType: g.flag === '#111111' ? 'skull' : 'crest' };
     so.dir = q.dir || 1; so.t = t; so.furl = q.furl; so.lit = p.lit; so.lanterns = p.lights; so.roll = Math.sin(t * 0.8 + i) * 0.012;
     so.moving = q.moving != null ? q.moving : (q.furl < 1 ? 1 - q.furl : 0); so.arrive = q.arrive; so.docked = q.furl >= 1;
+    if (dalangPenuh(g.vis)) so.sizeK = (so.sizeK || 1) * GM_BESAR;
     var hot = inst.hoverPid === g.pid;
     ctx.save();
     if (q.a < 1) ctx.globalAlpha = q.a;
@@ -5041,7 +5054,7 @@ var MTScene = (function () {
       if (!g._p) return false;
       var row = g._lv != null ? (g._from.y < inst._gZone.fy - 2 ? 'b' : 'f') : (g._tg ? g._tg.row : null);
       return row === pass;
-    }).sort(function (a, b) { return a._p.y - b._p.y || a._p.x - b._p.x; });
+    }).sort(function (a, b) { return a._p.y - b._p.y || (dalangPenuh(b.vis) - dalangPenuh(a.vis)) || a._p.x - b._p.x; });   // gunungan GM di belakang kapal sebaris
     if (pass === 'f') guestBollards(inst, p, ctx);
     for (var i = 0; i < list.length; i++) drawGuest(inst, p, ctx, t, list[i], os.indexOf(list[i]) + 1);
     if (pass !== 'f') return;
@@ -5050,9 +5063,11 @@ var MTScene = (function () {
     os.forEach(function (g) {
       if (!g._ship || !g._p) return;
       var hot = inst.hoverPid === g.pid, fresh = (g._arr && g._arr.ms && g._arr.t > g._arr.ms * 0.55) || (g._tagUntil && inst.t < g._tagUntil);
-      if (!hot && !fresh) return;
+      var gm = dalangPenuh(g.vis);
+      if (!hot && !fresh && !gm) return;
+      if (gm && g._arr && !g._arr.kabar) return;   // papan nama GM baru muncul saat kapalnya nyata
       var cx = (g._ship.xa + g._ship.xb) / 2;
-      guestTag(ctx, cx, g._ship.y + 10 * g._ship.s + 4, g, u, hot, inst.W);
+      guestTag(ctx, cx, g._ship.y + 10 * g._ship.s + 4, g, u, hot, inst.W, gm);
     });
     if (inst._gOver > 0) {
       var z = inst._gZone, fs = Math.max(10, Math.min(12, Math.round(u * 0.36)));
